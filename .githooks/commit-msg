@@ -1,0 +1,10 @@
+#!/bin/sh
+# Rejects commit messages that carry AI/assistant attribution.
+# Enabled per clone with:  git config core.hooksPath .githooks
+msg_file="$1"
+if grep -qiE '^(co-authored-by:.*(claude|anthropic|openai|copilot|gpt|ai\b))|generated with|claude-session:|noreply@anthropic\.com' "$msg_file"; then
+  echo "commit-msg hook: AI attribution found in the commit message. Remove it." >&2
+  echo "This repository's commits are authored solely by the engineer (see CLAUDE.md, rule 1)." >&2
+  exit 1
+fi
+exit 0

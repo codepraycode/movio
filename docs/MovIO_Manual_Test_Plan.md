@@ -1,0 +1,357 @@
+# MovIO — Manual Test Plan
+
+Purpose: verify the system against the functional requirements (Ch.3 §3.3.4) and non-functional requirements (Ch.3 §3.3.5), and produce the evidence Chapter 4's "Testing and Evaluation" section needs. Record results honestly — a documented failure you fixed is better evidence of engineering than an unverified claim of success.
+
+**How to use this:** work through each table top to bottom. For each case, record Pass/Fail and any actual measured number (don't estimate). Log any Fail as a bug issue in Linear (`BUG-` prefix) before moving on.
+
+---
+
+## 1. Authentication (`BE-2`, `BE-3`)
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| AUTH-01 | Backend running, DB reachable | POST `/auth/register` with valid student fields | 201, user + wallet created, wallet balance = 0 | | |
+| AUTH-02 | — | POST `/auth/register` with an email already used | 409 conflict, no duplicate row created | | |
+| AUTH-03 | — | POST `/auth/register` as student, omit `matric_no` | 400, clear error message | | |
+| AUTH-04 | User from AUTH-01 exists | POST `/auth/login` with correct email/password | 200, valid JWT returned | | |
+| AUTH-05 | — | POST `/auth/login` with wrong password | 401, no user data leaked in response | | |
+| AUTH-06 | Valid JWT from AUTH-04 | GET `/tracking/active` with `Authorization: Bearer <token>` | 200, list returned | | |
+| AUTH-07 | — | GET `/tracking/active` with no Authorization header | 401 | | |
+| AUTH-08 | — | GET `/tracking/active` with an expired/tampered token | 401 | | |
+
+## 2. Boarding / NFC Authentication (`BE-4`, `HW-4`)
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| BOARD-01 | Student with linked credential + wallet balance ≥ 1, active trip exists | POST `/boarding/authenticate` with valid `uid` + `trip_id` | 200, `success: true`, student name returned, wallet decremented by 1, boarding_event row created | | |
+| BOARD-02 | Same student, wallet now at 0 | Repeat BOARD-01 | 200, `success: false, reason: insufficient_credits` — boarding NOT recorded | | |
+| BOARD-03 | Unregistered/random UID | POST `/boarding/authenticate` with that UID | 200, `success: false, reason: unrecognized_or_inactive_card` | | |
+| BOARD-04 | Credential exists but `is_active = false` | Tap that card | Boarding denied, same as BOARD-03 reason | | |
+| BOARD-05 | Missing `trip_id` in request | POST `/boarding/authenticate` without `trip_id` | 400 | | |
+| BOARD-06 | Real TapTrace device (once `HW-4` is ready) | Physically tap a real MIFARE card on the desk rig | Same success path as BOARD-01, using real hardware instead of the simulator | | |
+| BOARD-07 | — | Time BOARD-06 from tap to confirmation display | Record actual ms — target is under 2 seconds (NFR, Ch.3 3.3.5) | | |
+
+## 3. Transit Wallet / Credits
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| WALLET-01 | Student wallet at 0, transport_personnel JWT | POST `/wallet/topup-cash` with `{ user_id, amount: 50 }` | 200, balance increases by 50, `credit_transactions` row logged with `type='topup_cash'` | Balance 0 → 50, transaction row created (`ts-node-dev` + live Supabase, 2026-07-02) | Pass |
+| WALLET-02 | — | Query `credit_transactions` for a student | Every boarding deduction and top-up appears, amounts sum correctly to current balance | | |
+| WALLET-03 | Student JWT | POST `/wallet/topup-cash` as a student instead of transport_personnel | 403 Forbidden, no balance change | `{"success":false,"message":"Forbidden - insufficient role"}` | Pass |
+| WALLET-04 | — | POST `/wallet/topup-cash` with no Authorization header | 401 | `{"success":false,"message":"Missing or malformed Authorization header"}` | Pass |
+| WALLET-05 | transport_personnel JWT | POST `/wallet/topup-cash` with a `user_id` that has no wallet | 404 | `{"success":false,"message":"Wallet not found for this user"}` | Pass |
+| WALLET-06 | transport_personnel JWT | POST `/wallet/topup-cash` with `amount: -5` | 422, validation error on `amount` | `{"success":false,"message":"Validation failed","errors":[{"field":"amount","constraints":["amount must be a positive number"]}]}` | Pass |
+
+## 4. GPS Tracking (`BE-5`, `HW-3`)
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| TRACK-01 | Active trip exists | POST `/tracking/update` with valid lat/lng | 201, location_update row created | | |
+| TRACK-02 | Dashboard/mobile connected via WebSocket | Trigger TRACK-01 | Connected client receives `location:update` event within ~1s | | |
+| TRACK-03 | — | GET `/tracking/active` | Returns the trip with its most recent lat/lng, correct vehicle/route info | | |
+| TRACK-04 | Simulator running (`simulate-taptrace.js`) | Let it run for 2+ minutes | Location updates arrive every ~5s consistently, no crashes | | |
+| TRACK-05 | Real TapTrace device (once `HW-3`/`HW-4` ready) | Move the device physically (walk around with it) | Location updates reflect real movement on the dashboard map | | |
+| TRACK-06 | — | Time from a real GPS update to it appearing on a connected client's map | Record actual ms — target under 10 seconds (NFR, Ch.3 3.3.5) | | |
+
+## 5. Admin Dashboard (`FE-*`)
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| DASH-01 | Admin account exists | Log into dashboard with correct email/password | Redirected to Fleet Map, JWT + admin name stored, topbar shows admin's name | | |
+| DASH-01b | Admin account exists | Log in with wrong password | Plain-language error banner shown, no redirect, no token stored | | |
+| DASH-01c | Non-admin (student/driver/transport_personnel) account exists | Log in with correct credentials for that account | Rejected with "This dashboard is for admin accounts only.", no token stored | | |
+| DASH-02 | Active trip with a location update in the last 5s | View Fleet Map | Marker shows the amber pulse-ring animation | | |
+| DASH-02b | Active trip, last location update 5-15s old | View Fleet Map | Marker shown static (no pulse), same amber dot | | |
+| DASH-02c | Active trip, last location update >15s old | View Fleet Map | Marker fades to a grey outline only | | |
+| DASH-02d | No active trips | View Fleet Map | Campus map still renders; "No active trips right now. Trips appear here once a driver starts one." shown | | |
+| DASH-03 | — | Create a new vehicle via the UI | Not built this pass — no backend vehicle-management endpoint exists; nav item shows "Soon" | | N/A |
+| DASH-04 | — | Create a new route with stops | Not built this pass — no backend route-management endpoint exists; nav item shows "Soon" | | N/A |
+| DASH-05 | Several boarding events exist | View Ridership screen, switch groupBy route/vehicle/day | Table numbers match a manual `COUNT ... GROUP BY` query against `boarding_events` for each grouping; chart bars match the table | | |
+| DASH-06 | Complaints exist in each status | View Complaints screen, filter by status tab | Correct subset shown per tab, student name/description/trip/submitted-time all correct | | |
+| DASH-06b | Open complaint exists | Change its status via the row dropdown | `PATCH` succeeds, badge updates to new status without a full page reload | | |
+| DASH-06c | No complaints match the current filter | View Complaints screen | "No open complaints." shown (plain register, no celebratory copy) | | |
+| DASH-07 | — | Log out, try to access dashboard routes directly by URL | Redirected to login, no data leaks in network tab | | |
+| DASH-08 | Backend + Supabase both reachable | View the status bar in the dashboard footer | Shows "All systems normal", technical detail (DB status/latency/uptime) available via hover tooltip only | | |
+| DASH-09 | Backend running, Supabase connection broken/paused | View the status bar in the dashboard footer | Shows "Some features may be slower than usual", `GET /health` returns 503 | | |
+| DASH-10 | Backend not running / unreachable | View the status bar in the dashboard footer | Shows "Taking longer than usual to respond" then "System temporarily unavailable" after the 10s timeout, Refresh button still works | | |
+| DASH-11 | Ridership data exists, no fuel figure saved yet | View Sustainability screen | Prompts for a fuel estimate instead of showing a fabricated number; real trip count still shown | | |
+| DASH-11b | Admin enters and saves a fuel-per-trip figure | View Sustainability screen | Headline litres = trip count × saved figure, labeled "Estimated · pending confirmed fuel data"; persists after a page reload (same browser) | | |
+
+## 6. Mobile App (`MOB-*`)
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| MOB-T01 | App installed on physical Android device | Register a new student account | Success, matches backend record | | |
+| MOB-T02 | Logged in | View live map | Shows active shuttles, matches dashboard's view of the same data | | |
+| MOB-T03 | — | View wallet balance | Matches DB value | | |
+| MOB-T04 | Device has NFC hardware | Trigger HCE capability check | Correctly detects NFC availability | | |
+| MOB-T05 | Device has no NFC | Trigger HCE capability check | Correctly reports unavailable, doesn't crash | | |
+| MOB-T06 | Logged in | Submit a complaint | Appears in admin dashboard's complaint list | | |
+| MOB-T07 | Poor/no network | Use the app | Fails gracefully with a clear message, doesn't crash — note honestly in Ch.4 if offline mode isn't fully built, this is acceptable to scope out but must not be silently broken | | |
+
+### 6a. Login / Register screens (`PSD-101` / MOB-2)
+
+Contract rows were verified live via curl against the real backend + Supabase (register→login→409→401→422, and the created `users` + `transit_wallets` rows confirmed in Supabase then cleaned up). On-device UI/navigation rows are pending a run on the physical phone with the backend on the LAN IP.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| MOB-2-01 | Backend on LAN IP, app on device | Register a new student (matric, name, email, password) | 201; app navigates to home; a `users` row **and** a `transit_wallets` row are created | Contract verified live (user+wallet row confirmed in Supabase, then removed); on-device nav pending | Pass (contract) |
+| MOB-2-02 | Registered | Log out, log back in with the same email/password | Login succeeds, JWT stored, lands on home | Login envelope + token verified live via curl; on-device pending | Pass (contract) |
+| MOB-2-03 | Logged in | Kill the app and relaunch | Still authenticated (JWT persisted in secure storage), goes straight to home — no re-login | Pending device run | |
+| MOB-2-04 | — | Register with an already-used email/matric | Clean 409 "A user with this email or matric number already exists" surfaced as a snackbar | 409 path verified live via curl | Pass (contract) |
+| MOB-2-05 | — | Login with a wrong password | Clean 401 "Invalid email or password" snackbar, no crash | 401 verified live via curl | Pass (contract) |
+| MOB-2-06 | — | Submit register with empty name / bad email / short (<6) password | Inline field errors shown before any request is sent | Client validators mirror backend DTO; backend 422 envelope parsing verified live | Pass (contract) |
+| MOB-2-07 | Backend down / wrong IP | Attempt login | Friendly "Can't reach the MovIO server…" message, no crash | Network-failure path coded in ApiClient; on-device pending | |
+
+## 7. Non-Functional / Performance (Ch.3 §3.3.5 targets)
+
+| ID | Target (from NFRs) | Measurement method | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| PERF-01 | NFC auth completes under 2s | Stopwatch/timestamp from BOARD-07 | | |
+| PERF-02 | GPS update visible under 10s | Stopwatch/timestamp from TRACK-06 | | |
+| PERF-03 | REST API responds under 3s under normal load | Time 10 sequential requests to `/tracking/active`, note average and max | | |
+| PERF-04 | System handles intermittent connectivity | Disconnect wifi mid-request, reconnect, confirm no data corruption/duplicate boarding | | |
+
+## 8. Usability (Ch.3 §3.3.5, SUS ≥ 70 target)
+
+| ID | Steps | Notes |
+|---|---|---|
+| SUS-01 | Recruit 5-10 participants (classmates, the driver contact, SUG contact if available) | Small-n, state this honestly in Ch.4, same standard as your original survey |
+| SUS-02 | Have each complete: register → view live map → (simulate) tap to board → check wallet → submit a complaint | Time each participant, note where they get stuck |
+| SUS-03 | Administer the standard 10-item SUS questionnaire immediately after | Compute score per Brooke (1996) scoring method |
+| SUS-04 | Collect open-ended feedback | Direct quotes (with permission) strengthen Chapter 4's qualitative section |
+
+## 9. Complaints (`BE-8`, `FE-10`)
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| COMPLAINT-01 | Student JWT | POST `/complaints` with `{ description }` | 201, row created linked to `student_id`, `status='open'` | `{"success":true,"message":"Complaint submitted",...,"status":"open"}` | Pass |
+| COMPLAINT-02 | Student JWT | POST `/complaints` with missing `description` | 422, validation error | `{"field":"description","constraints":[...]}` | Pass |
+| COMPLAINT-03 | — | POST `/complaints` with no Authorization header | 401 | `{"message":"Missing or malformed Authorization header"}` | Pass |
+| COMPLAINT-04 | Admin JWT, at least one complaint exists | GET `/admin/complaints` | 200, list includes complaint with submitting student's name joined in | Returned complaint with `first_name`/`last_name` populated | Pass |
+| COMPLAINT-05 | Same as above | GET `/admin/complaints?status=open` | 200, filtered list, only `open` complaints | Matched | Pass |
+| COMPLAINT-06 | Admin JWT | GET `/admin/complaints?status=bogus` | 400, invalid status filter | `{"message":"Invalid status filter. Must be one of: open, under_review, resolved"}` | Pass |
+| COMPLAINT-07 | Student JWT | GET `/admin/complaints` as a non-admin | 403 | `{"message":"Forbidden - insufficient role"}` | Pass |
+| COMPLAINT-08 | Admin JWT, complaint from COMPLAINT-01 | PATCH `/admin/complaints/:id` with `{ status: "resolved" }` | 200, status updated | `"status":"resolved"` returned | Pass |
+| COMPLAINT-09 | Admin JWT | PATCH `/admin/complaints/:id` with a non-existent id | 404 | `{"message":"Complaint not found"}` | Pass |
+| COMPLAINT-10 | Admin JWT | PATCH `/admin/complaints/:id` with an invalid `status` value | 422, validation error | `{"field":"status","constraints":[...]}` | Pass |
+
+## 10. Trip Lifecycle (`BE-9`)
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| TRIP-01 | Driver JWT, vehicle exists, no active trip on it | POST `/trips/start` with `{ vehicle_id, route_id }` | 201, trip created with `status='active'` | `{"success":true,...,"status":"active"}` | Pass |
+| TRIP-02 | Trip from TRIP-01 still active | POST `/trips/start` again with the same `vehicle_id` (different driver) | 409, no second trip created | `{"message":"This vehicle already has an active trip"}` | Pass |
+| TRIP-03 | Driver JWT | POST `/trips/start` with a non-existent `vehicle_id` | 400 | `{"message":"vehicle_id, route_id, or device_id does not reference an existing record"}` | Pass |
+| TRIP-04 | — | POST `/trips/start` with no Authorization header | 401 | `{"message":"Missing or malformed Authorization header"}` | Pass |
+| TRIP-05 | Student JWT | POST `/trips/start` as a non-driver | 403 | `{"message":"Forbidden - insufficient role"}` | Pass |
+| TRIP-06 | Trip from TRIP-01 active, second driver's JWT | POST `/trips/:id/end` as a driver who didn't start it | 403 | `{"message":"You can only end a trip you started"}` | Pass |
+| TRIP-07 | Driver JWT | POST `/trips/:id/end` with a non-existent trip id | 404 | `{"message":"Trip not found"}` | Pass |
+| TRIP-08 | Trip from TRIP-01 active, owning driver's JWT | POST `/trips/:id/end` | 200, `status='completed'`, `end_time` set | `"status":"completed","end_time":"2026-07-02T04:24:41.368Z"` | Pass |
+| TRIP-09 | Trip from TRIP-08 now completed | POST `/trips/:id/end` again | 409 | `{"message":"Trip is not active"}` | Pass |
+
+## 11. Ridership Report (`BE-7`, `FE-9`)
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| REPORT-01 | Admin JWT, boarding_events exist | GET `/admin/reports/ridership?groupBy=route` | 200, counts per route match a manual `SELECT COUNT(*) ... GROUP BY route_name` | `[{"route_name":"South Gate to West Gate","boarding_count":3}]`, matched manual query | Pass |
+| REPORT-02 | Same as above | GET `/admin/reports/ridership?groupBy=vehicle` | 200, counts per `plate_number` match a manual query | `[{"plate_number":"FUTA-001","boarding_count":3}]`, matched manual query | Pass |
+| REPORT-03 | Same as above | GET `/admin/reports/ridership?groupBy=day` | 200, counts per day match a manual query | `[{"day":"2026-07-02","boarding_count":3}]` | Pass |
+| REPORT-04 | Admin JWT | GET `/admin/reports/ridership` with no `groupBy` | 200, defaults to route grouping | Same as REPORT-01 | Pass |
+| REPORT-05 | Admin JWT | GET `/admin/reports/ridership?groupBy=bogus` | 400 | `{"message":"Invalid groupBy. Must be one of: route, vehicle, day"}` | Pass |
+| REPORT-06 | — | GET `/admin/reports/ridership?groupBy=route` with no Authorization header | 401 | `{"message":"Missing or malformed Authorization header"}` | Pass |
+| REPORT-07 | Student JWT | GET `/admin/reports/ridership?groupBy=route` as a non-admin | 403 | `{"message":"Forbidden - insufficient role"}` | Pass |
+
+## 12. Route Management (`BE-?`/`FE-7`)
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| ROUTE-01 | Admin JWT | POST `/admin/routes` with `route_name` + 2 stops | 201, stops round-trip correctly as JSONB | `{"route_id":"c810d5fa...","stops":[{"lat":7.2999,"lng":5.135,"name":"South Gate"},{"lat":7.301,"lng":5.136,"name":"Library"}]}` | Pass |
+| ROUTE-02 | Admin JWT | POST `/admin/routes` with only 1 stop | 422, validation error | `{"message":"Validation failed","errors":[{"field":"stops","constraints":["stops must contain at least 2 stops"]}]}` | Pass |
+| ROUTE-03 | Admin JWT, routes exist | GET `/admin/routes` | 200, list includes both seeded and newly created routes | Returned 2 routes including the seeded `South Gate to West Gate` | Pass |
+| ROUTE-04 | Admin JWT, route from ROUTE-01 | PATCH `/admin/routes/:id` with new `route_name` + 3 stops | 200, name and stops updated | `{"route_name":"South Gate to Library (via Hostel)","stops":[...3 stops...]}` | Pass |
+| ROUTE-05 | Same route | PATCH `/admin/routes/:id` with only `{"is_active":false}` | 200, only `is_active` changes, `route_name`/`stops` unchanged | `is_active:false`, name/stops preserved from ROUTE-04 | Pass |
+| ROUTE-06 | Admin JWT | PATCH `/admin/routes/:id` for a non-existent route id | 404 | `{"message":"Route not found"}` | Pass |
+| ROUTE-07 | — | GET `/admin/routes` with no Authorization header | 401 | `{"message":"Missing or malformed Authorization header"}` | Pass |
+| ROUTE-08 | Student JWT | GET `/admin/routes` as a non-admin | 403 | `{"message":"Forbidden - insufficient role"}` | Pass |
+
+## 13. Trip Monitoring (`FE-8`)
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| TRIPMON-01 | Admin JWT, active trip with no boarding events yet | GET `/admin/trips` | 200, that trip's `passenger_count` is 0 | `"passenger_count":0` | Pass |
+| TRIPMON-02 | Same trip, one boarding tap via `POST /boarding/authenticate` | GET `/admin/trips` again | `passenger_count` increases to 1, matches manual `SELECT COUNT(*) FROM boarding_events WHERE trip_id=...` | `"passenger_count":1`, manual count also `1` | Pass |
+| TRIPMON-03 | Trip ended via `POST /trips/:id/end` | GET `/admin/trips` | `status` flips from `active` to `completed`, `passenger_count` unchanged | `"status":"completed","passenger_count":1` | Pass |
+| TRIPMON-04 | — | GET `/admin/trips` with no Authorization header | 401 | `{"message":"Missing or malformed Authorization header"}` | Pass |
+| TRIPMON-05 | Student JWT | GET `/admin/trips` as a non-admin | 403 | `{"message":"Forbidden - insufficient role"}` | Pass |
+
+## 14. Driver Assignment (`FE-11`)
+
+Required the `assigned_driver_id` column on `vehicles`, added by a migration the engineer ran themselves between sessions (confirmed applied this session - `GET /admin/vehicles` now returns the column). All rows below verified live.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| ASSIGN-01 | Admin JWT, at least one driver registered | GET `/admin/users?role=driver` | 200, only `role='driver'` users returned | `[{"first_name":"Dele","last_name":"Driver","role":"driver"}]` | Pass |
+| ASSIGN-02 | Admin JWT | GET `/admin/users?role=bogus` | 400 | `{"message":"Invalid role. Must be one of: student, driver, transport_personnel, admin"}` | Pass |
+| ASSIGN-03 | Admin JWT, vehicle + driver exist | PATCH `/admin/vehicles/:id/assign-driver` with `{"driver_id":"<driver user_id>"}` | 200, `GET /admin/vehicles` now shows that driver assigned | `{"assigned_driver_id":"1f4c9ff6...","driver_first_name":"Dele","driver_last_name":"Driver"}` | Pass |
+| ASSIGN-04 | Same | PATCH `.../assign-driver` with a `driver_id` belonging to a non-driver user | 400 | `{"message":"driver_id must reference a user with role=driver"}` | Pass |
+| ASSIGN-05 | Same | PATCH `.../assign-driver` with `{"driver_id":null}` | 200, vehicle shows unassigned | `{"assigned_driver_id":null,"driver_first_name":null,"driver_last_name":null}` | Pass |
+| ASSIGN-06 | Same | PATCH `.../assign-driver` for a non-existent vehicle id | 404 | `{"message":"Vehicle not found"}` | Pass |
+| ASSIGN-07 | — | GET `/admin/vehicles` with no Authorization header | 401 | `{"message":"Missing or malformed Authorization header"}` | Pass |
+| ASSIGN-08 | Student JWT | PATCH `/admin/vehicles/:id/assign-driver` as a non-admin | 403 | `{"message":"Forbidden - insufficient role"}` | Pass |
+
+## 15. Vehicle CRUD (`FE-6`)
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| VEHICLE-01 | Admin JWT | POST `/admin/vehicles` with `{"plate_number":"FUTA-TEST-...","vehicle_type":"tricycle","capacity":4}` | 201, vehicle created with `is_active:true` by default | `{"vehicle_type":"tricycle","capacity":4,"is_active":true}` | Pass |
+| VEHICLE-02 | Admin JWT | POST `/admin/vehicles` with `vehicle_type:"spaceship"` | 422, validation rejects any value outside `bus\|cab\|tricycle` | `{"message":"Validation failed","errors":[{"field":"vehicle_type","constraints":["vehicle_type must be one of the following values: bus, cab, tricycle"]}]}` | Pass |
+| VEHICLE-03 | Vehicle from VEHICLE-01 exists | POST `/admin/vehicles` again with the same `plate_number` | 409, no duplicate row created | `{"message":"A vehicle with this plate number already exists"}` | Pass |
+| VEHICLE-04 | Admin JWT, vehicle from VEHICLE-01 | PATCH `/admin/vehicles/:id` with `{"capacity":6,"vehicle_type":"cab"}` | 200, fields updated, `plate_number`/`is_active` untouched | `{"vehicle_type":"cab","capacity":6,"is_active":true}` | Pass |
+| VEHICLE-05 | Same vehicle | PATCH `/admin/vehicles/:id` with `{"is_active":false}` | 200, row **deactivated, not deleted** | `{"is_active":false}`, then confirmed the row still appears in `GET /admin/vehicles` with `is_active:false` | Pass |
+| VEHICLE-06 | Admin JWT | PATCH `/admin/vehicles/:id` for a non-existent vehicle id | 404 | `{"message":"Vehicle not found"}` | Pass |
+| VEHICLE-07 | — | POST `/admin/vehicles` with no Authorization header | 401 | `{"message":"Missing or malformed Authorization header"}` | Pass |
+| VEHICLE-08 | Student JWT | POST `/admin/vehicles` as a non-admin | 403 | `{"message":"Forbidden - insufficient role"}` | Pass |
+
+## 16. Tap-out + Live Socket Broadcasts (`MOB-5` live map groundwork)
+
+The same `POST /boarding/authenticate` endpoint now toggles: if the student has an open boarding session (`alighted_at IS NULL`) on that trip it's a **tap-out** (free, closes the session); otherwise a **tap-in** (deducts 1 credit). Ending a trip closes all still-open sessions in the same statement. Four socket events broadcast live: `location:update` (existing), `trip:started`, `trip:ended`, `trip:passengers`. Backend rows below were verified 2026-07-05 with `yarn simulate:device --auto` + a socket.io-client listener capturing every event with timestamps, and DB cross-checks against live Supabase.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| LIVE-01 | Student aboard (tapped in, not out) | POST `/boarding/authenticate` with the same uid + trip | 200, `action:"tap_out"`, **no credit deducted**, `alighted_at` set on the boarding event | Verified: `boarding_deduction -1` only on tap-in rows; `alighted_at` timestamps confirmed in DB | Pass |
+| LIVE-02 | Student not aboard, balance ≥ 1 | POST `/boarding/authenticate` | 200, `action:"tap_in"`, 1 credit deducted, new boarding event with `alighted_at NULL` | Verified same run | Pass |
+| LIVE-03 | Students still aboard | End the trip (REST or simulator exit) | All open sessions closed (`alighted_at` set) in the same statement as the status flip | Verified: 0 open sessions on any active trip after runs; historical NULLs only on completed trips predating the column | Pass |
+| LIVE-04 | Socket client connected | Driver starts a trip via `POST /trips/start` | `trip:started` arrives instantly with the full `GET /tracking/active` row shape (location fields null until first ping) | Captured at t=25.1s in listener log, payload shape confirmed | Pass |
+| LIVE-05 | Socket client connected, trip active | Simulator streams GPS + taps | `location:update` every ~5s; `trip:passengers` with correct climbing/falling `passenger_count` + `action` + `student_name` on every tap | Captured: count 1→2 on tap-ins, →1 on tap-out, GPS steady at 5s intervals | Pass |
+| LIVE-06 | Socket client connected | Driver ends the trip via `POST /trips/:id/end` | `trip:ended` `{trip_id}` arrives instantly | Captured at t=41.0s in listener log | Pass |
+| LIVE-07 | Active trips: aboard-now count; completed: total carried | GET `/tracking/active` + `GET /admin/trips` after tap-outs | Active trip `passenger_count` = students aboard now (excludes alighted); completed trips still show total riders carried | Verified via occupancy subquery + FILTER clause; counts matched taps | Pass |
+| LIVE-08 | App on device, simulator running on LAN | Open the mobile live map, run `yarn simulate:device` | Marker appears when trip starts (no reload), glides with GPS, info-sheet count updates on each tap, marker disappears when trip ends | Pending device run (code analyze/test clean; listeners wired for all four events) | |
+| LIVE-09 | Simulator interactive mode | `yarn simulate:device`, use the `tap>` console: number keys tap students in/out, `a` adds a student, `s` shows status, `e` ends trip | Each command behaves as printed in `h`elp; backend decides tap-in vs tap-out automatically | Driven through a real pty (2026-07-05): `1`→tap-in (credit deducted), `s`→shows aboard, `1`→tap-out (no charge), `a`→Sim Student 2 ready, `2`→tap-in, `e`→trip ended via REST with broadcast | Pass |
+
+---
+
+## 17. NFC / HCE Capability Detection (`PSD-104` / MOB-6)
+
+Home's "Board a trip" card routes into the tap-to-board setup flow: an animated capability scan (flutter_nfc_kit for hardware/toggle + a `movio/nfc` MethodChannel in `MainActivity.kt` for the `android.hardware.nfc.hce` system feature). A ready phone finishes setup (flag persisted in secure storage); later taps reopen the screen in status mode. Widget tests cover all four readiness verdicts with injected probes (`test/nfc_setup_screen_test.dart`); on-device rows below need real hardware.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| NFC-01 | Phone **with** NFC, toggle ON | Home → tap "Board a trip" | Scan animation plays, then reports `NFC available — HCE mode supported`, breakdown rows all green, "Finish setup" shown | | |
+| NFC-02 | NFC-01 done, "Finish setup" tapped | Return to Home, tap "Board a trip" again | Success snackbar after finish; second open shows **status mode** ("Tap-to-board status", "Done" button) — flag persisted across app restarts | | |
+| NFC-03 | Phone with NFC, toggle OFF | Tap "Board a trip" | Reports NFC off (amber), "Turn on NFC" opens system NFC settings | | |
+| NFC-04 | From NFC-03, enable NFC in settings | Return to the app (don't touch anything) | Screen re-scans automatically on resume and flips to the ready state | | |
+| NFC-05 | Phone **without** NFC | Tap "Board a trip" | Reports `NFC not available — physical card required` gracefully — no crash, "Got it" exits, rest of the app unaffected | | |
+| NFC-06 | Any phone | On the result screen, tap "Run the check again" | Scan re-runs and lands on the same (correct) verdict | | |
+
+---
+
+## 18. Mobile Complaint Submission (`PSD-105` / MOB-7 → BE-8)
+
+Home's "Report" tile opens a complaint form: required description, optional trip reference picked from the student's recent boardings (a bottom sheet — never a raw UUID field). Posts to the existing `POST /complaints`. Backend rows verified live 2026-07-06 with curl (sim-student-1 JWT → admin JWT round-trip).
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| MCOMP-01 | Student JWT | POST `/complaints` `{description:"Bus arrived 20 minutes late", trip_id:<real>}` | 201, complaint `open`, trip_id stored | Verified live — complaint `cd4dc97a…` created | Pass |
+| MCOMP-02 | MCOMP-01 done, admin JWT | GET `/admin/complaints` (what FE-10's screen reads) | The new complaint appears with student name + trip link | Verified live — present with `Sim Student 1` + trip_id | Pass |
+| MCOMP-03 | Student JWT | POST `/complaints` with empty body | 422 validation error, nothing stored | Verified live — 422 | Pass |
+| MCOMP-04 | App on device, logged in | Home → Report → describe issue → (optionally) link a recent trip → Send | Success snackbar, screen pops; complaint visible on dashboard Complaints screen | | |
+| MCOMP-05 | Device offline | Submit a complaint | Friendly error snackbar, form keeps the typed text, no crash | | |
+| MCOMP-06 | Student with no trips / trips fetch fails | Open Report screen | Trip picker simply absent; description-only submission still works | | |
+
+---
+
+## 19. Mobile My Trips + Credit History + Profile
+
+New student-facing reads: `GET /boarding/my-trips` (each boarding with vehicle, driver, route, tap-in/out times — the account of credits spent) and `GET /wallet/transactions` (top-ups in, fares out). Profile screen replaces home's bare logout icon (logout now confirmed via dialog, from Profile). Backend rows verified live 2026-07-06.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| MTRIP-01 | Student JWT with boardings | GET `/boarding/my-trips` | Rows newest-first with plate, vehicle_type, route_name, driver name, boarded_at/alighted_at | Verified live — 35 rows, shape confirmed | Pass |
+| MTRIP-02 | No token / admin token | GET `/boarding/my-trips` | 401 / 403 | Verified live — 401, 403 | Pass |
+| MTRIP-03 | App on device | Home → My trips | Trip cards match MTRIP-01 data; open boarding on an active trip shows ABOARD; others show −1 credit | | |
+| MWALL-01 | Student JWT with activity | GET `/wallet/transactions` | Rows newest-first; top-ups positive, boarding deductions −1 | Verified live — 47 rows (+5 top-up, −1 fares) | Pass |
+| MWALL-02 | App on device | Home → Credit history | Balance header matches `GET /wallet`; list matches MWALL-01; credits green with +, fares neutral | | |
+| MPROF-01 | App on device | Home → profile icon | Profile shows real name/initials/role/matric/email; links open NFC status, My trips, Credit history, Routes | | |
+| MPROF-02 | On Profile | Log out → confirm | Dialog first; on confirm, app unwinds to login screen (not a stale pushed screen); token cleared | | |
+
+---
+
+## 20. Mobile Route Info (`PSD-158` / MOB-8)
+
+New read-only `GET /api/v1/routes` (any authenticated user; active routes only) + a routes screen with expandable stop timelines and an honest "no timetable — see the live map" note (no schedule data exists in the system; none is invented).
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| MROUTE-01 | Routes created via FE-7 exist | GET `/routes` with student JWT | 200; active routes with name + ordered stops JSONB | Verified live — FE-7 seeded route returned with stops | Pass |
+| MROUTE-02 | — | GET `/routes` without token | 401 | Verified live | Pass |
+| MROUTE-03 | Admin deactivates a route (FE-7 PATCH) | GET `/routes` again | Deactivated route no longer listed (admin GET still shows it) | | |
+| MROUTE-04 | App on device | Home → Routes | Route cards expand to a stop timeline (terminals emphasised); live-map hint opens the map | | |
+
+---
+
+## 21. Graceful No-Network + Session Handling (`PSD-159` / MOB-9)
+
+Global connectivity banner (offline notice + "back online" confirmation) wired once via `MaterialApp.builder`, plus an authenticated-401 → clean sign-out path (`ApiClient.onUnauthorized` → `AuthProvider.handleUnauthorized`). Also new production account screens (Terms, Privacy, Help & Support). No profile picture is collected, by design.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| MOB-T07 | App open on device, online | Turn Wi-Fi/data **off** while using any screen | App does not crash/hang; a dark "No internet connection" banner slides down and stays | | |
+| MOB-T07b | From MOB-T07 (offline) | Turn connectivity back **on** | Banner switches to green "Back online" briefly, then slides away | | |
+| MOB-T07c | Offline | Trigger a data action (pull-to-refresh wallet, open My trips) | Friendly error state ("Can't reach the server…"/"Couldn't load…"), retry works once back online — never a raw crash | | |
+| SESS-01 | Logged in; backend JWT expired or revoked | Trigger any authenticated call (refresh home, open trips) | App signs out and returns to login with an "Your session expired. Please sign in again." notice | | |
+| SESS-02 | Logged out, at login | Enter a **wrong** password | Shows "invalid credentials" error; does **not** show the session-expired notice and does not loop | | |
+| LEGAL-01 | App on device | Profile → Terms of Service / Privacy Policy | Each opens a readable document with a "Last updated" stamp; Privacy states no profile picture is collected | | |
+| LEGAL-02 | App on device | Profile → Help & support | FAQ expands; "Report an issue" opens the complaint flow | | |
+| LEGAL-03 | At Register screen (before any account) | Tap "Terms of Service" / "Privacy Policy" in the consent line | Each document opens and is readable without signing up; back returns to the form with entries intact | | |
+| UX-01 | On Profile | Tap Log out → confirm | The logout button shows an inline spinner ("Logging out…") and can't be re-tapped; app then lands on login | | |
+| UX-02 | Anywhere | Push any screen (profile, trips, a document) | Transition is a soft fade + slight rise (seamless), not a heavy full-width slide | | |
+| UX-03 | Register screen | Focus First/Last name fields | Placeholder hints ("Enter your first name/last name") visible until typing | | |
+
+Automated (this branch): `test/network_handling_test.dart` — network failure surfaces a friendly `ApiException`; a token-carrying 401 fires `onUnauthorized`; a tokenless (login) 401 does **not**. `flutter analyze` + `flutter test` clean.
+
+---
+
+## 22. Website Phase 2 — Top-up, Guest Complaints, Account Deletion
+
+No-login public web features talking to the real backend. Backend migration in `backend/db/schema.sql` (guest-complaint columns + topup_app unique index) must be applied to Supabase, and `PAYSTACK_SECRET_KEY`/`PAYSTACK_PUBLIC_KEY`/`FARE_NAIRA` set, before these pass. Use Paystack **test-mode** cards.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| WEB-TOP-01 | Backend up, Paystack test keys set; a known student matric/email exists | `/topup` → enter matric/email + pick 3 credits → Continue | Confirm screen shows "Topping up for <first name>", 3 credits, ₦600 — no balance/matric shown back | | |
+| WEB-TOP-02 | From WEB-TOP-01 | Pay with a Paystack **test success** card → wait for verify | Receipt "3 credits added to <first name>'s wallet"; DB shows one `topup_app` row + balance +3 | | |
+| WEB-TOP-03 | From WEB-TOP-02 receipt | Re-run verify for the same reference (refresh / retry the verify call) | Wallet is **not** double-credited (idempotency holds); balance unchanged | | |
+| WEB-TOP-04 | Backend up | `/topup` → enter an identifier that doesn't exist | Inline "No account found for that matric number or email"; nothing charged | | |
+| WEB-TOP-05 | Backend up | `/topup` → custom amount below ₦200 | Blocked with the "minimum ₦200 (one credit)" message before any Paystack call | | |
+| WEB-TOP-06 | On Paystack popup | Cancel the payment | "Payment cancelled" toast; no credit added; can retry | | |
+| WEB-CMP-01 | Backend up (migration applied) | `/complaint` → description only, no email/phone → submit | Blocked client-side: "Add a contact email or phone…" | | |
+| WEB-CMP-02 | Backend up | `/complaint` → description + email (or phone) → submit | Success screen; row appears in dashboard Complaints as "Guest — <email/phone>", no crash on null student | | |
+| WEB-DEL-01 | Backend up | `/delete-account` → email + confirm checkbox → submit | "Request received"; dashboard Complaints shows it with an "account_deletion" badge and the contact email | | |
+| WEB-DEL-02 | Any page | Check the footer on every page | "Delete account" link present and reaches `/delete-account` (Play reviewer reachability) | | |
+| WEB-LAND-01 | Site deployed | Load `/` | Live map + Top-up features show a green "Live" badge; NFC/arrivals/analytics show "Coming"; SDG section present; app card is a "Coming soon to Google Play" pre-launch state (no fake badge) | | |
+
+**Status:** all pending — not yet executed (needs the backend migration applied, Paystack test keys, and `yarn install` in `website/` for `@paystack/inline-js`). Backend `tsc`/`build`/`lint`, dashboard `build`, and website `lint` are clean; website `tsc -b` is clean except the expected missing-`@paystack/inline-js` module until installed.
+
+---
+
+## Summary table (fill in once all sections are done — this table goes straight into Chapter 4)
+
+| Category | Total Cases | Passed | Failed | Notes |
+|---|---|---|---|---|
+| Authentication | 8 | | | |
+| Boarding/NFC | 7 | | | |
+| Wallet | 6 | | | |
+| Tracking | 6 | | | |
+| Dashboard | 7 | | | |
+| Mobile | 7 | | | |
+| Non-functional | 4 | | | |
+| Complaints | 10 | | | |
+| Trip Lifecycle | 9 | | | |
+| Ridership Report | 7 | | | |
+| Route Management | 8 | | | |
+| Trip Monitoring | 5 | | | |
+| Driver Assignment | 8 | | | |
+| Vehicle CRUD | 8 | | | |
+| **Total** | **100** | | | |
+
+SUS Score: ___ / 100 (n = ___)
