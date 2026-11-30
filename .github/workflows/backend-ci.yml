@@ -1,0 +1,31 @@
+# Quality gate for the backend. Render waits for this to pass before auto-deploying
+# (render.yaml: autoDeployTrigger: checksPass). Runbook: docs/DEPLOYMENT.md
+name: backend-ci
+
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**', '.github/workflows/backend-ci.yml']
+  pull_request:
+    paths: ['backend/**', '.github/workflows/backend-ci.yml']
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: backend/package.json   # reads "engines.node", same version Render uses
+          cache: yarn
+          cache-dependency-path: backend/yarn.lock
+      - run: yarn install --frozen-lockfile
+      - name: Type-check
+        run: yarn tsc --noEmit
+      - name: Lint
+        run: yarn lint
+      - name: Build (same command Render runs)
+        run: yarn build

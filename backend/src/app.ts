@@ -16,6 +16,10 @@ import { adminRoutesRouter, routesRouter } from './features/routes/routes.routes
 
 const app = express();
 
+// Render (like most hosts) sits behind one reverse proxy. Trusting exactly one hop makes
+// req.ip / morgan logs show the real client address instead of the proxy's.
+app.set('trust proxy', 1);
+
 logger.debug('Initializing Express application');
 app.use(coreMiddlewares);
 logger.debug('Core middlewares loaded');

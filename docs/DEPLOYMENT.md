@@ -1,0 +1,154 @@
+# Deployment runbook
+
+How MovIO gets from this repo to the internet, how to set it up the first time, and what to do when it breaks.
+Infrastructure as code: `render.yaml` (backend), `dashboard/vercel.json` and `website/vercel.json` (frontends), `.github/workflows/backend-ci.yml` (quality gate).
+
+---
+
+## 1. What runs where
+
+```
+ GitHub: codepraycode/movio (main)
+   ├── backend/**   ──push──▶ GitHub Actions: backend-ci ──pass──▶ Render: movio-backend (Frankfurt, free)
+   │                                                                  ├─▶ Supabase Postgres (eu-central-1, session pooler)
+   │                                                                  └─▶ HiveMQ Cloud (Phase 2, MQTT bridge in-process)
+   ├── dashboard/** ──push──▶ Vercel: movio-dashboard
+   ├── website/**   ──push──▶ Vercel: movio-website
+   ├── mobile/      (not deployed; APK built locally)
+   └── firmware/    (not deployed; flashed over USB)
+
+ cron-job.org ── every 10 min ──▶ GET https://<backend>/health   (keeps Render awake and Supabase active)
+```
+
+| Piece | Host | Deploys when | Config |
+| --- | --- | --- | --- |
+| Backend API + Socket.io (+ MQTT bridge later) | Render free web service | A push to `main` changes `backend/**` **and** `backend-ci` passes | `render.yaml` |
+| Admin dashboard | Vercel | A push changes `dashboard/**` | `dashboard/vercel.json` + Vercel project settings |
+| Public website | Vercel | A push changes `website/**` | `website/vercel.json` + Vercel project settings |
+| Database | Supabase free | Never automatic; schema changes are applied by hand (§4.2) | `backend/db/schema.sql` |
+
+## 2. Decisions
+
+| Decision | Why | Revisit when |
+| --- | --- | --- |
+| **Render's native Node runtime, no Docker** | The backend is pure Node with no native modules (`bcryptjs`, not `bcrypt`), so Docker would add a Dockerfile to maintain and slower builds without fixing any real problem. Render builds straight from `package.json`; the Node version is pinned once in `engines`. | Moving to a host that needs a container, or adding a dependency with system libraries. A Dockerfile can be added then without touching the code. |
+| **One service; "workers" run inside it** | Render's free plan only offers free instances for web services, not background workers. The MQTT bridge will be its own module (`features/taptrace/`) started from `server.ts`. | Paying for Render, or traffic large enough to scale the API and bridge separately. |
+| **Deploy only after CI passes** (`autoDeployTrigger: checksPass`) | A push that fails to compile or lint never reaches production. The live version keeps running. | — |
+| **Frankfurt region** | Supabase and HiveMQ are in the EU, and one tap makes about 9 database round trips. Keeping them inside one region makes them fast. **Render can't change a service's region after creation.** | — |
+| **Supabase session pooler (port 5432)** | Supabase's direct address is IPv6-only and Render can't reach it. The session pooler is IPv4 and suits a long-running server with a connection pool. | — |
+
+## 3. How a backend change reaches production (automatic)
+
+1. You commit and `git push` to `main` (directly, or by merging a PR).
+2. GitHub Actions runs **backend-ci**: install → type-check → lint → build (Node from `engines`).
+3. If CI passes, Render pulls the commit and runs `yarn install --frozen-lockfile --production=false && yarn build`.
+4. Render starts the new instance with `yarn start` and waits for `GET /health` to return **200**.
+5. Traffic switches to the new instance; the old one gets `SIGTERM` and shuts down gracefully (`server.ts`).
+
+If any step fails, **the previous version keeps serving**. Find out why in GitHub → Actions (step 2) or Render → movio-backend → Events/Logs (steps 3–4).
+
+Pushes that touch only `dashboard/`, `website/`, `mobile/`, `firmware/`, `docs/` or `*.md` files under `backend/` don't redeploy the backend.
+
+## 4. First-time setup (one-time, about 30 minutes)
+
+### 4.1 Supabase connection string
+1. Supabase dashboard → your project → **Connect** → **Session pooler**.
+2. Copy the URI. It looks like `postgresql://postgres.<ref>:<password>@aws-1-eu-central-1.pooler.supabase.com:5432/postgres`.
+3. Put the real database password in it. Keep the string out of git and out of chat.
+
+### 4.2 Apply pending schema changes
+Supabase → SQL Editor. Check whether the July migration (guest complaints + Paystack index) is already applied:
+```sql
+SELECT column_name FROM information_schema.columns
+WHERE table_name = 'complaints' AND column_name IN ('category', 'contact_email');
+```
+If that returns fewer than 2 rows, paste and run the `MIGRATION (added 2026-07)` block from the end of `backend/db/schema.sql`. It's idempotent, so running it twice is safe.
+
+### 4.3 Create the backend on Render
+1. Render dashboard → **New → Blueprint** → connect GitHub → pick `codepraycode/movio`, branch `main`.
+2. Render reads `render.yaml` and asks for each `sync: false` value:
+   | Variable | Value now |
+   | --- | --- |
+   | `DATABASE_URL` | The session pooler string from 4.1 |
+   | `CORS_ORIGINS` | Leave empty for now. Fill it in at 4.5, once the Vercel URLs exist |
+   | `PAYSTACK_SECRET_KEY` / `PAYSTACK_PUBLIC_KEY` | Your test keys (`sk_test_…` / `pk_test_…`) |
+   | `MQTT_BROKER_URL` / `MQTT_USERNAME` / `MQTT_PASSWORD` | Leave empty until the HiveMQ phase |
+
+   `JWT_SECRET` is generated automatically.
+3. **Apply.** The first build takes a few minutes. Note the URL Render gives (e.g. `https://movio-backend.onrender.com`; Render adds a suffix if the name is taken).
+4. Check that it's up:
+   ```bash
+   curl https://<backend>/health
+   # expect {"service":"movio-backend","status":"ok",...,"database":{"status":"ok",...}}
+   ```
+
+**Note:** Render asks for `sync: false` values only when the Blueprint is first created. A secret added to `render.yaml` later must also be entered by hand in Render → movio-backend → **Environment**.
+
+### 4.4 Vercel (two projects from the same repo)
+For each of `dashboard` and `website`: Vercel → **Add New → Project** → import `codepraycode/movio` → **Root Directory** = `dashboard` (or `website`) → framework **Vite** → set these env vars → Deploy.
+
+| Project | Variable | Value |
+| --- | --- | --- |
+| dashboard | `VITE_API_BASE_URL` | `https://<backend>/api/v1` (**with** `/api/v1`) |
+| website | `VITE_API_BASE_URL` | `https://<backend>` (**without** `/api/v1`) |
+| website | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | From Supabase → Settings → API |
+| website | `VITE_PAYSTACK_PUBLIC_KEY` | `pk_test_…` |
+
+`VITE_*` values are baked in **at build time**. After changing one in Vercel, redeploy that project.
+
+### 4.5 Lock CORS to the real sites
+Render → movio-backend → Environment → `CORS_ORIGINS` = `https://<dashboard>.vercel.app,https://<website>.vercel.app` (comma-separated, no trailing slash, no spaces needed) → Save. Render restarts the service.
+Check that the startup log **no longer** shows `CORS_ORIGINS is not set`.
+
+### 4.6 Keep-alive ping
+Use [cron-job.org](https://cron-job.org) (free) → Create cronjob → URL `https://<backend>/health` → every **10 minutes** → Save.
+This does two jobs:
+- Render's free service sleeps after 15 minutes without inbound traffic, and waking it takes about a minute.
+- Supabase's free project pauses after 7 days of inactivity. `/health` runs a real query.
+
+### 4.7 Mobile app
+```bash
+cd mobile && flutter build apk --release --dart-define=API_BASE_URL=https://<backend>/api/v1
+```
+
+## 5. Day-to-day
+
+| Task | How |
+| --- | --- |
+| Deploy a backend change | Commit and push to `main`. Nothing else. |
+| See deploy status | GitHub → Actions (CI), then Render → movio-backend → **Events** |
+| Read live logs | Render → movio-backend → **Logs** |
+| Change an env var | Render → Environment → edit → Save (restarts the service; no rebuild) |
+| Redeploy without a code change | Render → **Manual Deploy → Deploy latest commit** |
+| Roll back | **Preferred:** `git revert <bad-commit> && git push`. It goes through CI like any change and history stays true. **Emergency:** Render → Events → an earlier deploy → **Rollback**, then fix forward with a revert, and check that Auto-Deploy is still enabled in Settings. |
+| Change the schema | Edit `backend/db/schema.sql` (idempotent `IF NOT EXISTS` style), run it in the Supabase SQL Editor **before** pushing code that needs it. |
+
+## 6. Post-deploy check (2 minutes)
+```bash
+B=https://<backend>
+curl -s $B/health                                    # status ok, database ok
+curl -s $B/api/v1/tracking/public/active             # {"success":true,...}
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $B/api/v1/auth/login \
+  -H 'Content-Type: application/json' -d '{"email":"x@x.com","password":"wrong"}'   # 401, not 500
+```
+Then open the dashboard, log in, and check that the Fleet Map loads without CORS errors in the browser console.
+
+## 7. Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| Build fails: `tsc: not found` | Build installed without devDependencies | Keep `--production=false` in `buildCommand` (`render.yaml`) |
+| `/health` returns 503, logs say `ENETUNREACH` / `getaddrinfo` with `db.<ref>.supabase.co` | Direct (IPv6) connection string | Use the **session pooler** string (§4.1) |
+| `/health` 503, `password authentication failed` | Wrong password, or the pooler username is missing the `.<ref>` part | Copy the string again from Supabase → Connect |
+| Deploy never starts after a push | CI failed, or the commit didn't touch `backend/**` | Check GitHub → Actions; check the build filter |
+| Render says the deploy was skipped because of checks | Some GitHub check on that commit failed. Could be a Vercel build if the commit also touched a frontend | Open the commit's checks on GitHub, fix, push again |
+| Browser: `blocked by CORS policy` | The site's origin is missing from `CORS_ORIGINS`, or it has a trailing slash or a typo | Correct the env var on Render |
+| Dashboard works but the website live map doesn't (or the reverse) | `/api/v1` suffix mix-up between the two `VITE_API_BASE_URL`s | See the table in §4.4, then redeploy that Vercel project |
+| First request takes ~1 min | The free instance was asleep | Check that the cron-job.org ping is enabled |
+| Supabase project "paused" | No activity for 7 days | Restore it in the Supabase dashboard; check the ping |
+
+## 8. Free-tier limits that matter (checked Nov 2026; re-check before the defence)
+- **Render free web service:** sleeps after 15 min without inbound traffic. 750 instance-hours/month per workspace, which is enough for exactly **one** always-on service, so don't create a second free service. No background workers on free.
+- **Supabase free:** pauses after 7 days of inactivity.
+- **HiveMQ Serverless free:** 100 connections, 10 GB/month, TLS required.
+- **Vercel Hobby:** for personal, non-commercial projects, which fits a final-year project.

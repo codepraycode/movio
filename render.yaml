@@ -1,23 +1,26 @@
-# Render Blueprint for the MovIO backend (monorepo: only backend/ is deployed here).
-# Render dashboard → New → Blueprint → pick this repo. Secrets marked sync:false are entered in the dashboard.
+# Render Blueprint: deploys ONLY backend/ from this monorepo. Runbook: docs/DEPLOYMENT.md
+# Validate after editing: VS Code "YAML" extension + schema https://render.com/schema/render.yaml.json
 services:
   - type: web
     name: movio-backend
-    runtime: node
+    runtime: node                # native Node runtime, no Docker (decision: docs/DEPLOYMENT.md §2)
     plan: free
-    region: frankfurt            # same region as Supabase (eu-central-1) and the HiveMQ EU cluster
+    region: frankfurt            # next to Supabase (eu-central-1) and the HiveMQ EU cluster
     rootDir: backend
-    buildCommand: yarn install --frozen-lockfile && yarn build
+    # --production=false: Render applies env vars to the BUILD as well, and NODE_ENV=production
+    # would make yarn skip devDependencies (typescript), failing `yarn build`.
+    buildCommand: yarn install --frozen-lockfile --production=false && yarn build
     startCommand: yarn start
-    healthCheckPath: /health
-    autoDeploy: true
+    healthCheckPath: /health     # Render only switches traffic to a new deploy once this returns 200
+    autoDeployTrigger: checksPass # deploy on push to main, but only after GitHub Actions (backend-ci) passes
     buildFilter:
       paths:
-        - backend/**             # pushes that touch only dashboard/website/mobile/firmware don't redeploy
+        - backend/**             # pushes that touch only dashboard/website/mobile/firmware/docs don't redeploy
+      ignoredPaths:
+        - backend/**/*.md
     envVars:
-      - key: NODE_VERSION
-        value: "22"
-      - key: NODE_ENV            # runtime only; build still installs devDependencies (typescript)
+      # Node version comes from "engines" in backend/package.json (single source of truth).
+      - key: NODE_ENV
         value: production
       - key: PGSSL
         value: "true"
@@ -25,19 +28,20 @@ services:
         value: "200"
       - key: JWT_EXPIRES_IN
         value: 12h
-      - key: DATABASE_URL        # Supabase pooler (session mode) string
-        sync: false
       - key: JWT_SECRET
-        generateValue: true
-      - key: CORS_ORIGINS        # comma-separated Vercel URLs (wired in once CORS reads it)
+        generateValue: true      # Render creates a random secret once; rotating it logs everyone out
+      # sync:false = Render asks for the value when the Blueprint is first applied; never committed.
+      - key: DATABASE_URL        # Supabase SESSION pooler string (IPv4). The direct db.*.supabase.co is IPv6-only and fails on Render.
         sync: false
-      - key: MQTT_BROKER_URL     # mqtts://<cluster>.s1.eu.hivemq.cloud:8883
+      - key: CORS_ORIGINS        # comma-separated, no trailing slash: https://<dashboard>.vercel.app,https://<website>.vercel.app
+        sync: false
+      - key: MQTT_BROKER_URL     # leave empty until Phase 1/2 (HiveMQ); the backend runs without it
         sync: false
       - key: MQTT_USERNAME
         sync: false
       - key: MQTT_PASSWORD
         sync: false
-      - key: PAYSTACK_SECRET_KEY
+      - key: PAYSTACK_SECRET_KEY # test-mode keys until the pilot
         sync: false
       - key: PAYSTACK_PUBLIC_KEY
         sync: false

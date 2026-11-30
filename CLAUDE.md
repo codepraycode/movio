@@ -90,37 +90,19 @@ Parallel tracks: hardware (`firmware/`) and software (everything else) progress 
 - **Two channels, by design** (Chapter 3): devices use **MQTT** only; human clients use **HTTPS/REST + Socket.io** with JWT.
 - **Why MQTT and not HTTP from the device:** this was the report's design and the engineer's explicit choice; an HTTPS shortcut was considered and rejected. Also, MTN gives the reader a **private address behind carrier NAT** (10.x.x.x was measured), so nothing can connect *to* the reader; it must connect *out* to a broker.
 
-### 3.2 Deployment (decided 30 Nov 2026; not yet carried out)
-| Piece | Where | Notes |
-| --- | --- | --- |
-| Backend | **Render** free web service, **Frankfurt** region, root `backend` | Same region as Supabase and HiveMQ, so each tap's database work stays local |
-| Database | **Supabase** free Postgres, `eu-central-1` | Use the **pooler** connection string (session mode), `PGSSL=true` |
-| Broker | **HiveMQ Cloud Serverless** (free) | TLS + SNI required; per-device credentials; EU cluster |
-| Dashboard, website | **Vercel** (free), roots `dashboard`, `website` | Static |
-| Mobile | APK built locally | `--dart-define=API_BASE_URL=…` |
-| Keep-alive | Free scheduled ping (e.g. cron-job.org) → `GET /health` every **10 min** | Keeps Render awake **and** Supabase active |
+### 3.2 Deployment
+**Runbook: `docs/DEPLOYMENT.md`.** It covers first-time setup, env vars, rollback and troubleshooting. Infrastructure as code: `render.yaml`, `dashboard/vercel.json`, `website/vercel.json`, `.github/workflows/backend-ci.yml`.
 
-**Monorepo deployment (one GitHub repo, four deploy targets):**
-- **Vercel project 1, `movio-dashboard`:** Root Directory = `dashboard`, framework Vite. `dashboard/vercel.json` has the SPA rewrite (without it, refreshing a deep link gives a 404) and an `ignoreCommand`, so a push that only touches other folders doesn't rebuild it.
-- **Vercel project 2, `movio-website`:** Root Directory = `website`; same idea with `website/vercel.json`.
-- **Render:** the root `render.yaml` Blueprint defines **one** free web service, `movio-backend` (`rootDir: backend`, Frankfurt, `buildFilter` on `backend/**`). Secrets are `sync: false` and are typed into the Render dashboard, never committed.
-- **"Workers":** there are no separate worker processes, **by decision**. Render's **Background Worker type has no free instance** (only web services, static sites and Postgres are free). Anything long-running (the **MQTT bridge**, and later any scheduled cleanup) therefore starts **inside the backend process** from `server.ts`, as its own feature module (`features/taptrace/`) with its own start/stop. It's a separate module in the code but the same process in deployment, and a later move to a paid worker is a config change, not a rewrite. Scheduled jobs that only need to *trigger* something use the external ping (cron-job.org) hitting an endpoint, not an in-process timer that dies when the service sleeps.
-- **Firmware** isn't deployed from the repo; it's flashed over USB. **Mobile** is built locally into an APK.
-
-**Free-tier facts behind this design (checked Nov 2026; re-check before relying on them):**
-- Render free services **spin down after 15 min without inbound HTTP/WebSocket traffic**; the first request after that takes about a minute. There are 750 free instance hours per workspace per month, which is enough for **one** service running 24/7. So the **MQTT bridge must run inside the same backend service**, not as a second worker. The bridge's own outbound connection does **not** keep Render awake, hence the keep-alive ping.
-- Supabase free projects **pause after 7 days of low activity**. `/health` runs `SELECT 1`, so the same ping prevents this.
-- HiveMQ Serverless free: **100 connections, 10 GB/month**, TLS required, no uptime SLA.
-
-**Defence-day decision (replaces the July plan of "run the backend locally"):** use the **deployed** backend, kept warm by the ping. It sits next to Supabase and HiveMQ, so taps are faster than from a laptop in Akure, where each of the ~9 database round trips of a boarding crosses to Europe. Keep the **local backend as a fallback** on the day.
-
-**Before the first deploy:**
-- CORS is currently `origin: '*'` in `backend/src/config/security.config.ts` and in Socket.io in `server.ts`. Read allowed origins from an env variable (Vercel URLs + localhost).
-- Pin the Node version (`"engines"` in `backend/package.json`).
-- Don't set `NODE_ENV=production` during the **build**: yarn would skip devDependencies (`typescript`) and `yarn build` would fail.
-- Apply the pending migration at the end of `backend/db/schema.sql` (guest complaints + Paystack index) to live Supabase if it hasn't been applied.
-- Render settings: build `yarn install --frozen-lockfile && yarn build`, start `yarn start`, health check `/health`.
-- Point the clients at the Render URL. **Note the inconsistency:** the dashboard's `VITE_API_BASE_URL` **includes** `/api/v1`; the website's `VITE_API_BASE_URL` is the bare origin. Mobile uses `--dart-define=API_BASE_URL=https://…/api/v1`.
+- **Backend:** Render free web service, **Frankfurt**, **native Node runtime (no Docker)**. Auto-deploys on push to `main` when `backend/**` changed **and** `backend-ci` passed (`autoDeployTrigger: checksPass`). There's **one** service: the MQTT bridge and any future "workers" run **inside** it, because Render has no free background workers.
+- **Dashboard, website:** two Vercel projects from this repo (Root Directory `dashboard` / `website`). They rebuild only when their own folder changes.
+- **Database:** Supabase, connected through the **session pooler** (the direct host is IPv6-only and unreachable from Render). Schema changes are applied by hand in the SQL Editor **before** pushing code that needs them.
+- **Keep-alive:** cron-job.org → `GET /health` every 10 min (Render sleeps after 15 min idle; Supabase pauses after 7 days).
+- **Defence day:** use the deployed backend, kept warm; the local backend is the fallback.
+- **Rules for changes:**
+  - Keep `buildCommand`'s `--production=false` (Render applies env vars to the build too).
+  - New secrets go in `render.yaml` as `sync: false` **and** are entered in the Render dashboard by hand.
+  - Node is pinned only in `backend/package.json` `engines`.
+  - Update `docs/DEPLOYMENT.md` in the same commit as any deploy change.
 
 ---
 
@@ -304,7 +286,7 @@ Sockets are **not** required to authenticate yet (known limitation).
 - `JWT_SECRET`, `JWT_EXPIRES_IN`
 - `MQTT_BROKER_URL` (`mqtts://<cluster>:8883`), `MQTT_USERNAME`, `MQTT_PASSWORD`
 - `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `FARE_NAIRA` (default 200, still to be confirmed with the SUG)
-- Planned: `CORS_ORIGINS`
+- `CORS_ORIGINS` (comma-separated; required in production)
 
 ---
 
@@ -430,7 +412,8 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - [x] Dashboard, website, mobile (status as in §8; several July branches were noted "not committed". Confirm they're merged before the fresh push)
 - [x] **TapTrace hardware bring-up complete:** NFC, GPS (field fix), LEDs/buzzer/button, SIM7070G on MTN 2G, PWRKEY control, EN capacitor, boxed with glands
 - [x] Firmware `10_reader_online`: publishes every record over MTN 2G by MQTT (public test broker)
-- [ ] Phase 0: fresh repo push, deployment prep
+- [x] Phase 0: fresh repo push (30 Nov); deployment prep in code (CORS allow-list, Node 22 pin, graceful shutdown, log fix, CI, Blueprint)
+- [ ] First Render deploy + Vercel projects + keep-alive (follow `docs/DEPLOYMENT.md` §4)
 - [ ] Phase 1: HiveMQ cluster + TLS test on the SIM7070G
 - [ ] Phase 2: backend MQTT bridge + Render deployment + keep-alive
 - [ ] Phase 3: firmware v11 (backend-decided feedback, fallback, network time, TLS)

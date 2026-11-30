@@ -6,10 +6,12 @@ import app from './app';
 import { initSocketManager } from './shared/sockets/socketManager';
 import { env } from './config/env.config';
 import { logger } from './shared/utils/logger';
+import { pool } from './config/db';
+import { corsOrigin } from './config/security.config';
 
 const server = http.createServer(app);
 const io = new Server(server, {
-    cors: { origin: '*' }, // tighten this before any real deployment
+    cors: { origin: corsOrigin }, // same allow-list as REST (security.config.ts)
 });
 
 app.set('io', io);
@@ -19,7 +21,7 @@ server.listen(env.PORT, () => {
     const localhost = `http://localhost:${env.PORT}`;
     const networkIP = Object.values(os.networkInterfaces())
         .flat()
-        .find(iface => iface?.family === 'IPv4' && !iface.internal)?.address;
+        .find((iface) => iface?.family === 'IPv4' && !iface.internal)?.address;
     const networkUrl = networkIP ? `http://${networkIP}:${env.PORT}` : 'unavailable';
 
     // Startup banner
@@ -31,3 +33,21 @@ server.listen(env.PORT, () => {
     logger.info(`Network Access: ${networkUrl}`);
     logger.info('═══════════════════════════════════════════════════════');
 });
+
+// Render sends SIGTERM before replacing the instance on every deploy (and when a
+// free instance spins down). Stop taking new connections, close the DB pool, then exit,
+// so in-flight requests (e.g. a boarding transaction) finish instead of being cut off.
+let shuttingDown = false;
+function shutdown(signal: string) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info(`${signal} received - shutting down gracefully`);
+    io.close();
+    server.close(() => {
+        pool.end().finally(() => process.exit(0));
+    });
+    // Safety net: don't hang forever on a stuck connection.
+    setTimeout(() => process.exit(1), 10_000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

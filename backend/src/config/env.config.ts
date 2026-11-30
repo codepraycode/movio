@@ -33,7 +33,22 @@ export const env = {
     // ₦200/trip = 1 credit. CONFIRM this is still current with the FUTA SUG
     // transport desk before relying on it — fares change (AGENTS.md open item).
     FARE_NAIRA: Number(process.env.FARE_NAIRA) || 200,
+    // Browser origins allowed to call the API and open sockets, comma-separated
+    // (e.g. the two Vercel URLs). Empty = allow any origin, which is fine for
+    // local development but must be set in production (see docs/DEPLOYMENT.md).
+    // Native clients (the Flutter app, TapTrace, Paystack) send no Origin
+    // header, so CORS never blocks them either way.
+    CORS_ORIGINS: (process.env.CORS_ORIGINS || '')
+        .split(',')
+        .map((origin) => origin.trim().replace(/\/$/, ''))
+        .filter(Boolean),
 };
+
+if (env.CORS_ORIGINS.length === 0) {
+    logger.warn(
+        'CORS_ORIGINS is not set - any website origin may call this API. Set it in production.'
+    );
+}
 
 if (!env.PAYSTACK_SECRET_KEY) {
     // Not fatal — top-up endpoints just won't be usable until this is set.

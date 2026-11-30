@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import { DatabaseError } from 'pg';
 import * as authModel from './auth.model';
 import { signToken } from '../../shared/utils/jwt';
-import { BadRequestError, ConflictError, UnauthorizedError } from '../../shared/errors';
+import { ConflictError, UnauthorizedError } from '../../shared/errors';
 import type { RegisterDto, LoginDto, AuthResult } from './auth.types';
 
 const SALT_ROUNDS = 10;

@@ -1,6 +1,6 @@
 import winston from 'winston';
 
-const { combine, timestamp, printf, colorize, errors } = winston.format;
+const { combine, timestamp, printf, colorize, errors, splat } = winston.format;
 
 const getLevelSymbol = (level: string): string => {
     const symbols: Record<string, string> = {
@@ -36,9 +36,10 @@ export const logger = winston.createLogger({
     level: process.env.NODE_ENV === 'production' ? 'http' : 'debug',
     format: combine(
         errors({ stack: true }),
+        splat(), // fills printf-style placeholders: logger.error('failed - %s', err.message)
         timestamp({ format: 'HH:mm:ss.SSS' }),
         colorize({ all: true }),
-        consoleFormat,
+        consoleFormat
     ),
     transports: [new winston.transports.Console()],
 });
