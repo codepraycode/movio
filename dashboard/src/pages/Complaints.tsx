@@ -1,183 +1,173 @@
-import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, CheckCircle2, Clock, type LucideIcon } from 'lucide-react'
+import { useState } from 'react'
+import { AlertCircle, CheckCircle2, Clock, Inbox, type LucideIcon } from 'lucide-react'
 import {
     getComplaints,
     updateComplaintStatus,
     type Complaint,
     type ComplaintStatus,
 } from '../lib/api'
-import { timeAgo } from '../lib/format'
+import { Banner } from '../components/ui/Banner'
+import { Button } from '../components/ui/Button'
+import { Card, Page } from '../components/ui/Page'
+import { Segmented } from '../components/ui/Segmented'
+import { EmptyState, LoadingRows } from '../components/ui/States'
+import { StatusChip, type Tone } from '../components/ui/StatusChip'
+import { useFleet } from '../hooks/useFleet'
+import { useResource } from '../hooks/useResource'
+import { useSnackbar } from '../hooks/useSnackbar'
+import { formatDateTime, timeAgo } from '../lib/format'
 
-const FILTERS: { label: string; value: ComplaintStatus | 'all' }[] = [
-    { label: 'All', value: 'all' },
-    { label: 'Open', value: 'open' },
-    { label: 'Under review', value: 'under_review' },
-    { label: 'Resolved', value: 'resolved' },
-]
+type Filter = ComplaintStatus | 'all'
 
-const STATUS_OPTIONS: ComplaintStatus[] = ['open', 'under_review', 'resolved']
+const STATUS_META: Record<ComplaintStatus, { label: string; tone: Tone; icon: LucideIcon }> = {
+    open: { label: 'Open', tone: 'error', icon: AlertCircle },
+    under_review: { label: 'Under review', tone: 'warning', icon: Clock },
+    resolved: { label: 'Resolved', tone: 'neutral', icon: CheckCircle2 },
+}
 
-// alert-red / signal-amber only - sustain-green is reserved exclusively for
-// the Sustainability panel (docs/admin_design_brief.md), so "resolved" uses a
-// neutral done-state gray rather than the brief's literal "muted green"
-// suggestion, to avoid diluting that panel's visual distinctiveness.
-const STATUS_META: Record<ComplaintStatus, { label: string; className: string; icon: LucideIcon }> =
-    {
-        open: { label: 'Open', className: 'text-alert bg-alert/10', icon: AlertCircle },
-        under_review: { label: 'Under review', className: 'text-signal bg-signal/10', icon: Clock },
-        resolved: { label: 'Resolved', className: 'text-ink/50 bg-ink/5', icon: CheckCircle2 },
-    }
+// The next steps an admin can take from each status.
+const NEXT_STEPS: Record<ComplaintStatus, { to: ComplaintStatus; label: string }[]> = {
+    open: [
+        { to: 'under_review', label: 'Start review' },
+        { to: 'resolved', label: 'Mark resolved' },
+    ],
+    under_review: [
+        { to: 'resolved', label: 'Mark resolved' },
+        { to: 'open', label: 'Reopen' },
+    ],
+    resolved: [{ to: 'open', label: 'Reopen' }],
+}
+
+const EMPTY_TITLE: Record<Filter, string> = {
+    all: 'No complaints yet',
+    open: 'No open complaints',
+    under_review: 'Nothing under review',
+    resolved: 'No resolved complaints',
+}
+
+const loadComplaints = () => getComplaints()
 
 export default function Complaints() {
-    const [filter, setFilter] = useState<ComplaintStatus | 'all'>('all')
-    const [complaints, setComplaints] = useState<Complaint[] | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const {
+        data: complaints,
+        error,
+        refresh,
+    } = useResource(loadComplaints, 'Could not load complaints.')
+    const { refreshComplaints } = useFleet()
+    const showSnackbar = useSnackbar()
+    const [filter, setFilter] = useState<Filter>('all')
     const [updatingId, setUpdatingId] = useState<string | null>(null)
 
-    const refresh = useCallback(async (status: ComplaintStatus | 'all') => {
-        try {
-            const data = await getComplaints(status === 'all' ? undefined : status)
-            setComplaints(data)
-            setError(null)
-        } catch {
-            setError('Could not load complaints.')
-        }
-    }, [])
+    const countOf = (status: ComplaintStatus) =>
+        complaints?.filter((c) => c.status === status).length
+    const visible = complaints?.filter((c) => filter === 'all' || c.status === filter)
 
-    useEffect(() => {
-        // setTimeout(…, 0) defers this off the effect's synchronous call stack -
-        // see the same pattern/reasoning in StatusFooter.tsx.
-        const timeout = setTimeout(() => {
-            setComplaints(null)
-            refresh(filter)
-        }, 0)
-        return () => clearTimeout(timeout)
-    }, [filter, refresh])
-
-    async function handleStatusChange(complaintId: string, status: ComplaintStatus) {
-        setUpdatingId(complaintId)
+    async function changeStatus(complaint: Complaint, status: ComplaintStatus) {
+        setUpdatingId(complaint.complaint_id)
         try {
-            await updateComplaintStatus(complaintId, status)
-            await refresh(filter)
+            await updateComplaintStatus(complaint.complaint_id, status)
+            await refresh()
+            refreshComplaints() // the open count in the top bar and sidebar
+            showSnackbar(`Complaint moved to “${STATUS_META[status].label}”.`)
         } catch {
-            setError('Could not update that complaint. Try again.')
+            showSnackbar('Could not update that complaint. Try again.', 'error')
         } finally {
             setUpdatingId(null)
         }
     }
 
     return (
-        <div className="max-w-5xl">
-            <h1 className="text-xl font-semibold text-ink">Complaints</h1>
-            <p className="text-sm text-ink/50 mt-1">
-                Student-submitted complaints across all trips.
-            </p>
+        <Page title="Complaints" description="Reports from students and from the public website.">
+            <Segmented
+                label="Complaint status"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                    { value: 'all', label: 'All', count: complaints?.length },
+                    { value: 'open', label: 'Open', count: countOf('open') },
+                    {
+                        value: 'under_review',
+                        label: 'Under review',
+                        count: countOf('under_review'),
+                    },
+                    { value: 'resolved', label: 'Resolved', count: countOf('resolved') },
+                ]}
+            />
 
-            <div className="flex gap-1 mt-5 mb-4">
-                {FILTERS.map((f) => (
-                    <button
-                        key={f.value}
-                        onClick={() => setFilter(f.value)}
-                        className={`text-sm font-medium rounded-lg px-3 py-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 outline-none ${
-                            filter === f.value
-                                ? 'bg-brand/10 text-brand'
-                                : 'text-ink/60 hover:bg-surface hover:text-ink'
-                        }`}
-                    >
-                        {f.label}
-                    </button>
-                ))}
-            </div>
+            {error && <Banner>{error}</Banner>}
 
-            {error && (
-                <div className="text-sm text-alert bg-alert/10 border border-alert/20 rounded-lg px-3 py-2 mb-4">
-                    {error}
-                </div>
-            )}
-
-            <div className="bg-surface border border-line rounded-xl overflow-hidden">
-                {complaints && complaints.length === 0 ? (
-                    <p className="text-sm text-ink/50 px-4 py-8 text-center">No open complaints.</p>
+            <Card>
+                {!visible ? (
+                    !error && <LoadingRows />
+                ) : visible.length === 0 ? (
+                    <EmptyState icon={Inbox} title={EMPTY_TITLE[filter]}>
+                        New reports appear here as they are sent.
+                    </EmptyState>
                 ) : (
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="text-left text-xs text-ink/40 border-b border-line">
-                                <th className="font-medium px-4 py-2.5">From</th>
-                                <th className="font-medium px-4 py-2.5">Description</th>
-                                <th className="font-medium px-4 py-2.5">Trip</th>
-                                <th className="font-medium px-4 py-2.5">Submitted</th>
-                                <th className="font-medium px-4 py-2.5">Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {(complaints ?? []).map((c) => {
-                                const meta = STATUS_META[c.status]
-                                const Icon = meta.icon
-                                return (
-                                    <tr
-                                        key={c.complaint_id}
-                                        className="border-b border-line last:border-0"
-                                    >
-                                        <td className="px-4 py-3 whitespace-nowrap">
-                                            {c.student_id ? (
-                                                c.student_name
-                                            ) : (
-                                                <span className="flex flex-col">
-                                                    <span className="text-xs font-medium text-ink/60">
-                                                        Guest
-                                                    </span>
-                                                    <span className="text-xs text-ink/50">
-                                                        {c.contact_email ?? c.contact_phone ?? '—'}
-                                                    </span>
-                                                </span>
-                                            )}
-                                        </td>
-                                        <td className="px-4 py-3 max-w-xs">
-                                            {c.category === 'account_deletion' && (
-                                                <span className="mr-2 inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-rose-700 uppercase">
-                                                    Deletion request
-                                                </span>
-                                            )}
-                                            {c.description}
-                                        </td>
-                                        <td className="px-4 py-3 font-mono text-xs text-ink/50">
-                                            {c.trip_id ? c.trip_id.slice(0, 8) : '—'}
-                                        </td>
-                                        <td className="px-4 py-3 text-ink/50 whitespace-nowrap">
-                                            {timeAgo(c.created_at)}
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <div
-                                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${meta.className}`}
-                                            >
-                                                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ul className="divide-outline-variant divide-y">
+                        {visible.map((c) => {
+                            const meta = STATUS_META[c.status]
+                            return (
+                                <li key={c.complaint_id} className="px-5 py-4">
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                                        <span className="font-medium">
+                                            {c.student_id ? c.student_name : 'Guest'}
+                                        </span>
+                                        {!c.student_id && (
+                                            <span className="text-on-surface-variant">
+                                                {c.contact_email ?? c.contact_phone ?? 'No contact'}
+                                            </span>
+                                        )}
+                                        {c.category === 'account_deletion' && (
+                                            <StatusChip tone="error">
+                                                Account deletion request
+                                            </StatusChip>
+                                        )}
+                                        <span className="ml-auto">
+                                            <StatusChip tone={meta.tone} icon={meta.icon}>
                                                 {meta.label}
-                                            </div>
-                                            <select
-                                                value={c.status}
-                                                disabled={updatingId === c.complaint_id}
-                                                onChange={(e) =>
-                                                    handleStatusChange(
-                                                        c.complaint_id,
-                                                        e.target.value as ComplaintStatus
-                                                    )
-                                                }
-                                                className="ml-2 text-xs border border-line rounded px-1.5 py-1 bg-surface disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-brand/40 outline-none"
-                                            >
-                                                {STATUS_OPTIONS.map((s) => (
-                                                    <option key={s} value={s}>
-                                                        {STATUS_META[s].label}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </td>
-                                    </tr>
-                                )
-                            })}
-                        </tbody>
-                    </table>
+                                            </StatusChip>
+                                        </span>
+                                    </div>
+
+                                    <p className="mt-2 max-w-3xl leading-relaxed break-words whitespace-pre-line">
+                                        {c.description}
+                                    </p>
+
+                                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                                        <p className="text-on-surface-variant text-xs">
+                                            <span title={formatDateTime(c.created_at)}>
+                                                Sent {timeAgo(c.created_at)}
+                                            </span>
+                                            {c.trip_id && (
+                                                <>
+                                                    {' · Trip '}
+                                                    <span className="font-mono">
+                                                        {c.trip_id.slice(0, 8)}
+                                                    </span>
+                                                </>
+                                            )}
+                                        </p>
+                                        <div className="flex gap-2">
+                                            {NEXT_STEPS[c.status].map((step, i) => (
+                                                <Button
+                                                    key={step.to}
+                                                    size="sm"
+                                                    variant={i === 0 ? 'tonal' : 'text'}
+                                                    disabled={updatingId === c.complaint_id}
+                                                    onClick={() => changeStatus(c, step.to)}
+                                                >
+                                                    {step.label}
+                                                </Button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </li>
+                            )
+                        })}
+                    </ul>
                 )}
-            </div>
-        </div>
+            </Card>
+        </Page>
     )
 }

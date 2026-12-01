@@ -1,168 +1,201 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
+import { Bus } from 'lucide-react'
 import { assignDriver, getDrivers, getVehicles, type DriverUser, type Vehicle } from '../lib/api'
+import { Banner } from '../components/ui/Banner'
+import { Button } from '../components/ui/Button'
+import { Dialog } from '../components/ui/Dialog'
+import { SelectField } from '../components/ui/Field'
+import { Card, Page } from '../components/ui/Page'
+import { EmptyState, LoadingRows } from '../components/ui/States'
+import { StatusChip } from '../components/ui/StatusChip'
+import { useResource } from '../hooks/useResource'
+import { useSnackbar } from '../hooks/useSnackbar'
+import { VEHICLE_TYPE_LABEL } from '../lib/vehicle'
+
+const loadAssignments = () => Promise.all([getVehicles(), getDrivers()])
 
 export default function DriverAssignment() {
-    const [vehicles, setVehicles] = useState<Vehicle[] | null>(null)
-    const [drivers, setDrivers] = useState<DriverUser[] | null>(null)
-    const [error, setError] = useState<string | null>(null)
-    const [selectedVehicle, setSelectedVehicle] = useState('')
-    const [selectedDriver, setSelectedDriver] = useState('')
-    const [assigning, setAssigning] = useState(false)
+    const { data, error, refresh } = useResource(
+        loadAssignments,
+        'Could not load vehicles and drivers.'
+    )
+    const [vehicles, drivers] = data ?? [null, null]
+    const showSnackbar = useSnackbar()
+    const [assigning, setAssigning] = useState<Vehicle | null>(null)
     const [unassigningId, setUnassigningId] = useState<string | null>(null)
 
-    const refresh = useCallback(async () => {
+    async function handleUnassign(vehicle: Vehicle) {
+        setUnassigningId(vehicle.vehicle_id)
         try {
-            const [vehicleData, driverData] = await Promise.all([getVehicles(), getDrivers()])
-            setVehicles(vehicleData)
-            setDrivers(driverData)
-            setError(null)
-        } catch {
-            setError('Could not load vehicles and drivers.')
-        }
-    }, [])
-
-    useEffect(() => {
-        // setTimeout(…, 0) defers this off the effect's synchronous call stack -
-        // see the same pattern/reasoning in StatusFooter.tsx.
-        const timeout = setTimeout(refresh, 0)
-        return () => clearTimeout(timeout)
-    }, [refresh])
-
-    async function handleAssign() {
-        if (!selectedVehicle || !selectedDriver) return
-        setAssigning(true)
-        setError(null)
-        try {
-            await assignDriver(selectedVehicle, selectedDriver)
+            await assignDriver(vehicle.vehicle_id, null)
             await refresh()
-            setSelectedVehicle('')
-            setSelectedDriver('')
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Could not assign driver.')
-        } finally {
-            setAssigning(false)
-        }
-    }
-
-    async function handleUnassign(vehicleId: string) {
-        setUnassigningId(vehicleId)
-        try {
-            await assignDriver(vehicleId, null)
-            await refresh()
+            showSnackbar(`Driver removed from ${vehicle.plate_number}.`)
         } catch {
-            setError('Could not unassign that driver. Try again.')
+            showSnackbar('Could not unassign that driver. Try again.', 'error')
         } finally {
             setUnassigningId(null)
         }
     }
 
     return (
-        <div className="max-w-4xl">
-            <h1 className="text-xl font-semibold text-ink">Driver Assignment</h1>
-            <p className="text-sm text-ink/50 mt-1">
-                Link a driver to a vehicle so trips can be started with the correct assignment.
-            </p>
-
-            {error && (
-                <div className="text-sm text-alert bg-alert/10 border border-alert/20 rounded-lg px-3 py-2 mt-4">
-                    {error}
-                </div>
-            )}
-
-            {drivers && drivers.length === 0 ? (
-                <p className="text-sm text-ink/50 bg-surface border border-line rounded-xl px-4 py-8 text-center mt-5">
+        <Page
+            title="Driver Assignment"
+            description="Link a driver to a vehicle so trips start with the correct assignment."
+            narrow
+        >
+            {error && <Banner>{error}</Banner>}
+            {drivers?.length === 0 && (
+                <Banner tone="info">
                     No drivers yet. Make an account a driver in the database (db/roles.sql).
-                </p>
-            ) : (
-                <div className="bg-surface border border-line rounded-xl p-5 mt-5 flex items-end gap-3">
-                    <div className="flex-1">
-                        <label htmlFor="vehicle-select" className="block text-xs font-medium text-ink/60 mb-1">
-                            Vehicle
-                        </label>
-                        <select
-                            id="vehicle-select"
-                            value={selectedVehicle}
-                            onChange={(e) => setSelectedVehicle(e.target.value)}
-                            className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:border-brand"
-                        >
-                            <option value="">Select a vehicle…</option>
-                            {(vehicles ?? []).map((v) => (
-                                <option key={v.vehicle_id} value={v.vehicle_id}>
-                                    {v.plate_number} ({v.vehicle_type})
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                    <div className="flex-1">
-                        <label htmlFor="driver-select" className="block text-xs font-medium text-ink/60 mb-1">
-                            Driver
-                        </label>
-                        <select
-                            id="driver-select"
-                            value={selectedDriver}
-                            onChange={(e) => setSelectedDriver(e.target.value)}
-                            className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:border-brand"
-                        >
-                            <option value="">Select a driver…</option>
-                            {(drivers ?? []).map((d) => (
-                                <option key={d.user_id} value={d.user_id}>
-                                    {d.full_name ?? d.username}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                    <button
-                        onClick={handleAssign}
-                        disabled={!selectedVehicle || !selectedDriver || assigning}
-                        className="text-sm font-medium bg-brand text-white rounded-lg px-4 py-2 hover:bg-brand/90 disabled:opacity-50 transition-colors focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2"
-                    >
-                        {assigning ? 'Assigning…' : 'Assign driver'}
-                    </button>
-                </div>
+                </Banner>
             )}
 
-            <div className="bg-surface border border-line rounded-xl overflow-hidden mt-5">
-                {vehicles && vehicles.length === 0 ? (
-                    <p className="text-sm text-ink/50 px-4 py-8 text-center">No vehicles yet.</p>
+            <Card>
+                {!vehicles ? (
+                    !error && <LoadingRows />
+                ) : vehicles.length === 0 ? (
+                    <EmptyState icon={Bus} title="No vehicles yet">
+                        Add a vehicle first, then assign its driver here.
+                    </EmptyState>
                 ) : (
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="text-left text-xs text-ink/40 border-b border-line">
-                                <th className="font-medium px-4 py-2.5">Vehicle</th>
-                                <th className="font-medium px-4 py-2.5">Type</th>
-                                <th className="font-medium px-4 py-2.5">Assigned driver</th>
-                                <th className="font-medium px-4 py-2.5"></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {(vehicles ?? []).map((v) => (
-                                <tr key={v.vehicle_id} className="border-b border-line last:border-0">
-                                    <td className="px-4 py-3">{v.plate_number}</td>
-                                    <td className="px-4 py-3 text-ink/60 capitalize">{v.vehicle_type}</td>
-                                    <td className="px-4 py-3">
-                                        {v.assigned_driver_id ? (
-                                            v.driver_name
-                                        ) : (
-                                            <span className="text-ink/40">Unassigned</span>
-                                        )}
-                                    </td>
-                                    <td className="px-4 py-3 text-right">
-                                        {v.assigned_driver_id && (
-                                            <button
-                                                onClick={() => handleUnassign(v.vehicle_id)}
-                                                disabled={unassigningId === v.vehicle_id}
-                                                className="text-sm font-medium text-ink/60 hover:text-alert disabled:opacity-50 transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 outline-none rounded px-1.5 py-1"
-                                            >
-                                                Unassign
-                                            </button>
-                                        )}
-                                    </td>
+                    <div className="overflow-x-auto">
+                        <table className="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Vehicle</th>
+                                    <th className="max-sm:hidden">Type</th>
+                                    <th>Assigned driver</th>
+                                    <th>
+                                        <span className="sr-only">Actions</span>
+                                    </th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                {vehicles.map((v) => (
+                                    <tr key={v.vehicle_id}>
+                                        <td className="font-mono whitespace-nowrap">
+                                            {v.plate_number}
+                                        </td>
+                                        <td className="max-sm:hidden">
+                                            {VEHICLE_TYPE_LABEL[v.vehicle_type]}
+                                        </td>
+                                        <td>
+                                            {v.assigned_driver_id ? (
+                                                v.driver_name
+                                            ) : (
+                                                <StatusChip tone="warning">Unassigned</StatusChip>
+                                            )}
+                                        </td>
+                                        <td className="text-right whitespace-nowrap">
+                                            <Button
+                                                size="sm"
+                                                variant={v.assigned_driver_id ? 'text' : 'tonal'}
+                                                disabled={!drivers?.length}
+                                                onClick={() => setAssigning(v)}
+                                            >
+                                                {v.assigned_driver_id ? 'Change' : 'Assign driver'}
+                                            </Button>
+                                            {v.assigned_driver_id && (
+                                                <Button
+                                                    size="sm"
+                                                    variant="dangerText"
+                                                    disabled={unassigningId === v.vehicle_id}
+                                                    onClick={() => handleUnassign(v)}
+                                                >
+                                                    Unassign
+                                                </Button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 )}
-            </div>
-        </div>
+            </Card>
+
+            {assigning && drivers && (
+                <AssignDialog
+                    vehicle={assigning}
+                    vehicles={vehicles ?? []}
+                    drivers={drivers}
+                    onClose={() => setAssigning(null)}
+                    onSaved={async (message) => {
+                        setAssigning(null)
+                        showSnackbar(message)
+                        await refresh()
+                    }}
+                />
+            )}
+        </Page>
+    )
+}
+
+function AssignDialog({
+    vehicle,
+    vehicles,
+    drivers,
+    onClose,
+    onSaved,
+}: {
+    vehicle: Vehicle
+    vehicles: Vehicle[]
+    drivers: DriverUser[]
+    onClose: () => void
+    onSaved: (message: string) => void
+}) {
+    const [driverId, setDriverId] = useState(vehicle.assigned_driver_id ?? '')
+    const [formError, setFormError] = useState<string | null>(null)
+    const [saving, setSaving] = useState(false)
+
+    async function handleSubmit() {
+        if (!driverId) {
+            setFormError('Choose a driver.')
+            return
+        }
+        setSaving(true)
+        setFormError(null)
+        try {
+            await assignDriver(vehicle.vehicle_id, driverId)
+            onSaved(`Driver assigned to ${vehicle.plate_number}.`)
+        } catch (err) {
+            setFormError(err instanceof Error ? err.message : 'Could not assign driver.')
+            setSaving(false)
+        }
+    }
+
+    // Shown beside a name so the admin sees who already has a vehicle.
+    const otherPlates = (id: string) =>
+        vehicles
+            .filter((v) => v.assigned_driver_id === id && v.vehicle_id !== vehicle.vehicle_id)
+            .map((v) => v.plate_number)
+            .join(', ')
+
+    return (
+        <Dialog
+            title={`Driver for ${vehicle.plate_number}`}
+            submitLabel="Assign driver"
+            onSubmit={handleSubmit}
+            onClose={onClose}
+            busy={saving}
+        >
+            <SelectField
+                label="Driver"
+                value={driverId}
+                onChange={(e) => setDriverId(e.target.value)}
+            >
+                <option value="">Select a driver…</option>
+                {drivers.map((d) => {
+                    const plates = otherPlates(d.user_id)
+                    return (
+                        <option key={d.user_id} value={d.user_id}>
+                            {d.full_name ?? d.username}
+                            {plates && ` (on ${plates})`}
+                        </option>
+                    )
+                })}
+            </SelectField>
+            {formError && <Banner>{formError}</Banner>}
+        </Dialog>
     )
 }

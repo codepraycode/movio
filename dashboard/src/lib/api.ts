@@ -70,12 +70,16 @@ async function apiMutate<T>(
     return responseBody.data
 }
 
+// The row GET /tracking/active returns; the `trip:started` socket event has the same shape.
 export interface ActiveTrip {
     trip_id: string
     status: string
     start_time: string
     plate_number: string
-    vehicle_type: string
+    vehicle_type: VehicleType
+    capacity: number
+    driver_name: string
+    passenger_count: number
     route_name: string | null
     latitude: number | null
     longitude: number | null
@@ -94,6 +98,12 @@ export interface LocationUpdateEvent {
     latitude: number
     longitude: number
     recorded_at: string
+}
+
+// Socket.io 'trip:passengers', sent after every successful tap.
+export interface PassengerUpdateEvent {
+    trip_id: string
+    passenger_count: number
 }
 
 export type ComplaintStatus = 'open' | 'under_review' | 'resolved'

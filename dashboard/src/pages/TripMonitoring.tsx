@@ -1,117 +1,155 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CheckCircle2, Radio, XCircle, type LucideIcon } from 'lucide-react'
-import { getTripsMonitor, type TripMonitorRow, type TripMonitorStatus } from '../lib/api'
-import { formatDuration, formatElapsed, timeAgo } from '../lib/format'
+import { getTripsMonitor, type TripMonitorStatus } from '../lib/api'
+import { Banner } from '../components/ui/Banner'
+import { Occupancy } from '../components/ui/Occupancy'
+import { Card, Page } from '../components/ui/Page'
+import { Segmented } from '../components/ui/Segmented'
+import { EmptyState, LoadingRows } from '../components/ui/States'
+import { StatusChip, type Tone } from '../components/ui/StatusChip'
+import { useNow } from '../hooks/useNow'
+import { useResource } from '../hooks/useResource'
+import { formatDateTime, formatDuration, formatElapsed } from '../lib/format'
+import { getSocket } from '../lib/socket'
+import { VEHICLE_TYPE_LABEL } from '../lib/vehicle'
 
-// Matches the TapTrace device's real ~5s location-update cadence (AGENTS.md),
-// same POLL_INTERVAL_MS convention as Overview.tsx's Fleet Map.
+// Matches the TapTrace device's real ~5s location-update cadence.
 const POLL_INTERVAL_MS = 5_000
+const LIVE_EVENTS = ['trip:started', 'trip:ended', 'trip:passengers'] as const
 
-const STATUS_META: Record<TripMonitorStatus, { label: string; className: string; icon: LucideIcon }> = {
-    active: { label: 'Active', className: 'text-brand bg-brand/10', icon: Radio },
-    completed: { label: 'Completed', className: 'text-ink/50 bg-ink/5', icon: CheckCircle2 },
-    cancelled: { label: 'Cancelled', className: 'text-alert bg-alert/10', icon: XCircle },
+const STATUS_META: Record<TripMonitorStatus, { label: string; tone: Tone; icon: LucideIcon }> = {
+    active: { label: 'Active', tone: 'positive', icon: Radio },
+    completed: { label: 'Completed', tone: 'neutral', icon: CheckCircle2 },
+    cancelled: { label: 'Cancelled', tone: 'error', icon: XCircle },
 }
 
-export default function TripMonitoring() {
-    const [trips, setTrips] = useState<TripMonitorRow[] | null>(null)
-    const [error, setError] = useState<string | null>(null)
+type Filter = TripMonitorStatus | 'all'
 
-    const refresh = useCallback(async () => {
-        try {
-            const data = await getTripsMonitor()
-            setTrips(data)
-            setError(null)
-        } catch {
-            setError('Could not load trip data.')
-        }
-    }, [])
+export default function TripMonitoring() {
+    const {
+        data: trips,
+        error,
+        refresh,
+    } = useResource(getTripsMonitor, 'Could not load trip data.')
+    const [filter, setFilter] = useState<Filter>('all')
+    const now = useNow(30_000) // keeps running durations moving
 
     useEffect(() => {
-        // setTimeout(…, 0) defers the initial call off the effect's synchronous
-        // call stack - see the same pattern/reasoning in StatusFooter.tsx.
-        const initial = setTimeout(refresh, 0)
         const interval = setInterval(refresh, POLL_INTERVAL_MS)
+        // A tap or a trip starting should show at once, not at the next poll.
+        const socket = getSocket()
+        LIVE_EVENTS.forEach((event) => socket.on(event, refresh))
         return () => {
-            clearTimeout(initial)
             clearInterval(interval)
+            LIVE_EVENTS.forEach((event) => socket.off(event, refresh))
         }
     }, [refresh])
 
+    const countOf = (status: TripMonitorStatus) => trips?.filter((t) => t.status === status).length
+    const visible = trips?.filter((t) => filter === 'all' || t.status === filter)
+
     return (
-        <div className="max-w-5xl">
-            <h1 className="text-xl font-semibold text-ink">Trip Monitoring</h1>
-            <p className="text-sm text-ink/50 mt-1">
-                Active and recently completed trips, with live passenger counts.
-            </p>
+        <Page
+            title="Trip Monitoring"
+            description="Active and recent trips (latest 50), with live passenger counts."
+        >
+            <Segmented
+                label="Trip status"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                    { value: 'all', label: 'All', count: trips?.length },
+                    { value: 'active', label: 'Active', count: countOf('active') },
+                    { value: 'completed', label: 'Completed', count: countOf('completed') },
+                    { value: 'cancelled', label: 'Cancelled', count: countOf('cancelled') },
+                ]}
+            />
 
-            {error && (
-                <div className="text-sm text-alert bg-alert/10 border border-alert/20 rounded-lg px-3 py-2 mt-4">
-                    {error}
-                </div>
-            )}
+            {error && <Banner>{error}</Banner>}
 
-            <div className="bg-surface border border-line rounded-xl overflow-hidden mt-5">
-                {trips && trips.length === 0 ? (
-                    <p className="text-sm text-ink/50 px-4 py-8 text-center">
-                        No trips yet. Trips appear here once a driver starts one.
-                    </p>
+            <Card>
+                {!visible ? (
+                    !error && <LoadingRows />
+                ) : visible.length === 0 ? (
+                    <EmptyState icon={Radio} title="No trips here">
+                        Trips appear once a driver starts one.
+                    </EmptyState>
                 ) : (
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="text-left text-xs text-ink/40 border-b border-line">
-                                <th className="font-medium px-4 py-2.5">Vehicle</th>
-                                <th className="font-medium px-4 py-2.5">Route</th>
-                                <th className="font-medium px-4 py-2.5">Driver</th>
-                                <th className="font-medium px-4 py-2.5">Status</th>
-                                <th className="font-medium px-4 py-2.5">Passengers</th>
-                                <th className="font-medium px-4 py-2.5">Duration</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {(trips ?? []).map((trip) => {
-                                const meta = STATUS_META[trip.status]
-                                const Icon = meta.icon
-                                return (
-                                    <tr key={trip.trip_id} className="border-b border-line last:border-0">
-                                        <td className="px-4 py-3 whitespace-nowrap">
-                                            {trip.plate_number}
-                                            <span className="text-ink/40 capitalize"> · {trip.vehicle_type}</span>
-                                        </td>
-                                        <td className="px-4 py-3 text-ink/60">
-                                            {trip.route_name ?? 'No route assigned'}
-                                        </td>
-                                        <td className="px-4 py-3 whitespace-nowrap">
-                                            {trip.driver_name}
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <div
-                                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${meta.className}`}
-                                            >
-                                                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                                                {meta.label}
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3 font-mono">
-                                            {trip.passenger_count}/{trip.capacity}
-                                        </td>
-                                        <td className="px-4 py-3 text-ink/50 whitespace-nowrap">
-                                            {trip.status === 'active'
-                                                ? formatDuration(trip.start_time)
-                                                : trip.end_time
-                                                  ? formatElapsed(trip.start_time, trip.end_time)
-                                                  : '—'}
-                                            <span className="text-ink/30 text-xs block">
-                                                started {timeAgo(trip.start_time)}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                )
-                            })}
-                        </tbody>
-                    </table>
+                    <div className="overflow-x-auto">
+                        <table className="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Vehicle</th>
+                                    <th>Route</th>
+                                    <th>Driver</th>
+                                    <th>Status</th>
+                                    <th>Passengers</th>
+                                    <th>Started</th>
+                                    <th>Duration</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {visible.map((trip) => {
+                                    const meta = STATUS_META[trip.status]
+                                    return (
+                                        <tr key={trip.trip_id}>
+                                            <td className="whitespace-nowrap">
+                                                <span className="font-mono">
+                                                    {trip.plate_number}
+                                                </span>
+                                                <span className="text-on-surface-variant block text-xs">
+                                                    {VEHICLE_TYPE_LABEL[trip.vehicle_type]}
+                                                </span>
+                                            </td>
+                                            <td>{trip.route_name ?? 'No route assigned'}</td>
+                                            <td className="whitespace-nowrap">
+                                                {trip.driver_name}
+                                            </td>
+                                            <td>
+                                                <StatusChip tone={meta.tone} icon={meta.icon}>
+                                                    {meta.label}
+                                                </StatusChip>
+                                            </td>
+                                            <td className="whitespace-nowrap">
+                                                {/* The API counts riders aboard for an active
+                                                    trip, total riders carried once it is over. */}
+                                                {trip.status === 'active' ? (
+                                                    <Occupancy
+                                                        count={trip.passenger_count}
+                                                        capacity={trip.capacity}
+                                                    />
+                                                ) : (
+                                                    <>
+                                                        <span className="font-mono">
+                                                            {trip.passenger_count}
+                                                        </span>{' '}
+                                                        <span className="text-on-surface-variant text-xs">
+                                                            carried
+                                                        </span>
+                                                    </>
+                                                )}
+                                            </td>
+                                            <td className="font-mono text-[13px] whitespace-nowrap">
+                                                {formatDateTime(trip.start_time)}
+                                            </td>
+                                            <td className="font-mono text-[13px] whitespace-nowrap">
+                                                {trip.status === 'active'
+                                                    ? formatDuration(trip.start_time, now)
+                                                    : trip.end_time
+                                                      ? formatElapsed(
+                                                            trip.start_time,
+                                                            trip.end_time
+                                                        )
+                                                      : '—'}
+                                            </td>
+                                        </tr>
+                                    )
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
                 )}
-            </div>
-        </div>
+            </Card>
+        </Page>
     )
 }

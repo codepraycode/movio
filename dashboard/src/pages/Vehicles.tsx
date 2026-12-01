@@ -1,65 +1,195 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Plus } from 'lucide-react'
-import { createVehicle, getVehicles, updateVehicle, type Vehicle, type VehicleType } from '../lib/api'
+import { useState } from 'react'
+import { Bus, CheckCircle2, CircleSlash, Plus } from 'lucide-react'
+import {
+    createVehicle,
+    getVehicles,
+    updateVehicle,
+    type Vehicle,
+    type VehicleType,
+} from '../lib/api'
+import { Banner } from '../components/ui/Banner'
+import { Button } from '../components/ui/Button'
+import { Dialog } from '../components/ui/Dialog'
+import { SearchField, SelectField, TextField } from '../components/ui/Field'
+import { Card, Page } from '../components/ui/Page'
+import { Segmented } from '../components/ui/Segmented'
+import { EmptyState, LoadingRows } from '../components/ui/States'
+import { StatusChip } from '../components/ui/StatusChip'
+import { useResource } from '../hooks/useResource'
+import { useSnackbar } from '../hooks/useSnackbar'
+import { VEHICLE_TYPE_LABEL } from '../lib/vehicle'
 
 const VEHICLE_TYPES: VehicleType[] = ['bus', 'cab', 'tricycle']
 
-function emptyForm(): { plateNumber: string; vehicleType: VehicleType; capacity: string } {
-    return { plateNumber: '', vehicleType: 'bus', capacity: '' }
-}
+type Filter = 'all' | 'active' | 'deactivated'
 
 export default function Vehicles() {
-    const [vehicles, setVehicles] = useState<Vehicle[] | null>(null)
-    const [error, setError] = useState<string | null>(null)
-    const [formOpen, setFormOpen] = useState(false)
-    const [editingId, setEditingId] = useState<string | null>(null)
-    const [plateNumber, setPlateNumber] = useState('')
-    const [vehicleType, setVehicleType] = useState<VehicleType>('bus')
-    const [capacity, setCapacity] = useState('')
-    const [formError, setFormError] = useState<string | null>(null)
-    const [saving, setSaving] = useState(false)
+    const { data: vehicles, error, refresh } = useResource(getVehicles, 'Could not load vehicles.')
+    const showSnackbar = useSnackbar()
+    const [filter, setFilter] = useState<Filter>('all')
+    const [search, setSearch] = useState('')
+    // 'new' opens an empty form; a vehicle opens it for editing.
+    const [editing, setEditing] = useState<Vehicle | 'new' | null>(null)
     const [togglingId, setTogglingId] = useState<string | null>(null)
 
-    const refresh = useCallback(async () => {
+    const activeCount = vehicles?.filter((v) => v.is_active).length
+    const visible = vehicles?.filter(
+        (v) =>
+            (filter === 'all' || v.is_active === (filter === 'active')) &&
+            v.plate_number.toLowerCase().includes(search.trim().toLowerCase())
+    )
+
+    async function toggleActive(vehicle: Vehicle) {
+        setTogglingId(vehicle.vehicle_id)
         try {
-            const data = await getVehicles()
-            setVehicles(data)
-            setError(null)
+            await updateVehicle(vehicle.vehicle_id, { is_active: !vehicle.is_active })
+            await refresh()
+            showSnackbar(
+                `${vehicle.plate_number} ${vehicle.is_active ? 'deactivated' : 'reactivated'}.`
+            )
         } catch {
-            setError('Could not load vehicles.')
+            showSnackbar('Could not update that vehicle. Try again.', 'error')
+        } finally {
+            setTogglingId(null)
         }
-    }, [])
-
-    useEffect(() => {
-        // setTimeout(…, 0) defers this off the effect's synchronous call stack -
-        // see the same pattern/reasoning in StatusFooter.tsx.
-        const timeout = setTimeout(refresh, 0)
-        return () => clearTimeout(timeout)
-    }, [refresh])
-
-    function openCreateForm() {
-        setEditingId(null)
-        const form = emptyForm()
-        setPlateNumber(form.plateNumber)
-        setVehicleType(form.vehicleType)
-        setCapacity(form.capacity)
-        setFormError(null)
-        setFormOpen(true)
     }
 
-    function openEditForm(vehicle: Vehicle) {
-        setEditingId(vehicle.vehicle_id)
-        setPlateNumber(vehicle.plate_number)
-        setVehicleType(vehicle.vehicle_type)
-        setCapacity(String(vehicle.capacity))
-        setFormError(null)
-        setFormOpen(true)
-    }
+    return (
+        <Page
+            title="Vehicles"
+            description="The fleet available to be assigned to trips."
+            action={
+                <Button icon={Plus} onClick={() => setEditing('new')}>
+                    New vehicle
+                </Button>
+            }
+        >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <Segmented
+                    label="Vehicle status"
+                    value={filter}
+                    onChange={setFilter}
+                    options={[
+                        { value: 'all', label: 'All', count: vehicles?.length },
+                        { value: 'active', label: 'Active', count: activeCount },
+                        {
+                            value: 'deactivated',
+                            label: 'Deactivated',
+                            count: vehicles?.filter((v) => !v.is_active).length,
+                        },
+                    ]}
+                />
+                <SearchField label="Search plate number" value={search} onChange={setSearch} />
+            </div>
 
-    function closeForm() {
-        setFormOpen(false)
-        setFormError(null)
-    }
+            {error && <Banner>{error}</Banner>}
+
+            <Card>
+                {!visible ? (
+                    !error && <LoadingRows />
+                ) : visible.length === 0 ? (
+                    <EmptyState
+                        icon={Bus}
+                        title={vehicles?.length ? 'No vehicle matches' : 'No vehicles yet'}
+                    >
+                        {vehicles?.length
+                            ? 'Try another plate number or filter.'
+                            : 'Add the first vehicle to assign drivers and TapTrace units to it.'}
+                    </EmptyState>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Plate</th>
+                                    <th>Type</th>
+                                    <th>Capacity</th>
+                                    <th>Driver</th>
+                                    <th>Status</th>
+                                    <th>
+                                        <span className="sr-only">Actions</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {visible.map((v) => (
+                                    <tr key={v.vehicle_id}>
+                                        <td className="font-mono whitespace-nowrap">
+                                            {v.plate_number}
+                                        </td>
+                                        <td>{VEHICLE_TYPE_LABEL[v.vehicle_type]}</td>
+                                        <td className="font-mono">{v.capacity}</td>
+                                        <td>
+                                            {v.assigned_driver_id ? (
+                                                v.driver_name
+                                            ) : (
+                                                <span className="text-on-surface-variant">
+                                                    Unassigned
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td>
+                                            <StatusChip
+                                                tone={v.is_active ? 'positive' : 'neutral'}
+                                                icon={v.is_active ? CheckCircle2 : CircleSlash}
+                                            >
+                                                {v.is_active ? 'Active' : 'Deactivated'}
+                                            </StatusChip>
+                                        </td>
+                                        <td className="text-right whitespace-nowrap">
+                                            <Button
+                                                size="sm"
+                                                variant="text"
+                                                onClick={() => setEditing(v)}
+                                            >
+                                                Edit
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant={v.is_active ? 'dangerText' : 'text'}
+                                                disabled={togglingId === v.vehicle_id}
+                                                onClick={() => toggleActive(v)}
+                                            >
+                                                {v.is_active ? 'Deactivate' : 'Reactivate'}
+                                            </Button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </Card>
+
+            {editing && (
+                <VehicleDialog
+                    vehicle={editing === 'new' ? null : editing}
+                    onClose={() => setEditing(null)}
+                    onSaved={async (message) => {
+                        setEditing(null)
+                        showSnackbar(message)
+                        await refresh()
+                    }}
+                />
+            )}
+        </Page>
+    )
+}
+
+function VehicleDialog({
+    vehicle,
+    onClose,
+    onSaved,
+}: {
+    vehicle: Vehicle | null // null = create
+    onClose: () => void
+    onSaved: (message: string) => void
+}) {
+    const [plateNumber, setPlateNumber] = useState(vehicle?.plate_number ?? '')
+    const [vehicleType, setVehicleType] = useState<VehicleType>(vehicle?.vehicle_type ?? 'bus')
+    const [capacity, setCapacity] = useState(vehicle ? String(vehicle.capacity) : '')
+    const [formError, setFormError] = useState<string | null>(null)
+    const [saving, setSaving] = useState(false)
 
     async function handleSubmit() {
         if (!plateNumber.trim()) {
@@ -75,8 +205,8 @@ export default function Vehicles() {
         setSaving(true)
         setFormError(null)
         try {
-            if (editingId) {
-                await updateVehicle(editingId, {
+            if (vehicle) {
+                await updateVehicle(vehicle.vehicle_id, {
                     plate_number: plateNumber,
                     vehicle_type: vehicleType,
                     capacity: parsedCapacity,
@@ -84,180 +214,52 @@ export default function Vehicles() {
             } else {
                 await createVehicle(plateNumber, vehicleType, parsedCapacity)
             }
-            await refresh()
-            closeForm()
+            onSaved(`${plateNumber} saved.`)
         } catch (err) {
             setFormError(err instanceof Error ? err.message : 'Could not save vehicle.')
-        } finally {
             setSaving(false)
         }
     }
 
-    async function handleToggleActive(vehicle: Vehicle) {
-        setTogglingId(vehicle.vehicle_id)
-        try {
-            await updateVehicle(vehicle.vehicle_id, { is_active: !vehicle.is_active })
-            await refresh()
-        } catch {
-            setError('Could not update that vehicle. Try again.')
-        } finally {
-            setTogglingId(null)
-        }
-    }
-
     return (
-        <div className="max-w-4xl">
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-xl font-semibold text-ink">Vehicles</h1>
-                    <p className="text-sm text-ink/50 mt-1">The fleet available to be assigned to trips.</p>
-                </div>
-                {!formOpen && (
-                    <button
-                        onClick={openCreateForm}
-                        className="flex items-center gap-1.5 text-sm font-medium bg-brand text-white rounded-lg px-4 py-2 hover:bg-brand/90 transition-colors focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2"
-                    >
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                        New vehicle
-                    </button>
-                )}
+        <Dialog
+            title={vehicle ? 'Edit vehicle' : 'New vehicle'}
+            submitLabel={vehicle ? 'Save changes' : 'Create vehicle'}
+            onSubmit={handleSubmit}
+            onClose={onClose}
+            busy={saving}
+        >
+            <TextField
+                label="Plate number"
+                value={plateNumber}
+                onChange={(e) => setPlateNumber(e.target.value)}
+                placeholder="e.g. FUTA-002"
+                className="font-mono"
+                autoFocus
+            />
+            <div className="grid grid-cols-2 gap-3">
+                <SelectField
+                    label="Type"
+                    value={vehicleType}
+                    onChange={(e) => setVehicleType(e.target.value as VehicleType)}
+                >
+                    {VEHICLE_TYPES.map((type) => (
+                        <option key={type} value={type}>
+                            {VEHICLE_TYPE_LABEL[type]}
+                        </option>
+                    ))}
+                </SelectField>
+                <TextField
+                    label="Capacity"
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={capacity}
+                    onChange={(e) => setCapacity(e.target.value)}
+                    placeholder="e.g. 40"
+                />
             </div>
-
-            {error && (
-                <div className="text-sm text-alert bg-alert/10 border border-alert/20 rounded-lg px-3 py-2 mt-4">
-                    {error}
-                </div>
-            )}
-
-            {formOpen && (
-                <div className="bg-surface border border-line rounded-xl p-5 mt-5">
-                    <h2 className="text-sm font-semibold text-ink mb-3">
-                        {editingId ? 'Edit vehicle' : 'New vehicle'}
-                    </h2>
-
-                    <div className="flex gap-3">
-                        <div className="flex-1">
-                            <label htmlFor="plate-number" className="block text-xs font-medium text-ink/60 mb-1">
-                                Plate number
-                            </label>
-                            <input
-                                id="plate-number"
-                                type="text"
-                                value={plateNumber}
-                                onChange={(e) => setPlateNumber(e.target.value)}
-                                placeholder="e.g. FUTA-002"
-                                className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:border-brand"
-                            />
-                        </div>
-                        <div>
-                            <label htmlFor="vehicle-type" className="block text-xs font-medium text-ink/60 mb-1">
-                                Type
-                            </label>
-                            <select
-                                id="vehicle-type"
-                                value={vehicleType}
-                                onChange={(e) => setVehicleType(e.target.value as VehicleType)}
-                                className="w-36 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:border-brand capitalize"
-                            >
-                                {VEHICLE_TYPES.map((t) => (
-                                    <option key={t} value={t} className="capitalize">
-                                        {t}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label htmlFor="capacity" className="block text-xs font-medium text-ink/60 mb-1">
-                                Capacity
-                            </label>
-                            <input
-                                id="capacity"
-                                type="number"
-                                min="1"
-                                step="1"
-                                value={capacity}
-                                onChange={(e) => setCapacity(e.target.value)}
-                                placeholder="e.g. 40"
-                                className="w-24 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:border-brand"
-                            />
-                        </div>
-                    </div>
-
-                    {formError && (
-                        <div className="text-sm text-alert bg-alert/10 border border-alert/20 rounded-lg px-3 py-2 mt-4">
-                            {formError}
-                        </div>
-                    )}
-
-                    <div className="flex gap-2 mt-5 pt-4 border-t border-line">
-                        <button
-                            onClick={handleSubmit}
-                            disabled={saving}
-                            className="text-sm font-medium bg-brand text-white rounded-lg px-4 py-2 hover:bg-brand/90 disabled:opacity-50 transition-colors focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2"
-                        >
-                            {saving ? 'Saving…' : editingId ? 'Save changes' : 'Create vehicle'}
-                        </button>
-                        <button
-                            onClick={closeForm}
-                            disabled={saving}
-                            className="text-sm font-medium text-ink/70 hover:text-ink transition-colors px-4 py-2 focus-visible:ring-2 focus-visible:ring-brand/40 outline-none rounded-lg"
-                        >
-                            Cancel
-                        </button>
-                    </div>
-                </div>
-            )}
-
-            <div className="bg-surface border border-line rounded-xl overflow-hidden mt-5">
-                {vehicles && vehicles.length === 0 ? (
-                    <p className="text-sm text-ink/50 px-4 py-8 text-center">No vehicles yet.</p>
-                ) : (
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="text-left text-xs text-ink/40 border-b border-line">
-                                <th className="font-medium px-4 py-2.5">Plate</th>
-                                <th className="font-medium px-4 py-2.5">Type</th>
-                                <th className="font-medium px-4 py-2.5">Capacity</th>
-                                <th className="font-medium px-4 py-2.5">Status</th>
-                                <th className="font-medium px-4 py-2.5"></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {(vehicles ?? []).map((v) => (
-                                <tr key={v.vehicle_id} className="border-b border-line last:border-0">
-                                    <td className="px-4 py-3">{v.plate_number}</td>
-                                    <td className="px-4 py-3 text-ink/60 capitalize">{v.vehicle_type}</td>
-                                    <td className="px-4 py-3 font-mono">{v.capacity}</td>
-                                    <td className="px-4 py-3">
-                                        <span
-                                            className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${
-                                                v.is_active ? 'text-brand bg-brand/10' : 'text-ink/50 bg-ink/5'
-                                            }`}
-                                        >
-                                            {v.is_active ? 'Active' : 'Deactivated'}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                                        <button
-                                            onClick={() => openEditForm(v)}
-                                            className="text-sm font-medium text-brand hover:text-brand/80 transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 outline-none rounded px-1.5 py-1"
-                                        >
-                                            Edit
-                                        </button>
-                                        <button
-                                            onClick={() => handleToggleActive(v)}
-                                            disabled={togglingId === v.vehicle_id}
-                                            className="text-sm font-medium text-ink/60 hover:text-ink disabled:opacity-50 transition-colors ml-3 focus-visible:ring-2 focus-visible:ring-brand/40 outline-none rounded px-1.5 py-1"
-                                        >
-                                            {v.is_active ? 'Deactivate' : 'Reactivate'}
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-            </div>
-        </div>
+            {formError && <Banner>{formError}</Banner>}
+        </Dialog>
     )
 }

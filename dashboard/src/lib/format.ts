@@ -1,6 +1,7 @@
-export function timeAgo(iso: string | Date): string {
+// `now` can be passed in by components that re-render on a timer (see useNow).
+export function timeAgo(iso: string | Date, now: number = Date.now()): string {
     const date = typeof iso === 'string' ? new Date(iso) : iso
-    const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000))
+    const seconds = Math.max(0, Math.floor((now - date.getTime()) / 1000))
 
     if (seconds < 60) return `${seconds}s ago`
     const minutes = Math.floor(seconds / 60)
@@ -11,9 +12,9 @@ export function timeAgo(iso: string | Date): string {
     return `${days}d ago`
 }
 
-export function formatDuration(startIso: string | Date): string {
+export function formatDuration(startIso: string | Date, now: number = Date.now()): string {
     const start = typeof startIso === 'string' ? new Date(startIso) : startIso
-    const minutes = Math.max(0, Math.floor((Date.now() - start.getTime()) / 60000))
+    const minutes = Math.max(0, Math.floor((now - start.getTime()) / 60000))
 
     if (minutes < 60) return `${minutes}m`
     const hours = Math.floor(minutes / 60)
@@ -30,4 +31,20 @@ export function formatElapsed(startIso: string | Date, endIso: string | Date): s
     if (minutes < 60) return `${minutes}m`
     const hours = Math.floor(minutes / 60)
     return `${hours}h ${minutes % 60}m`
+}
+
+export function formatClock(iso: string | Date): string {
+    const date = typeof iso === 'string' ? new Date(iso) : iso
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+// "12 Nov, 14:05" - enough to place a trip or complaint without a full date.
+export function formatDateTime(iso: string | Date): string {
+    const date = typeof iso === 'string' ? new Date(iso) : iso
+    return date.toLocaleString([], {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+    })
 }

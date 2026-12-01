@@ -1,72 +1,246 @@
 @import 'tailwindcss';
 
 /* Self-hosted (npm package, bundled .woff2 - no CDN request). This matters on
-   defence day: campus wifi hiccuping shouldn't make the UI flash unstyled text
-   in front of examiners. Only the weights actually used are imported. */
+   demo day: campus wifi hiccuping shouldn't make the UI flash unstyled text.
+   Only the weights actually used are imported. */
 @import '@fontsource/ibm-plex-sans/400.css';
 @import '@fontsource/ibm-plex-sans/500.css';
 @import '@fontsource/ibm-plex-sans/600.css';
-@import '@fontsource/ibm-plex-sans/700.css';
 @import '@fontsource/ibm-plex-mono/400.css';
 @import '@fontsource/ibm-plex-mono/500.css';
 
-/* MovIO admin design tokens, per docs/admin_design_brief.md. This is an ops
-   tool read in bright, mixed-quality-monitor campus offices - light-only by
-   design, not a placeholder pending a dark mode.
-   Note: --color-brand here (#1E4FD6, from the brief) intentionally no longer
-   matches mobile/lib/main.dart's seed color (#1A56DB) - that app is a
-   separate design surface, left untouched. */
+/* MovIO design tokens - docs/DESIGN_SYSTEM.md. Material 3 colour roles, so a
+   screen asks for "primary" or "outline-variant", never a raw hex value.
+   Light only by design: used in bright campus offices. */
 @theme {
-    --color-ink: #101828;
-    --color-paper: #fafaf8;
-    --color-surface: #ffffff;
-    --color-line: #e4e4e1;
-    --color-brand: #1e4fd6;
-    --color-signal: #f59e0b;
-    --color-sustain: #1f8a5f;
-    --color-alert: #d9483c;
+    --color-primary: #0f7a52;
+    --color-primary-hover: #0c6a47;
+    --color-on-primary: #ffffff;
+    --color-primary-container: #cfebdd;
+    --color-on-primary-container: #05351f;
+    --color-secondary-container: #dde9e2;
+    --color-on-secondary-container: #12261b;
+
+    --color-surface: #f6f8f7;
+    --color-surface-lowest: #ffffff;
+    --color-surface-low: #f0f4f2;
+    --color-surface-container: #e9efec;
+    --color-surface-high: #e1e8e4;
+    --color-on-surface: #141c18;
+    --color-on-surface-variant: #4b5951;
+    --color-outline: #6f7d76;
+    --color-outline-variant: #d7dfda;
+    --color-deep: #0b3326;
+
+    --color-error: #b3261e;
+    --color-error-container: #fbe3e1;
+    --color-on-error-container: #5c130e;
+    --color-warning: #a15c06;
+    --color-warning-container: #fcebcb;
+    --color-on-warning-container: #4a2a02;
+
+    /* Position freshness - see lib/freshness.ts */
+    --color-live: #0f7a52;
+    --color-delayed: #d97706;
+    --color-offline: #7c8a83;
+
     --font-sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+    --shadow-float: 0 1px 2px rgb(15 28 22 / 0.08), 0 6px 20px -4px rgb(15 28 22 / 0.16);
+
+    --animate-live-pulse: live-pulse 2s ease-out infinite;
+    --animate-enter: enter 0.2s cubic-bezier(0.2, 0, 0, 1) both;
+
+    @keyframes live-pulse {
+        0% {
+            transform: scale(1);
+            opacity: 0.45;
+        }
+        75%,
+        100% {
+            transform: scale(2);
+            opacity: 0;
+        }
+    }
+
+    @keyframes enter {
+        from {
+            opacity: 0;
+            transform: translateY(6px);
+        }
+        to {
+            opacity: 1;
+            transform: none;
+        }
+    }
 }
 
-*,
-*::before,
-*::after {
-    box-sizing: border-box;
+@layer base {
+    body {
+        margin: 0;
+        background: var(--color-surface);
+        color: var(--color-on-surface);
+        font-family: var(--font-sans);
+        font-size: 14px;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* One focus ring everywhere, so no component can forget it. */
+    :focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+    }
+
+    button:not(:disabled) {
+        cursor: pointer;
+    }
 }
 
-body {
-    margin: 0;
-    background: var(--color-paper);
-    color: var(--color-ink);
+@layer components {
+    /* Every admin table looks the same without repeating classes on each cell. */
+    .data-table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+    }
+    .data-table th {
+        padding: 0.75rem 1rem;
+        border-bottom: 1px solid var(--color-outline-variant);
+        color: var(--color-on-surface-variant);
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+    }
+    .data-table td {
+        padding: 0.75rem 1rem;
+        border-bottom: 1px solid var(--color-outline-variant);
+        vertical-align: middle;
+    }
+    .data-table tbody tr:last-child td {
+        border-bottom: 0;
+    }
+    .data-table tbody tr {
+        transition: background-color 0.15s;
+    }
+    .data-table tbody tr:hover {
+        background: var(--color-surface);
+    }
+
+    /* Text fields and selects (Material "outlined" style). */
+    .field-input {
+        width: 100%;
+        height: 2.75rem;
+        padding: 0 0.875rem;
+        border: 1px solid var(--color-outline-variant);
+        border-radius: 8px;
+        background: var(--color-surface-lowest);
+        color: var(--color-on-surface);
+        transition: border-color 0.15s;
+    }
+    .field-input:hover:not(:disabled) {
+        border-color: var(--color-outline);
+    }
+    .field-input:focus-visible {
+        border-color: var(--color-primary);
+        outline: 1px solid var(--color-primary);
+        outline-offset: 0;
+    }
+    .field-input:disabled {
+        background: var(--color-surface-low);
+        color: var(--color-on-surface-variant);
+    }
+}
+
+/* --------------------------------------------------------------------------
+   Maps. Leaflet markers are plain DOM injected outside React, so they are
+   styled here. Colour = position freshness, icon = vehicle type.
+-------------------------------------------------------------------------- */
+.leaflet-container {
     font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    background: var(--color-surface-container);
 }
 
-#root {
-    min-height: 100vh;
+/* Quieter base map, so the vehicles are the loudest thing on it. */
+.leaflet-tile-pane {
+    filter: saturate(0.55) brightness(1.02);
 }
 
-/* Signature element - every live-vehicle marker on the fleet map pulses when
-   its last GPS update is within the device's real ~5s update interval. Plain
-   CSS keyframes, no animation library: one effect doesn't justify the added
-   dependency/learning cost of Framer Motion. */
-@keyframes pulse-live {
-    0% {
-        transform: scale(0.9);
-        opacity: 0.7;
-    }
-    70% {
-        transform: scale(1.8);
-        opacity: 0;
-    }
-    100% {
-        transform: scale(1.8);
-        opacity: 0;
-    }
+.fleet-marker {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+}
+.fleet-marker__ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background: var(--color-live);
+    animation: var(--animate-live-pulse);
+}
+.fleet-marker__body {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border: 2px solid #ffffff;
+    border-radius: 9999px;
+    box-shadow: var(--shadow-float);
+}
+.fleet-marker__body svg {
+    width: 56%;
+    height: 56%;
+}
+.fleet-marker--live .fleet-marker__body {
+    background: var(--color-live);
+    color: #ffffff;
+}
+.fleet-marker--delayed .fleet-marker__body {
+    background: #ffffff;
+    color: var(--color-delayed);
+    border-color: var(--color-delayed);
+}
+.fleet-marker--offline .fleet-marker__body {
+    background: #ffffff;
+    color: var(--color-offline);
+    border: 2px dashed var(--color-offline);
+}
+.fleet-marker--selected .fleet-marker__body {
+    outline: 3px solid var(--color-on-surface);
+    outline-offset: 1px;
 }
 
-.pulse-ring {
-    animation: pulse-live 1.6s ease-out infinite;
+.stop-marker {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border: 2px solid var(--color-primary);
+    border-radius: 9999px;
+    background: #ffffff;
+    color: var(--color-on-surface);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+dialog::backdrop {
+    background: rgb(12 20 16 / 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+    }
+    .fleet-marker__ring {
+        display: none;
+    }
 }

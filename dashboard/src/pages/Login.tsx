@@ -1,15 +1,21 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Loader2, Lock, Mail, TriangleAlert } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { apiFetch } from '../lib/api'
 import type { StoredUser } from '../lib/auth'
+import { LogoMark, Wordmark } from '../components/Logo'
+import { RouteLine } from '../components/RouteLine'
+import { Banner } from '../components/ui/Banner'
+import { Button, IconButton } from '../components/ui/Button'
+import { TextField } from '../components/ui/Field'
 
 export default function Login() {
     const navigate = useNavigate()
     const { login } = useAuth()
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
+    const [showPassword, setShowPassword] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -46,81 +52,71 @@ export default function Login() {
     }
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-paper px-4">
-            <div className="w-full max-w-sm">
-                <div className="flex flex-col items-center mb-8">
-                    <img src="/movio-logo.png" alt="MovIO" className="h-10 w-auto mb-3" />
-                    <p className="text-sm text-ink/60">Admin Dashboard</p>
+        <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
+            <title>Sign in · MovIO Admin</title>
+
+            <section className="bg-deep hidden flex-col justify-between p-12 text-white lg:flex">
+                <div className="flex items-center gap-3">
+                    <LogoMark className="h-10 w-10" />
+                    <Wordmark onDark className="text-2xl" />
                 </div>
+                <RouteLine className="w-full max-w-lg self-center" />
+                <div>
+                    <h2 className="max-w-md text-3xl leading-tight font-semibold">
+                        Campus transport, as it happens.
+                    </h2>
+                    <p className="mt-3 max-w-md text-white/70">
+                        Live fleet map, trips and boardings, vehicles, drivers and TapTrace units.
+                    </p>
+                    <p className="mt-8 text-xs text-white/50">
+                        Federal University of Technology, Akure
+                    </p>
+                </div>
+            </section>
 
-                <form
-                    onSubmit={handleSubmit}
-                    className="bg-surface border border-line rounded-xl shadow-sm p-6 space-y-4"
-                >
-                    {error && (
-                        <div className="flex items-start gap-2 text-sm text-alert bg-alert/10 border border-alert/20 rounded-lg px-3 py-2">
-                            <TriangleAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                            <span>{error}</span>
-                        </div>
-                    )}
-
-                    <div>
-                        <label htmlFor="email" className="block text-sm font-medium text-ink mb-1">
-                            Email
-                        </label>
-                        <div className="relative">
-                            <Mail
-                                className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink/40"
-                                aria-hidden="true"
-                            />
-                            <input
-                                id="email"
-                                type="email"
-                                required
-                                autoComplete="email"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                className="w-full rounded-lg border border-line bg-surface pl-9 pr-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:border-brand"
-                            />
-                        </div>
+            <main className="bg-surface-lowest flex items-center justify-center px-6 py-12">
+                <div className="w-full max-w-sm">
+                    <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+                        <LogoMark className="h-9 w-9" />
+                        <Wordmark className="text-xl" />
                     </div>
+                    <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+                    <p className="text-on-surface-variant mt-1">Use your MovIO admin account.</p>
 
-                    <div>
-                        <label
-                            htmlFor="password"
-                            className="block text-sm font-medium text-ink mb-1"
-                        >
-                            Password
-                        </label>
+                    <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+                        {error && <Banner>{error}</Banner>}
+                        <TextField
+                            label="Email"
+                            type="email"
+                            required
+                            autoComplete="email"
+                            autoFocus
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                        />
                         <div className="relative">
-                            <Lock
-                                className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink/40"
-                                aria-hidden="true"
-                            />
-                            <input
-                                id="password"
-                                type="password"
+                            <TextField
+                                label="Password"
+                                type={showPassword ? 'text' : 'password'}
                                 required
                                 autoComplete="current-password"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
-                                className="w-full rounded-lg border border-line bg-surface pl-9 pr-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:border-brand"
+                                className="pr-12"
+                            />
+                            <IconButton
+                                icon={showPassword ? EyeOff : Eye}
+                                label={showPassword ? 'Hide password' : 'Show password'}
+                                onClick={() => setShowPassword((shown) => !shown)}
+                                className="absolute right-1 bottom-1"
                             />
                         </div>
-                    </div>
-
-                    <button
-                        type="submit"
-                        disabled={isSubmitting}
-                        className="w-full flex items-center justify-center gap-2 bg-brand text-white text-sm font-medium rounded-lg py-2.5 hover:bg-brand/90 disabled:opacity-60 disabled:cursor-not-allowed transition-colors focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2"
-                    >
-                        {isSubmitting && (
-                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        )}
-                        {isSubmitting ? 'Signing in…' : 'Sign in'}
-                    </button>
-                </form>
-            </div>
+                        <Button type="submit" loading={isSubmitting} className="!mt-6 !h-11 w-full">
+                            {isSubmitting ? 'Signing in…' : 'Sign in'}
+                        </Button>
+                    </form>
+                </div>
+            </main>
         </div>
     )
 }

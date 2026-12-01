@@ -1,167 +1,168 @@
-import { useCallback, useEffect, useState } from 'react'
-import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet'
-import { divIcon } from 'leaflet'
-import { getActiveTrips, type ActiveTrip, type LocationUpdateEvent } from '../lib/api'
-import { getSocket } from '../lib/socket'
-import { timeAgo } from '../lib/format'
-
-// Midpoint of the two stops already seeded in backend/db/seed.sql
-// (South Gate 7.2999,5.1350 / West Gate 7.3050,5.1400) - real campus
-// coordinates already used elsewhere in this project, not a guess.
-const CAMPUS_CENTER: [number, number] = [7.30245, 5.1375]
-const CAMPUS_ZOOM = 16
-
-// Position updates for trips already on the map arrive live via the
-// location:update socket subscription below (FE-5) - this interval is now
-// only a reconciliation poll, picking up trips that start or end since the
-// socket payload carries no vehicle/route metadata to introduce/remove a
-// marker with. 20s is plenty for that; the pulse-ring recency thresholds
-// below are keyed off actual GPS timestamps, not this poll cadence.
-const RECONCILE_POLL_INTERVAL_MS = 20_000
-
-type Recency = 'live' | 'static' | 'stale'
-
-function recencyOf(lastLocationAt: string | null): Recency {
-    if (!lastLocationAt) return 'stale'
-    const ageMs = Date.now() - new Date(lastLocationAt).getTime()
-    if (ageMs < 5_000) return 'live'
-    if (ageMs < 15_000) return 'static'
-    return 'stale'
-}
-
-// Leaflet markers are plain DOM, not React - the pulse-ring signature (see
-// index.css) is built as an inline-styled divIcon rather than a React marker
-// component. Colors stay inside the brief's signal-amber token.
-function markerIcon(recency: Recency) {
-    const color = recency === 'stale' ? '#94a3b8' : '#F59E0B'
-    const ring =
-        recency === 'live'
-            ? `<span class="pulse-ring absolute inset-0 rounded-full" style="background-color:${color}"></span>`
-            : ''
-    const dotStyle =
-        recency === 'stale'
-            ? `background:transparent;border:2px solid ${color}`
-            : `background-color:${color};border:2px solid ${color}`
-    return divIcon({
-        html: `<span class="relative flex h-3.5 w-3.5">${ring}<span class="relative inline-flex h-3.5 w-3.5 rounded-full" style="${dotStyle}"></span></span>`,
-        className: '',
-        iconSize: [14, 14],
-        iconAnchor: [7, 7],
-    })
-}
+import { useState } from 'react'
+import { Bike, Bus, CarTaxiFront, MapPinOff } from 'lucide-react'
+import { FleetMap } from '../components/map/FleetMap'
+import { Banner } from '../components/ui/Banner'
+import { Occupancy } from '../components/ui/Occupancy'
+import { EmptyState, LoadingRows } from '../components/ui/States'
+import { useFleet } from '../hooks/useFleet'
+import { useNow } from '../hooks/useNow'
+import type { ActiveTrip, VehicleType } from '../lib/api'
+import { formatClock, timeAgo } from '../lib/format'
+import { FRESHNESS_LABEL, freshnessOf, type Freshness } from '../lib/freshness'
+import { VEHICLE_TYPE_LABEL } from '../lib/vehicle'
+import { cn } from '../lib/cn'
 
 export default function Overview() {
-    const [trips, setTrips] = useState<ActiveTrip[] | null>(null)
-    const [error, setError] = useState<string | null>(null)
-
-    const refresh = useCallback(async () => {
-        try {
-            const data = await getActiveTrips()
-            console.log("Trip Data", data)
-            setTrips(data)
-            setError(null)
-        } catch(e) {
-            console.error(e)
-            setError('Could not load live trip data.')
-        }
-    }, [])
-
-    const handleLocationUpdate = useCallback((update: LocationUpdateEvent) => {
-        setTrips((prev) =>
-            prev
-                ? prev.map((t) =>
-                      t.trip_id === update.trip_id
-                          ? {
-                                ...t,
-                                latitude: update.latitude,
-                                longitude: update.longitude,
-                                last_location_at: update.recorded_at,
-                            }
-                          : t
-                  )
-                : prev
-        )
-    }, [])
-
-    useEffect(() => {
-        // setTimeout(…, 0) defers the initial call off the effect's synchronous
-        // call stack - see the same pattern/reasoning in StatusFooter.tsx.
-        const initial = setTimeout(refresh, 0)
-        const interval = setInterval(refresh, RECONCILE_POLL_INTERVAL_MS)
-
-        const socket = getSocket()
-        socket.on('location:update', handleLocationUpdate)
-
-        return () => {
-            clearTimeout(initial)
-            clearInterval(interval)
-            socket.off('location:update', handleLocationUpdate)
-        }
-    }, [refresh, handleLocationUpdate])
-
-    const withLocation = (trips ?? []).filter((t) => t.latitude != null && t.longitude != null)
-    const routesInService = new Set((trips ?? []).map((t) => t.route_name).filter(Boolean)).size
+    const { trips, error } = useFleet()
+    const now = useNow()
+    const [selectedId, setSelectedId] = useState<string | null>(null)
 
     return (
-        <div className="h-full flex flex-col gap-4">
-            <div className="flex gap-4">
-                <StatCard label="Active trips" value={trips ? trips.length : '—'} />
-                <StatCard label="Routes in service" value={trips ? routesInService : '—'} />
-            </div>
+        <div className="flex min-h-full flex-col lg:h-full lg:flex-row">
+            <title>Fleet Map · MovIO Admin</title>
 
-            <div className="flex-1 rounded-xl border border-line overflow-hidden relative min-h-[420px]">
-                <MapContainer center={CAMPUS_CENTER} zoom={CAMPUS_ZOOM} className="h-full w-full">
-                    <TileLayer
-                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                    />
-                    {withLocation.map((trip) => (
-                        <Marker
-                            key={trip.trip_id}
-                            position={[trip.latitude as number, trip.longitude as number]}
-                            icon={markerIcon(recencyOf(trip.last_location_at))}
-                        >
-                            <Popup>
-                                <div className="text-sm">
-                                    <p className="font-semibold">{trip.plate_number}</p>
-                                    <p className="text-ink/60 capitalize">{trip.vehicle_type}</p>
-                                    <p className="text-ink/60">
-                                        {trip.route_name ?? 'No route assigned'}
-                                    </p>
-                                    <p className="text-ink/40 text-xs mt-1">
-                                        {trip.last_location_at
-                                            ? `Updated ${timeAgo(trip.last_location_at)}`
-                                            : 'No location yet'}
-                                    </p>
-                                </div>
-                            </Popup>
-                        </Marker>
-                    ))}
-                </MapContainer>
-
-                {trips && trips.length === 0 && (
-                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[1000]">
-                        <div className="bg-surface border border-line rounded-lg px-4 py-3 text-sm text-ink/70 shadow-sm">
-                            No active trips right now. Trips appear here once a driver starts one.
-                        </div>
-                    </div>
-                )}
-
+            <div className="relative h-[60dvh] shrink-0 lg:h-full lg:flex-1 lg:shrink">
+                <FleetMap
+                    trips={trips ?? []}
+                    now={now}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                />
                 {error && (
-                    <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-alert/10 border border-alert/20 text-alert text-xs rounded-lg px-3 py-1.5 z-[1000]">
+                    <Banner className="shadow-float absolute top-16 left-3 z-[1000]">
                         {error}
-                    </div>
+                    </Banner>
                 )}
             </div>
+
+            <section
+                aria-label="Active vehicles"
+                className="bg-surface-lowest border-outline-variant flex flex-col border-t lg:w-88 lg:shrink-0 lg:border-t-0 lg:border-l"
+            >
+                <div className="border-outline-variant flex items-baseline justify-between border-b px-5 py-4">
+                    <h1 className="text-base font-semibold">Active vehicles</h1>
+                    <span className="text-on-surface-variant font-mono">
+                        {trips?.length ?? '—'}
+                    </span>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                    {trips === null && !error && <LoadingRows rows={3} />}
+                    {trips?.length === 0 && (
+                        <EmptyState icon={MapPinOff} title="No active trips right now">
+                            Trips appear here once a driver starts one.
+                        </EmptyState>
+                    )}
+                    <ul className="divide-outline-variant divide-y">
+                        {trips?.map((trip) => (
+                            <VehicleRow
+                                key={trip.trip_id}
+                                trip={trip}
+                                now={now}
+                                selected={trip.trip_id === selectedId}
+                                onSelect={() => setSelectedId(trip.trip_id)}
+                            />
+                        ))}
+                    </ul>
+                </div>
+            </section>
         </div>
     )
 }
 
-function StatCard({ label, value }: { label: string; value: number | string }) {
+const TYPE_ICON: Record<VehicleType, typeof Bus> = {
+    bus: Bus,
+    cab: CarTaxiFront,
+    tricycle: Bike, // closest Lucide glyph; the map marker draws a keke
+}
+
+// Matches the marker on the map: same colour, fill and border for each state.
+const AVATAR: Record<Freshness, string> = {
+    live: 'bg-live text-white',
+    delayed: 'border-2 border-delayed text-delayed',
+    offline: 'border-2 border-dashed border-offline text-offline',
+}
+
+function VehicleRow({
+    trip,
+    now,
+    selected,
+    onSelect,
+}: {
+    trip: ActiveTrip
+    now: number
+    selected: boolean
+    onSelect: () => void
+}) {
+    const freshness = freshnessOf(trip.last_location_at, now)
+    const Icon = TYPE_ICON[trip.vehicle_type] ?? Bus
+
     return (
-        <div className="bg-surface border border-line rounded-xl px-4 py-3 flex-1">
-            <p className="text-xs text-ink/50">{label}</p>
-            <p className="text-2xl font-semibold text-ink font-mono">{value}</p>
+        <li className={cn(selected && 'bg-surface-low')}>
+            <button
+                type="button"
+                aria-expanded={selected}
+                onClick={onSelect}
+                className="hover:bg-surface-low flex w-full items-start gap-3 px-5 py-3.5 text-left transition-colors focus-visible:-outline-offset-2"
+            >
+                <span
+                    className={cn(
+                        'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
+                        AVATAR[freshness]
+                    )}
+                >
+                    <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-2">
+                        <span className="truncate font-mono font-medium">{trip.plate_number}</span>
+                        <span className="text-on-surface-variant shrink-0 text-xs">
+                            {trip.last_location_at
+                                ? `${FRESHNESS_LABEL[freshness]} · ${timeAgo(trip.last_location_at, now)}`
+                                : 'No position yet'}
+                        </span>
+                    </span>
+                    <span className="text-on-surface-variant block truncate text-[13px]">
+                        {trip.route_name ?? 'No route assigned'}
+                    </span>
+                    <span className="mt-2 block">
+                        <Occupancy count={trip.passenger_count} capacity={trip.capacity} />
+                    </span>
+                </span>
+            </button>
+
+            {selected && (
+                <dl className="animate-enter grid grid-cols-2 gap-x-4 gap-y-3 px-5 pt-1 pb-4 pl-17">
+                    <Detail label="Driver" value={trip.driver_name} />
+                    <Detail label="Type" value={VEHICLE_TYPE_LABEL[trip.vehicle_type]} />
+                    <Detail label="Trip started" value={formatClock(trip.start_time)} mono />
+                    <Detail
+                        label="Last position at"
+                        value={trip.last_location_at ? formatClock(trip.last_location_at) : '—'}
+                        mono
+                    />
+                    <div className="col-span-2">
+                        <Detail
+                            label="Coordinates"
+                            value={
+                                trip.latitude != null && trip.longitude != null
+                                    ? `${trip.latitude.toFixed(5)}, ${trip.longitude.toFixed(5)}`
+                                    : '—'
+                            }
+                            mono
+                        />
+                    </div>
+                </dl>
+            )}
+        </li>
+    )
+}
+
+function Detail({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+    return (
+        <div className="min-w-0">
+            <dt className="text-on-surface-variant text-xs">{label}</dt>
+            <dd className={cn('truncate text-[13px]', mono && 'font-mono')}>{value}</dd>
         </div>
     )
 }

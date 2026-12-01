@@ -5,12 +5,15 @@ import 'leaflet/dist/leaflet.css'
 import './index.css'
 import App from './App.tsx'
 import { AuthProvider } from './contexts/AuthContext'
+import { SnackbarProvider } from './components/ui/SnackbarProvider'
 
 createRoot(document.getElementById('root')!).render(
     <StrictMode>
         <BrowserRouter>
             <AuthProvider>
-                <App />
+                <SnackbarProvider>
+                    <App />
+                </SnackbarProvider>
             </AuthProvider>
         </BrowserRouter>
     </StrictMode>
