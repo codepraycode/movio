@@ -35,15 +35,18 @@ class Validators {
     return null;
   }
 
-  static final _usernameRegex = RegExp(r'^[a-zA-Z0-9_.]+$');
+  static final _usernameRegex =
+      RegExp(r'^[a-zA-Z][a-zA-Z0-9]*([._][a-zA-Z0-9]+)*$');
 
-  /// Same rule as the backend's RegisterDto (which also lowercases it).
+  /// Same shape rule as the backend (shared/utils/username.ts, which also
+  /// lowercases). Reserved names are only checked there.
   static String? username(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return 'Username is required';
     if (v.length < 3 || v.length > 30) return 'Use 3 to 30 characters';
+    if (!RegExp('^[a-zA-Z]').hasMatch(v)) return 'Start with a letter';
     if (!_usernameRegex.hasMatch(v)) {
-      return 'Only letters, numbers, "_" and "."';
+      return 'Letters and numbers, with single "_" or "." between them';
     }
     return null;
   }

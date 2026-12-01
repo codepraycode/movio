@@ -13,6 +13,7 @@ import 'package:movio_mobile/features/auth/data/auth_repository.dart';
 import 'package:movio_mobile/features/auth/screens/register_screen.dart';
 import 'package:movio_mobile/features/auth/state/auth_provider.dart';
 import 'package:movio_mobile/features/profile/screens/profile_screen.dart';
+import 'package:movio_mobile/shared/utils/validators.dart';
 
 /// Sign-up takes username/email/password; name, matric number and phone are
 /// added later from the profile screen. A fake backend records what is sent.
@@ -123,8 +124,21 @@ void main() {
     await tester.tap(find.text('Create account'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Only letters, numbers, "_" and "."'), findsOneWidget);
+    expect(find.text('Letters and numbers, with single "_" or "." between them'),
+        findsOneWidget);
     expect(sent, isEmpty);
+  });
+
+  test('username shape matches the backend rule', () {
+    for (final ok in ['ada', 'Ada_Obi', 'ada.obi2', 'a1_b2.c3']) {
+      expect(Validators.username(ok), isNull, reason: ok);
+    }
+    for (final bad in [
+      'ab', '1ada', '08012345678', '_ada', 'ada_', 'ada.', 'a..da', 'ada@obi',
+      'csc/17/1234', 'a' * 31,
+    ]) {
+      expect(Validators.username(bad), isNotNull, reason: bad);
+    }
   });
 
   testWidgets('passwords that differ, or an empty confirmation, are stopped',
