@@ -242,8 +242,8 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
 | GET | `/health` (no prefix) | — | DB `SELECT 1`, latency, uptime; 503 if the DB is down |
-| POST | `/auth/register`, `/auth/login` | — | Register takes `username`, `email`, `password` only (every account gets a wallet); login by email |
-| GET/PATCH | `/users/me` | JWT | Own profile; PATCH sets `full_name`, `matric_no`, `phone` (all optional, `""` clears) |
+| POST | `/auth/register`, `/auth/login` | — | Register takes `username`, `email`, `password` only (every account gets a wallet); login by email. Username rules: `shared/utils/username.ts` |
+| GET/PATCH | `/users/me` | JWT | Own profile; PATCH sets `full_name`, `matric_no`, `phone` (all optional, `""` clears). `matric_no` can't contain `@` or be another account's username |
 | POST | `/boarding/authenticate` | **open (TODO: device auth)** | `{uid, trip_id, latitude?, longitude?}` → **tap-in** (−1 credit, transaction) / **tap-out** (toggle) / refused (`unrecognized_or_inactive_card`, `insufficient_credits`) |
 | GET | `/boarding/my-trips` | JWT | Own boarding history |
 | POST | `/tracking/update` | **open (TODO: device auth)** | GPS point for a trip |
@@ -252,7 +252,7 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
 | POST | `/trips/start`, `/trips/:id/end` | driver | One active trip per vehicle; only the starter can end |
 | GET | `/wallet`, `/wallet/transactions` | JWT | Own wallet |
 | POST | `/wallet/topup-cash` | transport_personnel | Cash top-up |
-| POST | `/wallet/topup-app/initiate`, `/verify` | — | Paystack top-up by matric/email (returns only a first name) |
+| POST | `/wallet/topup-app/initiate`, `/verify` | — | Paystack top-up by username, matric or email (returns only a short name). `initiate` takes `{identifier, amount_naira, payer_email}`; Paystack gets the **payer's** email, never the account's. `@name` matches username only; other text with `@` email only; anything else username or matric; two matches = 409. `initiate` is rate limited per visitor: 10 refused (4xx) and 60 total per 15 min (429) |
 | POST | `/complaints`, `/complaints/public` | JWT / — | Complaints; guest complaints and account-deletion requests |
 | GET/PATCH | `/admin/complaints[/:id]` | admin | |
 | GET | `/admin/reports/ridership?groupBy=route\|vehicle\|day` | admin | |
@@ -277,7 +277,7 @@ In this table `admin` means an account with `is_admin`.
 Sockets are **not** required to authenticate yet (known limitation).
 
 ### 7.4 Data model highlights (`db/schema.sql` is the source of truth, applied by hand)
-- `users(username UNIQUE, email UNIQUE, password_hash, full_name?, matric_no? UNIQUE, phone?, role, is_admin)`; names lowercased, `matric_no` free-format, uppercased, **not verified**
+- `users(username UNIQUE, email UNIQUE, password_hash, full_name?, matric_no? UNIQUE, phone?, role, is_admin)`; names lowercased (so uniqueness ignores case), `matric_no` free-format, uppercased, **not verified**. New usernames: 3–30, start with a letter, single `.`/`_` between letters and digits, some names reserved (app rule; the DB check is looser so older accounts still work). A username and a matric number may not name two different accounts (checked in the app)
 - `nfc_credentials(nfc_uid UNIQUE, credential_type mifare_card|hce_phone, is_active)`
 - `vehicles(assigned_driver_id)`, `routes(stops JSONB)`
 - `taptrace_devices(device_id, device_code, status pending|registered|removed, vehicle_id, sim_number, firmware_version, last_seen, first_seen_at, registered_at, hardware IDs)`; one `registered` unit per vehicle. Databases older than 1 Dec 2026 need `db/migrations/2026-12-01_taptrace_registration.sql`
@@ -454,6 +454,7 @@ The running list of report changes lives in the claude.ai project as `claude/Tap
 - Each reader needs a **registered, NIN-linked** SIM with a data plan (NCC rule; a dedicated MTN line was registered 28 Nov 2026).
 - Sealing the enclosure (ants got in during field tests).
 - Accounts (1 Dec 2026): sign-up is username, email, password; name and matric number are optional profile fields, so MovIO serves non-students too and "student" is unverified. Admin is a flag on a normal account. The `users` table and registration use cases need updating.
+- Website top-up identifies the account by username, matric number or email; username rules and the lookup rule in §7.2 (security: money is never sent on an ambiguous match). The payer gives their own email for the Paystack receipt, and lookups are rate limited.
 - EN capacitor.
 - Two-task firmware.
 - Measured results in §5.5.
@@ -482,6 +483,7 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - [ ] Super admin from env + Admins page + `yarn admin` (`249436a`, pushed): tested locally (throwaway Postgres, headless browser); deploy not confirmed. Needs `SUPER_ADMIN_*` set on Render
 - [x] Simulators marked deprecated (1 Dec), including `scripts/taptrace-fake.sh`
 - [ ] UI refresh (1 Dec): one design system across dashboard, website and app, plus new icons and share image. Merged into the `main` checkout on top of `cdb2434`, **not committed or deployed**. Checked locally (test plan §24). **Not checked:** a real phone (no APK built), website admin and top-up confirm screens
+- [ ] Usernames + website top-up by username (1 Dec): merged into `main` from `feat/username-topup` and pushed on 1 Dec; **deploy not confirmed**. Fixes two confirmed bugs: an account that set its matric number to someone's email received that email's top-up, and anyone starting a top-up could read the account's email back from Paystack. Adds a rate limit on the lookup. Tested locally (test plan §25: 71 API checks with Paystack stubbed, the top-up page in headless Chromium; backend and website type-check and lint, website build; app analyze + 23 tests). No schema migration. Write-up draft in `docs/writeups/` (publish after deploy). **Not checked:** a full real Paystack payment, deploy, the limit behind Render's proxies, phone
 
 ## 16. Open items (don't assume answers)
 - **Firmware and registration:** 11.1 sends `status` once per MQTT connect but doesn't subscribe to `reply`, so an unregistered or removed unit still beeps as if the tap was accepted while the backend drops the record. Not yet compiled or run against flespi.
@@ -497,8 +499,10 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - **Android app ID and signing:** still `com.example.mobile`, release signed with the debug key. Decide both before giving the APK to anyone.
 - **Database credentials:** confirm the Supabase password was rotated (advised 1 Dec) and that Render uses the **session pooler (port 5432)**.
 - **Post-deploy check:** run `docs/DEPLOYMENT.md` §6, including the dashboard's Fleet Map without CORS errors.
-- **Student verification** (later): matric number + FUTA student email. Until then anyone can claim an unused matric number, which website top-up accepts as an identifier.
+- **Student verification** (later): matric number + FUTA student email. Until then anyone can claim an unused matric number, which website top-up accepts as an identifier (a username can't contain `/`, so it can't pose as a `CSC/17/1234`-style number, but one without `/` that starts with a letter could be taken as a username first).
 - **Admin privileges** (later): one `is_admin` flag for now; no screen to grant it.
+- **Top-up lookup, existing rows:** after deploying, run in Supabase; any row returned should be fixed by hand: `SELECT username, matric_no FROM users a WHERE matric_no LIKE '%@%' OR EXISTS (SELECT 1 FROM users b WHERE b.user_id <> a.user_id AND b.username = lower(a.matric_no));`
+- **Rate limit** (`shared/middlewares/rateLimit.middleware.ts`): after deploying, check USR-12 (visitors are counted separately behind Cloudflare). The numbers are guesses; watch for shared campus or carrier addresses in the pilot. Counts reset on restart. Login and sign-up are **not** limited (sign-up also reveals whether a username is taken).
 - **No password reset** exists.
 - **HCE phone boarding:** decide whether to drop it from the demo (recommended) or implement the ISO-DEP exchange.
 - **Signal survey at the main FUTA bus stops** (MTN 2G, and other networks).

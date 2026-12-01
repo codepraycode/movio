@@ -320,10 +320,10 @@ No-login public web features talking to the real backend. Backend migration in `
 
 | ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
 |---|---|---|---|---|---|
-| WEB-TOP-01 | Backend up, Paystack test keys set; a known student matric/email exists | `/topup` → enter matric/email + pick 3 credits → Continue | Confirm screen shows "Topping up for <first name>", 3 credits, ₦600 — no balance/matric shown back | | |
+| WEB-TOP-01 | Backend up, Paystack test keys set; a known account's username, matric or email | `/topup` → enter it, pick 3 credits, enter your own email → Continue | Confirm screen shows "Topping up for <first name>", 3 credits, ₦600 — no balance/matric shown back | | |
 | WEB-TOP-02 | From WEB-TOP-01 | Pay with a Paystack **test success** card → wait for verify | Receipt "3 credits added to <first name>'s wallet"; DB shows one `topup_app` row + balance +3 | | |
 | WEB-TOP-03 | From WEB-TOP-02 receipt | Re-run verify for the same reference (refresh / retry the verify call) | Wallet is **not** double-credited (idempotency holds); balance unchanged | | |
-| WEB-TOP-04 | Backend up | `/topup` → enter an identifier that doesn't exist | Inline "No account found for that matric number or email"; nothing charged | | |
+| WEB-TOP-04 | Backend up | `/topup` → enter an identifier that doesn't exist | Inline "No account found for that username, matric number or email"; nothing charged | | |
 | WEB-TOP-05 | Backend up | `/topup` → custom amount below ₦200 | Blocked with the "minimum ₦200 (one credit)" message before any Paystack call | | |
 | WEB-TOP-06 | On Paystack popup | Cancel the payment | "Payment cancelled" toast; no credit added; can retry | | |
 | WEB-CMP-01 | Backend up (migration applied) | `/complaint` → description only, no email/phone → submit | Blocked client-side: "Add a contact email or phone…" | | |
@@ -442,3 +442,24 @@ One design system across dashboard, website and app (`docs/DESIGN_SYSTEM.md`). "
 | UIR-07 | New APK on the phone | Check the launcher icon, start-up screen, Home, My trips, Profile, Live map | New icon; white "M" on green at start; nothing clipped or overflowing | Rendered in widget tests only | |
 | UIR-08 | Website deployed | Share the site link (or check it at opengraph.xyz) | The new share card appears | | |
 | UIR-09 | Paystack test keys; website `/topup` | Go through confirm and success; open `/admin` signed in | Screens match the design and work as before | | |
+
+---
+
+## 25. Usernames and top-up by username (1 Dec 2026)
+
+The website top-up accepts a username (with or without "@"), a matric number or an email. "Local" means run against a throwaway Postgres with Paystack stubbed on the server (no request left the machine), or Flutter widget tests: **not** on Supabase, Render, Vercel, real Paystack or a phone.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| USR-01 | — | Register `Ada_Obi`, then ` ADA_OBI `; send 8 sign-ups at once for one name | Stored lowercase; the repeat is 409; exactly one of the 8 succeeds, no half-made rows | Local, 1 Dec | Pass (local) |
+| USR-02 | — | Register too short, starting with a digit or "_", ending in "." or "_", "..", spaces, "@", "/", 31 characters; then `admin`, `movio`, `support`, `taptrace` | 422 each; reserved names say "not available". The super admin is still created as `admin` | Local, 1 Dec | Pass (local) |
+| USR-03 | Two accounts | PATCH a matric containing "@", or equal to the other's username; register a username equal to an existing matric | 422 / 409 / 409; matric equal to your own username is allowed | Local, 1 Dec | Pass (local) |
+| USR-04 | Account with a matric | Top up by username, `@username`, matric and email, in any case | Same account each time; only a first name comes back; verifying twice credits once | Local, 1 Dec | Pass (local) |
+| USR-05 | Row edited in SQL so a matric equals another's email or username | Top up by that email, then by that username | Email: its owner. Username: 409 "more than one account"; `@username` and email still work | Local, 1 Dec | Pass (local) |
+| USR-06 | Account with an old-rule username (e.g. `_old.`) | Log in, edit profile, top up | All still work | Local, 1 Dec | Pass (local) |
+| USR-07 | Deployed, Paystack test keys | `/topup` on a phone by username, with your own email; pay with a test card | Keyboard doesn't capitalise or correct; Paystack shows **your** email, not the account's; credits arrive | | |
+| USR-08 | New APK on the phone | Register with `1ada`, then `a..da` | Inline error before any request | Widget/unit test only | |
+| USR-09 | — | Start a top-up with no payer email, a bad one, then a good one; amount below ₦200 for a real and an unknown account | 422 with "Enter a valid email for your receipt"; Paystack only ever receives the payer's email; the small amount gets the same answer for both | Local, 1 Dec | Pass (local) |
+| USR-10 | — | From one address: 10 unknown identifiers, then a real one; 60 successful lookups, then one more; 40 unknown at once | 11th is 429 with "Try again in N minutes"; 61st is 429; exactly 10 of the 40 answered; other addresses and payment verification unaffected; payment outages (500) not counted | Local, 1 Dec; window reopening checked on the limiter alone | Pass (local) |
+| USR-11 | Website pointed at the local backend, 390 px | Submit without a receipt email, with `a@b`, then a good one | Message shown each time; then the confirm step with the first name; no account email on the page; no sideways scroll | Local headless Chromium, 1 Dec | Pass (local) |
+| USR-12 | Deployed | On one network, try 11 unknown identifiers; then try a real one from another network (e.g. phone data) | 11th is refused; the other network works | | |
