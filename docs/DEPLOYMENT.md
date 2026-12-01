@@ -11,7 +11,7 @@ Infrastructure as code: `render.yaml` (backend), `dashboard/vercel.json` and `we
  GitHub: codepraycode/movio (main)
    ├── backend/**   ──push──▶ GitHub Actions: backend-ci ──pass──▶ Render: movio-backend (Frankfurt, free)
    │                                                                  ├─▶ Supabase Postgres (eu-central-1, session pooler)
-   │                                                                  └─▶ HiveMQ Cloud (Phase 2, MQTT bridge in-process)
+   │                                                                  └─▶ flespi MQTT broker (Phase 2, MQTT bridge in-process)
    ├── dashboard/** ──push──▶ Vercel: movio-dashboard
    ├── website/**   ──push──▶ Vercel: movio-website
    ├── mobile/      (not deployed; APK built locally)
@@ -34,7 +34,7 @@ Infrastructure as code: `render.yaml` (backend), `dashboard/vercel.json` and `we
 | **Render's native Node runtime, no Docker** | The backend is pure Node with no native modules (`bcryptjs`, not `bcrypt`), so Docker would add a Dockerfile to maintain and slower builds without fixing any real problem. Render builds straight from `package.json`; the Node version is pinned once in `engines`. | Moving to a host that needs a container, or adding a dependency with system libraries. A Dockerfile can be added then without touching the code. |
 | **One service; "workers" run inside it** | Render's free plan only offers free instances for web services, not background workers. The MQTT bridge will be its own module (`features/taptrace/`) started from `server.ts`. | Paying for Render, or traffic large enough to scale the API and bridge separately. |
 | **Deploy only after CI passes** (`autoDeployTrigger: checksPass`) | A push that fails to compile or lint never reaches production. The live version keeps running. | — |
-| **Frankfurt region** | Supabase and HiveMQ are in the EU, and one tap makes about 9 database round trips. Keeping them inside one region makes them fast. **Render can't change a service's region after creation.** | — |
+| **Frankfurt region** | Supabase and the flespi broker are in the EU, and one tap makes about 9 database round trips. Keeping them inside one region makes them fast. **Render can't change a service's region after creation.** | — |
 | **Supabase session pooler (port 5432)** | Supabase's direct address is IPv6-only and Render can't reach it. The session pooler is IPv4 and suits a long-running server with a connection pool. | — |
 
 ## 3. How a backend change reaches production (automatic)
@@ -72,7 +72,7 @@ If that returns fewer than 2 rows, paste and run the `MIGRATION (added 2026-07)`
    | `DATABASE_URL` | The session pooler string from 4.1 |
    | `CORS_ORIGINS` | Leave empty for now. Fill it in at 4.5, once the Vercel URLs exist |
    | `PAYSTACK_SECRET_KEY` / `PAYSTACK_PUBLIC_KEY` | Your test keys (`sk_test_…` / `pk_test_…`) |
-   | `MQTT_BROKER_URL` / `MQTT_USERNAME` / `MQTT_PASSWORD` | Leave empty until the HiveMQ phase |
+   | `MQTT_BROKER_URL` / `MQTT_USERNAME` / `MQTT_PASSWORD` | Leave empty until the backend MQTT bridge exists. Then: `mqtts://mqtt.flespi.io:8883`, the backend's flespi token, and an empty password |
 
    `JWT_SECRET` is generated automatically.
 3. **Apply.** The first build takes a few minutes. Note the URL Render gives (e.g. `https://movio-backend.onrender.com`; Render adds a suffix if the name is taken).
@@ -110,8 +110,11 @@ This does two jobs:
 
 ### 4.7 Mobile app
 ```bash
-cd mobile && flutter build apk --release --dart-define=API_BASE_URL=https://<backend>/api/v1
+mobile/release.sh            # build, then install on the plugged-in phone and open it
+mobile/release.sh build      # build only
+mobile/release.sh install    # install the APK that is already built
 ```
+The script points the app at the deployed backend. For another one: `MOVIO_API_URL=https://<backend>/api/v1 mobile/release.sh`. The APK is `mobile/build/app/outputs/flutter-apk/app-release.apk`.
 
 ## 5. Day-to-day
 
@@ -148,10 +151,11 @@ Then open the dashboard, log in, and check that the Fleet Map loads without CORS
 | Browser: `blocked by CORS policy` | The site's origin is missing from `CORS_ORIGINS`, or it has a trailing slash or a typo | Correct the env var on Render |
 | Dashboard works but the website live map doesn't (or the reverse) | `/api/v1` suffix mix-up between the two `VITE_API_BASE_URL`s | See the table in §4.4, then redeploy that Vercel project |
 | First request takes ~1 min | The free instance was asleep | Check that the cron-job.org ping is enabled |
+| cron-job.org: `Failed (output too large)` on `/health` | Seen when the service was waking up; `/health` itself is about 150 bytes, so the likely cause is Render's loading page | Run the test again once the service is awake |
 | Supabase project "paused" | No activity for 7 days | Restore it in the Supabase dashboard; check the ping |
 
 ## 8. Free-tier limits that matter (checked Nov 2026; re-check before the defence)
 - **Render free web service:** sleeps after 15 min without inbound traffic. 750 instance-hours/month per workspace, which is enough for exactly **one** always-on service, so don't create a second free service. No background workers on free.
 - **Supabase free:** pauses after 7 days of inactivity.
-- **HiveMQ Serverless free:** 100 connections, 10 GB/month, TLS required.
+- **flespi free (checked 1 Dec 2026):** 50 MQTT sessions, 20,000 messages and 50 MiB per minute; for testing and development, limits not extendable. Tokens expire (1-year TTL here) and inactive accounts are removed after two months. Check the broker and tokens with `scripts/mqtt-check.sh`.
 - **Vercel Hobby:** for personal, non-commercial projects, which fits a final-year project.

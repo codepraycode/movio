@@ -5,7 +5,7 @@ services:
     name: movio-backend
     runtime: node                # native Node runtime, no Docker (decision: docs/DEPLOYMENT.md §2)
     plan: free
-    region: frankfurt            # next to Supabase (eu-central-1) and the HiveMQ EU cluster
+    region: frankfurt            # next to Supabase (eu-central-1); the flespi broker is also in the EU
     rootDir: backend
     # --production=false: Render applies env vars to the BUILD as well, and NODE_ENV=production
     # would make yarn skip devDependencies (typescript), failing `yarn build`.
@@ -35,7 +35,7 @@ services:
         sync: false
       - key: CORS_ORIGINS        # comma-separated, no trailing slash: https://<dashboard>.vercel.app,https://<website>.vercel.app
         sync: false
-      - key: MQTT_BROKER_URL     # leave empty until Phase 1/2 (HiveMQ); the backend runs without it
+      - key: MQTT_BROKER_URL     # flespi; leave empty until the Phase 2 bridge; the backend runs without it
         sync: false
       - key: MQTT_USERNAME
         sync: false

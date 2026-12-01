@@ -37,7 +37,7 @@ Database: apply `db/schema.sql` once in the Supabase SQL Editor (and `db/seed.sq
 | `CORS_ORIGINS` | in production | Comma-separated website origins. Empty = any (dev only; warns at startup) |
 | `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY` | | Website top-up; disabled (with a warning) if unset |
 | `FARE_NAIRA` | | ₦ per credit, default 200 (to be confirmed with the SUG) |
-| `MQTT_BROKER_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` | | HiveMQ; used once the TapTrace bridge lands |
+| `MQTT_BROKER_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` | | flespi broker (username = access token, no password); used once the TapTrace bridge lands |
 
 ## Code layout
 `src/features/<feature>/` holds `routes → controller → service → model` (+ `types`, `socket`). Shared code: `src/shared/` (errors, middlewares, sockets, utils). Config: `src/config/`. Every query is parameterized SQL in a `*.model.ts`.

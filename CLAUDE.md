@@ -15,7 +15,7 @@
    - Never pass `--author`. Commits use the engineer's own git identity (`git config user.name` / `user.email`).
    - `.claude/settings.json` disables attribution, and `.githooks/commit-msg` rejects any commit message containing such trailers. Don't bypass either (`--no-verify` is forbidden).
 2. **Don't commit or push unless the engineer asks.** Prepare the change and explain it; the engineer reviews, tests and commits.
-3. **Never commit secrets.** `.env*`, `firmware/include/secrets.h`, keys, tokens, passwords, HiveMQ credentials, Paystack keys and Supabase URLs with passwords stay out of git. Check `git status` and the diff before any commit you're asked to make.
+3. **Never commit secrets.** `.env*`, `firmware/include/secrets.h`, keys, tokens (including flespi MQTT tokens), passwords, Paystack keys and Supabase URLs with passwords stay out of git. Check `git status` and the diff before any commit you're asked to make.
 4. **Claims must be verified.** Say "works" only for things actually run in this session: a command executed, a test passed, a response observed. Otherwise say "implemented, not verified" and name what's left for the engineer to check. Chapter 4 of the report must report real results only.
 5. **Realism over assumption (FUTA / Nigeria).** Don't invent prices, fares, dates, network coverage, stakeholder answers or free-tier terms. If something is unknown, say so, say who or what can answer it, and record it in §16.
 6. **Flag learning cost before adopting a new tool.** If a suggestion means learning something substantial, say so up front as part of the recommendation.
@@ -65,6 +65,7 @@ movio/
   mobile/      Flutter student app (Android only; APK sideloaded)
   firmware/    ESP32 TapTrace firmware (PlatformIO); one environment per bench-test stage
   docs/        Test plan, design brief, project brief, readiness notes, development log
+  scripts/     Repo-wide helper scripts (MQTT broker check)
   .githooks/   commit-msg hook that blocks AI attribution trailers
   .claude/     Claude Code project settings (attribution disabled)
   .plan/       Approved plans in progress (gitignored)
@@ -80,7 +81,7 @@ Parallel tracks: hardware (`firmware/`) and software (everything else) progress 
  TapTrace (ESP32 + PN532 + NEO-6M + SIM7070G)
       │  MQTT over TLS, MTN 2G (outbound only)
       ▼
- HiveMQ Cloud (Serverless, EU)
+ flespi MQTT broker (free plan, EU: Netherlands)
       │  MQTT (mqtts://…:8883)
       ▼
  Backend (Express + Socket.io + MQTT bridge) ── Supabase Postgres (eu-central-1)
@@ -118,7 +119,7 @@ Parallel tracks: hardware (`firmware/`) and software (everything else) progress 
 | Validation / errors | `class-validator` DTOs, `AppError` hierarchy, central error middleware, `{success,message,data}` envelope | |
 | Logging | `winston` (+ `morgan`) | |
 | Payments | Paystack (test mode), dependency-free wrapper `shared/utils/paystack.ts` | Server-side verification, idempotent crediting |
-| Device ↔ backend | **MQTT** via **HiveMQ Cloud** (`mqtt` npm package already in `backend/package.json`) | Self-hosted Mosquitto doesn't fit Render (HTTP only) |
+| Device ↔ backend | **MQTT** via **flespi** free plan, `mqtt.flespi.io:8883` (`mqtt` npm package already in `backend/package.json`) | Self-hosted Mosquitto doesn't fit Render (HTTP only). Chosen 1 Dec 2026: HiveMQ Cloud Serverless (earlier choice) retires 31 Dec 2026 and takes no new clusters. flespi over EMQX Serverless: persistent sessions up to 10 days (EMQX: 2 h), handshake verifies without SNI. Free plan is for testing/development, limits not extendable |
 | Dashboard | React + Vite + Tailwind, Leaflet/OSM, `recharts`, `lucide-react`, IBM Plex fonts | Design brief: `docs/admin_design_brief.md` |
 | Website | React 19 + Vite (Rolldown, React Compiler) + Tailwind v4, Supabase-direct for survey/waitlist only | Same Supabase project as the backend |
 | Mobile | Flutter, Android only; `flutter_map`, `flutter_nfc_kit`, `geolocator`, `connectivity_plus`, `flutter_secure_storage` | Green MovIO brand (`#22c55e→#0f7a52`) |
@@ -218,7 +219,7 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
   - Never rest boards on metal.
   - Switch the SIM module on (green LED blinking) before any UART test.
   - SIM network LED: ~1 blink/s = searching; 1 per 3 s = registered; fast = data session open.
-- **Secrets:** when HiveMQ credentials are added, put them in `firmware/include/secrets.h` (gitignored) with a committed `secrets.example.h`. Never hard-code passwords in `src/`.
+- **Secrets:** when the reader's flespi token is added to the firmware, put it in `firmware/include/secrets.h` (gitignored) with a committed `secrets.example.h`. Never hard-code passwords in `src/`.
 - **Architecture going forward:** keep the two-task split. NFC + lights + buzzer + button stay on core 1 and must never wait on the network; the modem task owns UART1.
 
 ---
@@ -284,7 +285,7 @@ Sockets are **not** required to authenticate yet (known limitation).
 ### 7.6 Env (`backend/.env.example`)
 - `PORT`, `DATABASE_URL`, `PGSSL`
 - `JWT_SECRET`, `JWT_EXPIRES_IN`
-- `MQTT_BROKER_URL` (`mqtts://<cluster>:8883`), `MQTT_USERNAME`, `MQTT_PASSWORD`
+- `MQTT_BROKER_URL` (`mqtts://mqtt.flespi.io:8883`), `MQTT_USERNAME` (the backend's flespi token), `MQTT_PASSWORD` (empty with flespi)
 - `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `FARE_NAIRA` (default 200, still to be confirmed with the SUG)
 - `CORS_ORIGINS` (comma-separated; required in production)
 
@@ -307,7 +308,9 @@ Sockets are **not** required to authenticate yet (known limitation).
 - **The backend decides green/red**, using the existing `authenticateBoarding()` (credits, tap-in/out). The reader shows the result.
 - **Local fallback:** if no reply arrives within **~3 s**, the reader decides from a cached allowed list and marks the record `offline:true`. The backend processes it when it arrives (Chapter 3's "degraded offline mode").
 - **Trip start/stop** comes from the reader's button. The backend maps **device → vehicle → that vehicle's `assigned_driver_id`** and calls the existing trip service. No driver JWT is involved. The report's "driver taps a personal card to start a shift" is a possible later enhancement.
-- **Device identity = MQTT credentials** (one HiveMQ login per reader) **+ the topic**. This closes the "device endpoints are open" TODO for the MQTT path.
+- **Device identity = MQTT credentials** (one flespi ACL token per reader, sent as the MQTT username) **+ the topic**. This closes the "device endpoints are open" TODO for the MQTT path.
+  - Token ACLs (created 1 Dec 2026, 1-year TTL): `movio-backend` publishes `movio/taptrace/+/reply`, subscribes `movio/taptrace/+/+`; `taptrace-01` publishes `movio/taptrace/taptrace-01/+`, subscribes `movio/taptrace/taptrace-01/reply`.
+  - **To settle in Phase 2:** topics use the readable name `taptrace-01`, but `taptrace_devices.device_id` is a UUID. Proposed: add a unique `device_code` column.
 - **Timestamps:** the reader stamps records with **network time** (the module receives it, `*PSUTTZ` / `AT+CCLK?`). The backend uses the device time when sane, so queued offline records keep their real time.
 - Keep the **HTTP device endpoints** for the simulators, but plan to require a device API key there before production.
 
@@ -317,7 +320,7 @@ Sockets are **not** required to authenticate yet (known limitation).
 - `location`: `{"lat":…,"lng":…,"sats":10,"hdop":0.9,"ts":…}`
 - `trip`: `{"action":"start"|"end","ts":…}`
 - `reply`: `{"seq":42,"result":"tap_in"|"tap_out"|"refused","reason":"insufficient_credits","name":"Ada O."}`
-- QoS 1. The backend subscribes with a **persistent session** (`clean: false`) so messages wait at the broker while it restarts; the free tier keeps a queue of about 1000.
+- QoS 1 (flespi supports QoS 0 and 1). The backend subscribes with a **persistent session** (`clean: false`, fixed client ID) so messages wait at the broker while it restarts; flespi keeps persistent sessions up to 10 days, with 100 MiB session storage on the free plan.
 
 ### 9.3 Backend bridge (planned `backend/src/features/taptrace/`)
 - Connect with `mqtt` (`mqtts`, username/password from env), subscribe to `movio/taptrace/+/+`, and validate payloads.
@@ -328,10 +331,11 @@ Sockets are **not** required to authenticate yet (known limitation).
 ### 9.4 Latency budget (target: tap → result in under 2 s)
 2G round trips measured 236–449 ms. Broker ↔ backend ↔ database in Frankfurt should take tens of milliseconds. **Measure end to end** (Phase 5). If it's over 2 s, collapse the boarding queries into one SQL call.
 
-### 9.5 HiveMQ + SIM7070G TLS (risk to retire first, Phase 1)
-- HiveMQ Cloud requires **TLS 1.2 + SNI**. On the SIM70x0 family the relevant settings are `AT+CSSLCFG="sslversion",<ctx>,3`, `AT+CSSLCFG="SNI",<ctx>,"<cluster host>"`, `AT+SMSSL=…`, and `AT+SMCONF="USERNAME"/"PASSWORD"`.
-- Community reports show this is a common stumbling point. Some setups only work **without** server-certificate validation (encrypted but not verified); if so, record it as a limitation.
-- **Test by hand first** with the `09b_sim_probe` bridge.
+### 9.5 flespi + SIM7070G TLS (risk to retire first, Phase 1)
+- **Verified 1 Dec 2026:** from the laptop, `scripts/mqtt-check.sh` passed both directions and the topic limit. The module's `AT+SMCONF=?` allows USERNAME 256, PASSWORD 512, CLIENTID 128, TOPIC 128, MESSAGE 1024 characters.
+- **Not yet verified:** the module's TLS connection. flespi's certificate chains to **GlobalSign Root CA - R6** (checked with `openssl`).
+- Settings: `AT+CSSLCFG="SSLVERSION",1,3`, `AT+CSSLCFG="SNI",1,"mqtt.flespi.io"`, `AT+SMCONF="URL","mqtt.flespi.io",8883`, `AT+SMCONF="USERNAME","<reader token>"`, `AT+SMSSL=…`, `AT+SMCONN` (from SIMCom's SIM7070/7080/7090 MQTT(S) and SSL application notes).
+- **Test by hand first** with the `09b_sim_probe` bridge: first without server-certificate validation (`AT+SMSSL=1,"",""`), then with the root certificate uploaded. If only the unverified form works, record it as a limitation.
 - **Fallback if it fails:** a public broker plus HMAC-signed payloads for the demo, recorded honestly. The backend code stays broker-agnostic.
 
 ---
@@ -340,7 +344,7 @@ Sockets are **not** required to authenticate yet (known limitation).
 | Phase | Work | Proves |
 | --- | --- | --- |
 | 0 | Fresh repo push (with `firmware/`); this `CLAUDE.md`; deployment prep (CORS env, Node pin, migration) | Clean base |
-| 1 | HiveMQ cluster + 2 logins (backend, `taptrace-01`); SIM7070G TLS/SNI test by hand | Go or no-go on HiveMQ |
+| 1 | flespi broker + 2 tokens (backend, `taptrace-01`); SIM7070G TLS test by hand | Go or no-go on flespi |
 | 2 | Backend `taptrace` bridge + register device row + deploy to Render + keep-alive ping | Reader → backend → dashboard |
 | 3 | Firmware v11: JSON + reply topic + backend-decided feedback + 3 s fallback + network time + TLS + `secrets.h` | The real tap flow |
 | 4 | Card enrolment: admin/transport-desk endpoint + dashboard page; reader "enrol mode" that publishes a tapped UID for the form | Real students, real cards |
@@ -378,7 +382,10 @@ cd backend && yarn install && cp .env.example .env && yarn dev     # http://loca
 cd dashboard && yarn install && yarn dev
 cd website && yarn install && cp .env.example .env.local && yarn dev
 # mobile
-cd mobile && flutter pub get && flutter run --dart-define=API_BASE_URL=http://<LAN-IP>:4000/api/v1
+cd mobile && flutter pub get && ./run.sh                          # dev run against the laptop's backend
+mobile/release.sh [build|install|phone]                            # release APK (deployed backend) → phone
+# MQTT broker + logins check (asks for the two tokens)
+scripts/mqtt-check.sh
 # firmware (Linux; user in dialout group; PATH includes ~/.platformio/penv/bin)
 cd firmware && pio run -e 10_reader_online -t upload && pio device monitor -e 10_reader_online
 ```
@@ -395,7 +402,7 @@ The running list of report changes lives in the claude.ai project as `claude/Tap
 - Pin table.
 - Light meanings.
 - Boarding only during an active trip.
-- MQTT via HiveMQ (not self-hosted Mosquitto).
+- MQTT via the flespi broker with per-device access tokens (not self-hosted Mosquitto, and not HiveMQ, whose free Serverless plan retires 31 Dec 2026). Chapter 5: a production deployment needs a paid or institution-run broker.
 - Carrier NAT, which justifies MQTT.
 - Each reader needs a **registered, NIN-linked** SIM with a data plan (NCC rule; a dedicated MTN line was registered 28 Nov 2026).
 - Sealing the enclosure (ants got in during field tests).
@@ -407,15 +414,16 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 
 ---
 
-## 15. Where things stand (30 Nov 2026)
+## 15. Where things stand (1 Dec 2026)
 - [x] Backend REST + Socket.io + Paystack (see the development log for each feature's verification)
 - [x] Dashboard, website, mobile (status as in §8; several July branches were noted "not committed". Confirm they're merged before the fresh push)
 - [x] **TapTrace hardware bring-up complete:** NFC, GPS (field fix), LEDs/buzzer/button, SIM7070G on MTN 2G, PWRKEY control, EN capacitor, boxed with glands
 - [x] Firmware `10_reader_online`: publishes every record over MTN 2G by MQTT (public test broker)
 - [x] Phase 0: fresh repo push (30 Nov); deployment prep in code (CORS allow-list, Node 22 pin, graceful shutdown, log fix, CI, Blueprint)
-- [ ] First Render deploy + Vercel projects + keep-alive (follow `docs/DEPLOYMENT.md` §4)
-- [ ] Phase 1: HiveMQ cluster + TLS test on the SIM7070G
-- [ ] Phase 2: backend MQTT bridge + Render deployment + keep-alive
+- [x] Deployed (1 Dec): backend on Render (`https://movio-backend-o9ls.onrender.com`; `/health` and database ok, CORS allow-list active), dashboard and website on Vercel and cron-job.org keep-alive (both confirmed by the engineer)
+- [x] Android release APK installed on the test phone against the deployed backend (engineer confirmed it worked); helper `mobile/release.sh`
+- [ ] Phase 1: flespi. **Done:** broker and two ACL tokens pass `scripts/mqtt-check.sh`; module field limits read. **Pending:** TLS connection test on the SIM7070G (§9.5)
+- [ ] Phase 2: backend MQTT bridge + set `MQTT_*` on Render
 - [ ] Phase 3: firmware v11 (backend-decided feedback, fallback, network time, TLS)
 - [ ] Phase 4: card enrolment
 - [ ] Phase 5: measurements + Chapter 4
@@ -426,7 +434,11 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - **Supervisor confirmations:** that a bench/desk-level prototype (not an in-vehicle pilot) is acceptable; whether FUTAJEET submission is expected; any report template.
 - **Fare:** ₦200 per credit, to be confirmed with the SUG transport desk.
 - **Sustainability panel fuel figure:** needs a real number from FUTA's Transport Unit or the driver contact.
-- **HiveMQ TLS on the SIM7070G:** unproven (Phase 1).
+- **flespi TLS on the SIM7070G:** unproven (Phase 1), including server-certificate verification.
+- **flespi expiry:** tokens have a 1-year TTL; inactive free accounts are removed after two months. Check both before the defence.
+- **Android app ID and signing:** still `com.example.mobile`, release signed with the debug key. Decide both before giving the APK to anyone.
+- **Database credentials:** confirm the Supabase password was rotated (advised 1 Dec) and that Render uses the **session pooler (port 5432)**.
+- **Post-deploy check:** run `docs/DEPLOYMENT.md` §6, including the dashboard's Fleet Map without CORS errors.
 - **HCE phone boarding:** decide whether to drop it from the demo (recommended) or implement the ISO-DEP exchange.
 - **Signal survey at the main FUTA bus stops** (MTN 2G, and other networks).
 - Whether the GPS kit patch is passive or active (check the underside: flat = passive).

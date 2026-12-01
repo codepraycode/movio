@@ -1,8 +1,8 @@
 // Copy to secrets.h (gitignored) and fill in. Never commit secrets.h.
 #pragma once
-#define MQTT_HOST      "your-cluster.s1.eu.hivemq.cloud"
+#define MQTT_HOST      "mqtt.flespi.io"
 #define MQTT_PORT      8883
-#define MQTT_USER      "taptrace-01"
-#define MQTT_PASS      "change-me"
-#define DEVICE_ID      "00000000-0000-0000-0000-000000000000"   // taptrace_devices.device_id
+#define MQTT_USER      "paste-this-reader's-flespi-token"        // the token is the username
+#define MQTT_PASS      ""                                        // flespi needs no password
+#define DEVICE_ID      "taptrace-01"                             // topic name; must match the token's ACL
 #define APN            "web.gprs.mtnnigeria.net"
