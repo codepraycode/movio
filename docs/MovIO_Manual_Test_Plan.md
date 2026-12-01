@@ -57,7 +57,7 @@ Purpose: verify the system against the functional requirements (Ch.3 §3.3.4) an
 
 | ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
 |---|---|---|---|---|---|
-| DASH-01 | Account with `is_admin = true` (`db/roles.sql`) | Log into dashboard with correct email/password | Redirected to Fleet Map, JWT + admin name stored, topbar shows full name (or username) | | |
+| DASH-01 | Admin account (§23) | Log into dashboard with correct email/password | Redirected to Fleet Map, JWT + admin name stored, topbar shows full name (or username) | | |
 | DASH-01b | Admin account exists | Log in with wrong password | Plain-language error banner shown, no redirect, no token stored | | |
 | DASH-01c | Account without `is_admin` | Log in with its correct credentials | Rejected with "This dashboard is for admin accounts only.", no token stored | | |
 | DASH-02 | Active trip with a location update in the last 5s | View Fleet Map | Marker shows the amber pulse-ring animation | | |
@@ -400,3 +400,23 @@ Sign-up takes username, email and password (typed twice); name, matric number an
 | UI-04 | Phone, on Register | Press back | Returns to Login, app stays open | Widget test only | |
 | UI-05 | Phone, first run | On slide 2 press back; on slide 1 press back twice | Goes to slide 1; then warning, then exit | Widget test covers slide 1 | |
 | UI-06 | Phone, on Home | Press back once, then again | Warning, then exit. Also try after logging in without restarting the app | | |
+
+---
+
+## 23. Super admin and admins (1 Dec 2026)
+
+The super admin is the account named by `SUPER_ADMIN_EMAIL`; only they add or remove admins (`docs/DEPLOYMENT.md` §4.8). "Local" means run against a throwaway Postgres, with the dashboard in headless Chromium: **not** on Supabase, Render or Vercel.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| ADM-01 | `SUPER_ADMIN_*` set, account missing | Start the backend | Account and wallet created; log says so; password not logged | Local, 1 Dec | Pass (local) |
+| ADM-02 | ADM-01 done | Restart; then restart with a new password | Unchanged; then old password refused and new one works | Local, 1 Dec | Pass (local) |
+| ADM-03 | Missing / short password, taken username, database down | Start the backend | Reason logged; server stays up; no account made | Local, 1 Dec | Pass (local) |
+| ADM-04 | Super admin set | Sign up in the app with that email | 409 | Local, 1 Dec | Pass (local) |
+| ADM-05 | Super admin signed in | Dashboard → Admins → add an existing account's email | Listed as Admin; they can sign in | Local, 1 Dec | Pass (local) |
+| ADM-06 | — | Add an email with no account; add an admin twice | Clear message each time; nothing changes | Local, 1 Dec | Pass (local) |
+| ADM-07 | An admin signed in | Super admin removes them | Their next request is refused (403) | Local, 1 Dec | Pass (local) |
+| ADM-08 | A normal admin signed in | Look for Admins; open `/admins`; call `/admin/admins` | No menu item; sent to the start page; 403 | Local, 1 Dec | Pass (local) |
+| ADM-09 | — | Try to remove the super admin (API, dashboard, `yarn admin remove`) | Impossible | Local, 1 Dec | Pass (local) |
+| ADM-10 | `backend/.env` set | `yarn admin list`, `add`, `remove`, `sync` | Work as described; database name shown without credentials | Local, 1 Dec | Pass (local) |
+| ADM-11 | Deployed, `SUPER_ADMIN_*` on Render | Sign in on the live dashboard, add and remove an admin | As ADM-05 and ADM-07 | | |

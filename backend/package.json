@@ -13,6 +13,7 @@
     "simulate": "ts-node --transpile-only scripts/simulate-taptrace.ts",
     "simulate:tap": "ts-node --transpile-only scripts/simulate-tap.ts",
     "trips": "ts-node --transpile-only scripts/manage-trips.ts",
+    "admin": "ts-node --transpile-only scripts/manage-admins.ts",
     "simulate:device": "ts-node --transpile-only scripts/simulate-device.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

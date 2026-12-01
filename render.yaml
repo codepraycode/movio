@@ -31,6 +31,10 @@ services:
       - key: JWT_SECRET
         generateValue: true      # Render creates a random secret once; rotating it logs everyone out
       # sync:false = Render asks for the value when the Blueprint is first applied; never committed.
+      - key: SUPER_ADMIN_EMAIL   # the account that manages admins; the backend creates it at start-up
+        sync: false
+      - key: SUPER_ADMIN_PASSWORD # 12+ characters; changing it resets that account's password
+        sync: false
       - key: DATABASE_URL        # Supabase SESSION pooler string (IPv4). The direct db.*.supabase.co is IPv6-only and fails on Render.
         sync: false
       - key: CORS_ORIGINS        # comma-separated, no trailing slash: https://<dashboard>.vercel.app,https://<website>.vercel.app

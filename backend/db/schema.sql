@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS users (
     phone         VARCHAR(20),
     -- What the account does in the transport service.
     role          VARCHAR(20) NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'driver', 'transport_personnel')),
-    -- Dashboard access, on top of the role. Only ever set by hand (db/roles.sql).
+    -- Dashboard access, on top of the role. Set by the super admin (features/admins).
     is_admin      BOOLEAN NOT NULL DEFAULT false,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );

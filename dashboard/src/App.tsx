@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { ProtectedRoute } from './routes/ProtectedRoute'
+import { ProtectedRoute, SuperAdminRoute } from './routes/ProtectedRoute'
 import { DashboardLayout } from './components/layout/DashboardLayout'
 import Login from './pages/Login'
 import Overview from './pages/Overview'
@@ -11,6 +11,7 @@ import TripMonitoring from './pages/TripMonitoring'
 import DriverAssignment from './pages/DriverAssignment'
 import Vehicles from './pages/Vehicles'
 import Devices from './pages/Devices'
+import Admins from './pages/Admins'
 
 function App() {
     return (
@@ -27,6 +28,9 @@ function App() {
                     <Route path="/driver-assignment" element={<DriverAssignment />} />
                     <Route path="/vehicles" element={<Vehicles />} />
                     <Route path="/devices" element={<Devices />} />
+                    <Route element={<SuperAdminRoute />}>
+                        <Route path="/admins" element={<Admins />} />
+                    </Route>
                 </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

@@ -114,7 +114,7 @@ Parallel tracks: hardware (`firmware/`) and software (everything else) progress 
 | DB access | Raw **`pg`**, parameterized SQL only, no ORM | Every query visible and explainable at the defence |
 | Database | **Supabase** Postgres (free) | Pauses rather than deletes when idle (Render's free Postgres deletes after 30 days). RLS **enabled with no policies** on app tables, which locks out PostgREST; the backend connects as `postgres` (bypasses RLS), so all authorization is in Express |
 | Realtime | **Socket.io** | Events in §7.3 |
-| Auth | JWT + **`bcryptjs`** (not `bcrypt`, whose native build failed) | Roles: `student`, `driver`, `transport_personnel`, `admin` |
+| Auth | JWT + **`bcryptjs`** (not `bcrypt`, whose native build failed) | Roles: `user`, `driver`, `transport_personnel`. Admin rights are a separate `is_admin` flag; the **super admin** is the account named by `SUPER_ADMIN_EMAIL` |
 | Validation / errors | `class-validator` DTOs, `AppError` hierarchy, central error middleware, `{success,message,data}` envelope | |
 | Logging | `winston` (+ `morgan`) | |
 | Payments | Paystack (test mode), dependency-free wrapper `shared/utils/paystack.ts` | Server-side verification, idempotent crediting |
@@ -235,7 +235,7 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
 - `src/config/` (env, db pool with a 5 s connect timeout, security)
 - `src/shared/` (middlewares, errors, sockets, utils: jwt, logger, paystack, health)
 - `src/features/<feature>/` with `*.routes.ts → *.controller.ts → *.service.ts → *.model.ts` (+ `*.types.ts`, `*.socket.ts`)
-- Features: `auth, boarding, complaints, reports, routes, tracking, trips, users, vehicles, wallet`
+- Features: `admins, auth, boarding, complaints, reports, routes, tracking, trips, users, vehicles, wallet`
 - **Planned:** `taptrace` (§9)
 
 ### 7.2 Endpoints (prefix `/api/v1`)
@@ -258,6 +258,7 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
 | GET/POST/PATCH | `/admin/vehicles[/:id]`, `/admin/vehicles/:id/assign-driver` | admin | Vehicle CRUD (deactivate, no delete), assigned driver |
 | GET/POST/PATCH | `/admin/routes[/:id]`; GET `/routes` | admin / JWT | Routes with JSONB stops |
 | GET | `/admin/users?role=`, `/admin/trips` | admin | |
+| GET/POST/DELETE | `/admin/admins[/:id]` | **super admin** | List admins; `{email}` gives an existing account dashboard access; delete removes the right, not the account. Admin routes check the database as well as the token, so removal is immediate |
 
 **There is no endpoint to link an NFC card to a student yet.** Credentials are only created by the simulator scripts and `db/seed.sql` (§10 Phase 4).
 
@@ -283,11 +284,13 @@ Sockets are **not** required to authenticate yet (known limitation).
 - `yarn simulate <trip_id> [nfc_uid]`
 - `yarn simulate:tap <trip_id> <n> [ms]`
 - `yarn trips list|vehicles|drivers|start|end|end-all` (operator backdoor)
+- `yarn admin list|add <email>|remove <email>|sync` (admins and the super admin, `docs/DEPLOYMENT.md` §4.8)
 - `yarn simulate:device` (interactive TapTrace stand-in over the real REST API)
 
 ### 7.6 Env (`backend/.env.example`)
 - `PORT`, `DATABASE_URL`, `PGSSL`
 - `JWT_SECRET`, `JWT_EXPIRES_IN`
+- `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` (12+ characters), `SUPER_ADMIN_USERNAME` (optional): created or updated at every start; env wins
 - `MQTT_BROKER_URL` (`mqtts://mqtt.flespi.io:8883`; empty = bridge off), `MQTT_USERNAME` (the `movio-backend` flespi token), `MQTT_PASSWORD` (empty)
 - `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `FARE_NAIRA` (default 200, still to be confirmed with the SUG)
 - `CORS_ORIGINS` (comma-separated; required in production)
@@ -444,6 +447,7 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - [ ] Phase 4: card enrolment
 - [ ] Phase 5: measurements + Chapter 4
 - [ ] Manual test plan execution; Chapter 4 write-up
+- [ ] Super admin from env + Admins page + `yarn admin` (1 Dec): tested locally (throwaway Postgres, headless browser); **not committed or deployed**. Needs `SUPER_ADMIN_*` set on Render
 
 ## 16. Open items (don't assume answers)
 - **Adoption path:** who could adopt or fund it (FUTA Transport Unit / Works, SUG, shuttle owners' association, alumni, grant programmes) — not yet approached. A pilot needs: one vehicle + owner/driver agreement, the transport desk for card issuing and cash top-up, and an operating budget (SIMs + data, cards, hosting beyond free tiers).

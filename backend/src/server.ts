@@ -8,6 +8,7 @@ import { env } from './config/env.config';
 import { logger } from './shared/utils/logger';
 import { pool } from './config/db';
 import { corsOrigin } from './config/security.config';
+import { syncSuperAdmin } from './features/admins/admins.service';
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -32,6 +33,11 @@ server.listen(env.PORT, () => {
     logger.info(`Local Access: ${localhost}`);
     logger.info(`Network Access: ${networkUrl}`);
     logger.info('═══════════════════════════════════════════════════════');
+
+    // A problem here is logged, not fatal: the rest of the API must still run.
+    syncSuperAdmin()
+        .then((outcome) => outcome && logger.info(outcome))
+        .catch((err: Error) => logger.error('Super admin not set up: %s', err.message));
 });
 
 // Render sends SIGTERM before replacing the instance on every deploy (and when a

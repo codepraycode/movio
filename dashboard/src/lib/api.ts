@@ -57,7 +57,11 @@ async function apiGet<T>(path: string): Promise<T> {
     return body.data
 }
 
-async function apiMutate<T>(path: string, method: 'POST' | 'PATCH', body: unknown): Promise<T> {
+async function apiMutate<T>(
+    path: string,
+    method: 'POST' | 'PATCH' | 'DELETE',
+    body?: unknown
+): Promise<T> {
     const response = await apiFetch(path, { method, body: JSON.stringify(body) })
     const responseBody = (await response.json()) as ApiSuccessBody<T> | ApiErrorBody
     if (!response.ok || !responseBody.success) {
@@ -296,4 +300,24 @@ export interface TripMonitorRow {
 
 export function getTripsMonitor(): Promise<TripMonitorRow[]> {
     return apiGet<TripMonitorRow[]>('/admin/trips')
+}
+
+export interface AdminAccount {
+    user_id: string
+    username: string
+    full_name: string | null
+    email: string
+    is_super_admin: boolean
+}
+
+export function getAdmins(): Promise<AdminAccount[]> {
+    return apiGet<AdminAccount[]>('/admin/admins')
+}
+
+export function addAdmin(email: string): Promise<AdminAccount> {
+    return apiMutate<AdminAccount>('/admin/admins', 'POST', { email })
+}
+
+export function removeAdmin(userId: string): Promise<AdminAccount> {
+    return apiMutate<AdminAccount>(`/admin/admins/${userId}`, 'DELETE')
 }

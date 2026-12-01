@@ -67,7 +67,7 @@ Supabase → SQL Editor.
 3. Run `backend/db/schema.sql`.
 4. Optional demo vehicle and route: `backend/db/seed.sql`.
 5. Render → movio-backend → Environment → give `JWT_SECRET` a new long random value. Old login tokens name accounts that no longer exist; this signs them all out.
-6. Register your account in the app, then make it an admin with `backend/db/roles.sql`. Log out and in again.
+6. Restart the backend (Render → **Manual Deploy → Deploy latest commit**). At start-up it recreates the super admin (§4.8). Sign in to the dashboard with it.
 
 When a reset ships with new code (a changed schema), do steps 2–4 and push straight away: between the two, the deployed backend doesn't match the database. Then check the Render deploy succeeded, let Vercel rebuild, and install a new APK (`mobile/release.sh`).
 
@@ -77,6 +77,7 @@ When a reset ships with new code (a changed schema), do steps 2–4 and push str
    | Variable | Value now |
    | --- | --- |
    | `DATABASE_URL` | The session pooler string from 4.1 |
+   | `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | Your email and a long password of its own (§4.8) |
    | `CORS_ORIGINS` | Leave empty for now. Fill it in at 4.5, once the Vercel URLs exist |
    | `PAYSTACK_SECRET_KEY` / `PAYSTACK_PUBLIC_KEY` | Your test keys (`sk_test_…` / `pk_test_…`) |
    | `MQTT_BROKER_URL` / `MQTT_USERNAME` / `MQTT_PASSWORD` | Leave empty until the backend MQTT bridge exists. Then: `mqtts://mqtt.flespi.io:8883`, the backend's flespi token, and an empty password |
@@ -123,6 +124,35 @@ mobile/release.sh install    # install the APK that is already built
 ```
 The script points the app at the deployed backend. For another one: `MOVIO_API_URL=https://<backend>/api/v1 mobile/release.sh`. The APK is `mobile/build/app/outputs/flutter-apk/app-release.apk`.
 
+### 4.8 Super admin and admins
+The **super admin** is the one account that can add and remove other admins. It is defined only by two env vars on the backend:
+
+| Variable | Notes |
+| --- | --- |
+| `SUPER_ADMIN_EMAIL` | Any email you control. It can be an account that already exists |
+| `SUPER_ADMIN_PASSWORD` | At least 12 characters. Make a new one; don't reuse another password |
+| `SUPER_ADMIN_USERNAME` | Optional, default `admin`; used only when the account is first created |
+
+1. Render → movio-backend → **Environment** → add the first two → Save (the service restarts).
+2. Check the log for `Super admin created:` (or `updated` / `ready`). `Super admin not set up:` is followed by the reason; the rest of the API keeps running.
+3. Sign in to the dashboard with that email and password → **Admins** → add others by email. They sign up in the app first, then use the same password on the dashboard. (An existing super admin session must log out and in once to see the menu item.)
+
+How it behaves:
+- **Env wins.** Every start gives that account admin rights and the password from env. To change or recover the password, edit the variable.
+- **One database, one value.** A backend on your laptop that uses the same database must have the same `SUPER_ADMIN_*` values or none at all, otherwise each start overwrites the password.
+- Nobody can sign up in the app with the super admin's email.
+- Removing an admin takes effect on their next request. Changing a password does not end sessions that are already signed in (they expire after `JWT_EXPIRES_IN`).
+- Moving `SUPER_ADMIN_EMAIL` to another address leaves the old account as a normal admin; remove it on the Admins page.
+
+From a terminal (uses the database in `backend/.env`, and prints which one):
+```bash
+cd backend
+yarn admin list
+yarn admin add person@example.com
+yarn admin remove person@example.com
+yarn admin sync     # apply SUPER_ADMIN_* now, without restarting a server
+```
+
 ## 5. Day-to-day
 
 | Task | How |
@@ -134,7 +164,8 @@ The script points the app at the deployed backend. For another one: `MOVIO_API_U
 | Redeploy without a code change | Render → **Manual Deploy → Deploy latest commit** |
 | Roll back | **Preferred:** `git revert <bad-commit> && git push`. It goes through CI like any change and history stays true. **Emergency:** Render → Events → an earlier deploy → **Rollback**, then fix forward with a revert, and check that Auto-Deploy is still enabled in Settings. |
 | Change the schema | Edit `backend/db/schema.sql` (it creates a fresh database). For a live database with data worth keeping, also write an idempotent `ALTER` script and run it in the Supabase SQL Editor **before** pushing code that needs it. |
-| Make someone an admin / driver | `backend/db/roles.sql` (§4.2 step 6) |
+| Add or remove an admin | Dashboard → **Admins** (super admin), or `yarn admin` (§4.8) |
+| Make someone a driver / transport desk | `backend/db/roles.sql` |
 
 ## 6. Post-deploy check (2 minutes)
 ```bash
@@ -156,6 +187,8 @@ Then open the dashboard, log in, and check that the Fleet Map loads without CORS
 | Deploy never starts after a push | CI failed, or the commit didn't touch `backend/**` | Check GitHub → Actions; check the build filter |
 | Render says the deploy was skipped because of checks | Some GitHub check on that commit failed. Could be a Vercel build if the commit also touched a frontend | Open the commit's checks on GitHub, fix, push again |
 | Vercel: `canceled because the Ignored Build Step command returned exit code 0` | The project's folder hasn't changed since its last successful deployment, so there is nothing to build | Expected for unrelated pushes. If it appears on a **first** deployment, check that `ignoreCommand` handles an empty `VERCEL_GIT_PREVIOUS_SHA` (§4.4) |
+| Log: `Super admin not set up: …` | Missing or short password, bad email, or the username is taken | The log line says which; fix the env var (§4.8) |
+| Super admin password stops working | Another backend sharing the database started with a different `SUPER_ADMIN_PASSWORD` | Give them the same value, or clear it on one |
 | Browser: `blocked by CORS policy` | The site's origin is missing from `CORS_ORIGINS`, or it has a trailing slash or a typo | Correct the env var on Render |
 | Dashboard works but the website live map doesn't (or the reverse) | `/api/v1` suffix mix-up between the two `VITE_API_BASE_URL`s | See the table in §4.4, then redeploy that Vercel project |
 | First request takes ~1 min | The free instance was asleep | Check that the cron-job.org ping is enabled |

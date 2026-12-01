@@ -1,6 +1,8 @@
 import type { RequestHandler } from 'express';
 import { verifyToken } from '../utils/jwt';
 import { ForbiddenError, UnauthorizedError } from '../errors';
+import { isSuperAdminEmail } from '../utils/superAdmin';
+import { findAccessById } from '../../features/admins/admins.model';
 
 /**
  * Requires a valid JWT in the Authorization: Bearer <token> header.
@@ -37,13 +39,38 @@ export function requireRole(...allowedRoles: string[]): RequestHandler {
 }
 
 /**
- * Use after requireAuth. Only accounts with `is_admin` pass (see db/roles.sql).
+ * Both must agree: the token says admin AND the database still does. The token
+ * check stops an old token from gaining rights it wasn't issued with; the database
+ * check makes a removal take effect on the very next request.
+ */
+function adminGuard(superAdminOnly: boolean): RequestHandler {
+    return async (req, _res, next) => {
+        try {
+            if (req.user?.is_admin !== true) {
+                throw new ForbiddenError('Forbidden - admin only');
+            }
+            const account = await findAccessById(req.user.user_id);
+            if (!account) {
+                throw new UnauthorizedError('This account no longer exists');
+            }
+            if (!account.is_admin) {
+                throw new ForbiddenError('Forbidden - admin only');
+            }
+            if (superAdminOnly && !isSuperAdminEmail(account.email)) {
+                throw new ForbiddenError('Forbidden - super admin only');
+            }
+            next();
+        } catch (err) {
+            next(err);
+        }
+    };
+}
+
+/**
+ * Use after requireAuth. Any admin passes.
  * Example: router.get('/admin/x', requireAuth, requireAdmin, handler)
  */
-export const requireAdmin: RequestHandler = (req, _res, next) => {
-    if (req.user?.is_admin !== true) {
-        next(new ForbiddenError('Forbidden - admin only'));
-        return;
-    }
-    next();
-};
+export const requireAdmin: RequestHandler = adminGuard(false);
+
+/** Use after requireAuth. Only the account named by SUPER_ADMIN_EMAIL passes. */
+export const requireSuperAdmin: RequestHandler = adminGuard(true);

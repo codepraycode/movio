@@ -2,12 +2,13 @@ import bcrypt from 'bcryptjs';
 import { DatabaseError } from 'pg';
 import * as authModel from './auth.model';
 import { signToken } from '../../shared/utils/jwt';
+import { hashPassword } from '../../shared/utils/password';
+import { isSuperAdminEmail } from '../../shared/utils/superAdmin';
 import { ConflictError, UnauthorizedError } from '../../shared/errors';
 import type { RegisterDto, LoginDto, AuthResult } from './auth.types';
+import type { User } from '../../types';
 
-const SALT_ROUNDS = 10;
-
-function tokenFor({ user_id, role, is_admin }: AuthResult['user']): string {
+function tokenFor({ user_id, role, is_admin }: Omit<User, 'password_hash'>): string {
     return signToken({ user_id, role, is_admin });
 }
 
@@ -16,11 +17,17 @@ function tokenFor({ user_id, role, is_admin }: AuthResult['user']): string {
  * the same transaction.
  */
 export async function registerUser(data: RegisterDto): Promise<AuthResult> {
+    // Reserved for the account the server creates itself: otherwise whoever signed
+    // up with this email first (say, right after a database reset) would hold it.
+    if (isSuperAdminEmail(data.email)) {
+        throw new ConflictError('An account with this email already exists');
+    }
+
     const client = await authModel.pool.connect();
     try {
         await client.query('BEGIN');
 
-        const passwordHash = await bcrypt.hash(data.password, SALT_ROUNDS);
+        const passwordHash = await hashPassword(data.password);
         const user = await authModel.insertUser(client, {
             username: data.username,
             email: data.email,
@@ -30,7 +37,7 @@ export async function registerUser(data: RegisterDto): Promise<AuthResult> {
 
         await client.query('COMMIT');
 
-        return { user, token: tokenFor(user) };
+        return { user: { ...user, is_super_admin: false }, token: tokenFor(user) };
     } catch (err) {
         await client.query('ROLLBACK');
         if (err instanceof DatabaseError && err.code === '23505') {
@@ -62,5 +69,8 @@ export async function loginUser({ email, password }: LoginDto): Promise<AuthResu
     }
 
     const { password_hash, ...safeUser } = user;
-    return { user: safeUser, token: tokenFor(user) };
+    return {
+        user: { ...safeUser, is_super_admin: isSuperAdminEmail(user.email) },
+        token: tokenFor(user),
+    };
 }

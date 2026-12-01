@@ -15,7 +15,8 @@ yarn dev                    # http://localhost:4000/health → "status":"ok"
 ```
 Database: apply `db/schema.sql` once in the Supabase SQL Editor (and `db/seed.sql` for demo data).
 To wipe an existing database run `db/reset.sql` first (`docs/DEPLOYMENT.md` §4.2). Accounts register as plain users;
-admin, driver and transport-desk rights are granted with `db/roles.sql`.
+driver and transport-desk roles are granted with `db/roles.sql`. Admins are managed by the super admin
+(`SUPER_ADMIN_EMAIL`) on the dashboard, or with `yarn admin` (`docs/DEPLOYMENT.md` §4.8).
 
 ## Scripts
 | Command | What it does |
@@ -27,12 +28,15 @@ admin, driver and transport-desk rights are granted with `db/roles.sql`.
 | `yarn simulate:tap <trip_id> <n> [ms]` | Burst of `n` taps |
 | `yarn simulate:device` | Interactive TapTrace stand-in over the real REST API |
 | `yarn trips list\|vehicles\|drivers\|start\|end\|end-all` | Operator tool for trips |
+| `yarn admin list\|add <email>\|remove <email>\|sync` | Manage admins and the super admin |
 
 ## Environment
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Supabase **session pooler** URI (IPv4). Not the direct `db.<ref>.supabase.co` |
 | `JWT_SECRET` | yes | Long random string. Changing it logs everyone out |
+| `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` | | The account that manages admins, created or updated at start-up. Password 12+ characters |
+| `SUPER_ADMIN_USERNAME` | | Default `admin`; first creation only |
 | `PGSSL` | | `true` for Supabase |
 | `PORT` | | Default 4000; Render sets its own |
 | `JWT_EXPIRES_IN` | | Default `12h` |

@@ -39,6 +39,7 @@ export class LoginDto {
 }
 
 export interface AuthResult {
-    user: Omit<User, 'password_hash'>;
+    // is_super_admin lets the dashboard show the Admins page; the server checks it again.
+    user: Omit<User, 'password_hash'> & { is_super_admin: boolean };
     token: string;
 }

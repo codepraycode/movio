@@ -1,13 +1,13 @@
--- Give an account extra rights. There is no screen for this yet, so run the line
--- you need in the Supabase SQL Editor, with the account's email in lowercase.
--- Register the account first (app or POST /api/v1/auth/register).
+-- Give an account a role in the transport service. There is no screen for this yet,
+-- so run the line you need in the Supabase SQL Editor, with the account's email in
+-- lowercase. Register the account first (app or POST /api/v1/auth/register).
+--
+-- Admin rights are NOT granted here: the super admin (SUPER_ADMIN_EMAIL) adds
+-- admins on the dashboard's Admins page, or run `yarn admin add <email>` in backend/.
 --
 -- The person must log out and in again: rights are written into the login token.
--- A removed right therefore lasts until their current token expires
+-- A removed role therefore lasts until their current token expires
 -- (JWT_EXPIRES_IN, 12 h by default).
-
--- Dashboard access (the account stays a normal user too):
--- UPDATE users SET is_admin = true WHERE email = 'you@example.com';
 
 -- Driver (can be assigned to a vehicle and start trips):
 -- UPDATE users SET role = 'driver' WHERE email = 'driver@example.com';

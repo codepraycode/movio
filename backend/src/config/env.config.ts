@@ -19,6 +19,12 @@ export const env = {
     PGSSL: process.env.PGSSL === 'true',
     JWT_SECRET: process.env.JWT_SECRET as string,
     JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '12h',
+    // The one super admin, who can give other accounts admin rights. The server
+    // creates or updates this account at start-up (features/admins).
+    SUPER_ADMIN_EMAIL: (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase(),
+    SUPER_ADMIN_PASSWORD: process.env.SUPER_ADMIN_PASSWORD || '',
+    // Only used when the account is first created.
+    SUPER_ADMIN_USERNAME: (process.env.SUPER_ADMIN_USERNAME || 'admin').trim().toLowerCase(),
     // Optional - MQTT client degrades gracefully when these are unset (TapTrace
     // parts aren't ordered yet, see AGENTS.md open items).
     MQTT_BROKER_URL: process.env.MQTT_BROKER_URL,
@@ -47,6 +53,12 @@ export const env = {
 if (env.CORS_ORIGINS.length === 0) {
     logger.warn(
         'CORS_ORIGINS is not set - any website origin may call this API. Set it in production.'
+    );
+}
+
+if (!env.SUPER_ADMIN_EMAIL && !env.SUPER_ADMIN_PASSWORD) {
+    logger.warn(
+        'SUPER_ADMIN_EMAIL is not set - there is no super admin, so admins can only be managed with `yarn admin`.'
     );
 }
 

@@ -9,6 +9,7 @@ import {
     Map,
     Radio,
     Route as RouteIcon,
+    ShieldCheck,
     Users,
     type LucideIcon,
 } from 'lucide-react'
@@ -19,6 +20,7 @@ interface NavItem {
     label: string
     icon: LucideIcon
     to?: string
+    superAdminOnly?: boolean
 }
 
 // Every nav item is now a real, backend-integrated screen. Vehicles (FE-6),
@@ -35,6 +37,7 @@ const NAV_ITEMS: NavItem[] = [
     { label: 'Routes', to: '/routes', icon: RouteIcon },
     { label: 'Trip Monitoring', to: '/trips', icon: Radio },
     { label: 'Driver Assignment', to: '/driver-assignment', icon: Users },
+    { label: 'Admins', to: '/admins', icon: ShieldCheck, superAdminOnly: true },
 ]
 
 export function DashboardLayout() {
@@ -55,7 +58,9 @@ export function DashboardLayout() {
                     </div>
 
                     <nav className="flex-1 px-3 py-4 space-y-1">
-                        {NAV_ITEMS.map((item) => {
+                        {NAV_ITEMS.filter(
+                            (item) => !item.superAdminOnly || user?.is_super_admin
+                        ).map((item) => {
                             const Icon = item.icon
                             return item.to ? (
                                 <NavLink

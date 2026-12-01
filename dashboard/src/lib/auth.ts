@@ -15,6 +15,8 @@ export interface StoredUser {
     username: string
     full_name: string | null
     email: string
+    // From the login response; only decides what to show. The backend checks every call.
+    is_super_admin?: boolean
 }
 
 const TOKEN_KEY = 'movio_token'
