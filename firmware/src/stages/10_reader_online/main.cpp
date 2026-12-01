@@ -14,6 +14,8 @@
 #include <PN532.h>
 #include <TinyGPSPlus.h>
 #include <Ticker.h>
+#include <Preferences.h>
+#include <esp_system.h>
 
 // ---------- settings ----------
 const char* APN         = "web.gprs.mtnnigeria.net";
@@ -183,16 +185,20 @@ bool at(const char* cmd, const char* expect = "OK", uint32_t ms = 2000, String* 
   return waitFor(expect, ms, out);
 }
 
-bool modemAlive() {
-  for (int i = 0; i < 3; i++) if (at("AT", "OK", 1000)) return true;
+// Keep asking "AT" for up to forMs. A module that is still starting up (e.g. just after a
+// power dip) can take several seconds to answer, and PWRKEY is a TOGGLE: pulsing it while the
+// module is actually on would switch it OFF. So only give up after a generous wait.
+bool modemAlive(unsigned long forMs = 3000) {
+  unsigned long until = millis() + forMs;
+  do { if (at("AT", "OK", 1000)) return true; } while ((long)(until - millis()) > 0);
   return false;
 }
 
 bool bringUp() {
   char buf[128];
   logNet("checking modem...");
-  if (!modemAlive()) {
-    logNet("no answer - switching modem ON (PWRKEY)");
+  if (!modemAlive(12000)) {   // 12 s: long enough for a module that is mid-boot to say OK
+    logNet("no answer for 12 s - switching modem ON (PWRKEY)");
     digitalWrite(PWRKEY, HIGH); vTaskDelay(pdMS_TO_TICKS(1500)); digitalWrite(PWRKEY, LOW);
     waitFor("RDY", 15000);
     vTaskDelay(pdMS_TO_TICKS(3000));
@@ -268,6 +274,42 @@ void modemTask(void*) {
 }
 
 // =====================================================================
+// ---------- why did the ESP32 last restart? ----------
+// Saved in flash (survives power-off), so it can be read later without a laptop attached.
+// A BROWNOUT means the 5 V supply dipped too low (e.g. when the SIM7070G transmits on a shared
+// power bank). Power-on = power was fully removed, or EN/reset was pressed.
+const char* resetName(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON:   return "power-on (power removed, or EN pressed)";
+    case ESP_RST_BROWNOUT:  return "BROWNOUT (supply dipped too low)";
+    case ESP_RST_SW:        return "software restart";
+    case ESP_RST_PANIC:     return "crash (panic)";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:       return "watchdog";
+    default:                return "other";
+  }
+}
+
+void reportLastReset() {
+  esp_reset_reason_t why = esp_reset_reason();
+  Preferences p;
+  p.begin("boot", false);
+  if (digitalRead(BUTTON) == LOW) {          // hold the trip button while powering on = clear counters
+    p.clear();
+    Serial.println("[BOOT] counters cleared (button held at start-up)");
+  }
+  uint32_t boots = p.getUInt("boots", 0) + 1;
+  uint32_t brownouts = p.getUInt("brownouts", 0) + (why == ESP_RST_BROWNOUT ? 1 : 0);
+  p.putUInt("boots", boots);
+  p.putUInt("brownouts", brownouts);
+  p.end();
+  Serial.printf("[BOOT] last restart: %s | starts: %u | brownouts: %u\n", resetName(why), (unsigned)boots, (unsigned)brownouts);
+  if (why == ESP_RST_BROWNOUT) {             // visible without a laptop: 3 slow red flashes at start-up
+    for (int i = 0; i < 3; i++) { digitalWrite(LED_RED, HIGH); delay(300); digitalWrite(LED_RED, LOW); delay(300); }
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   delay(1000);
@@ -275,6 +317,7 @@ void setup() {
   pinMode(BUZZER, OUTPUT); digitalWrite(BUZZER, HIGH);
   pinMode(BUTTON, INPUT_PULLUP);
   pinMode(PWRKEY, OUTPUT); digitalWrite(PWRKEY, LOW);
+  reportLastReset();
 
   GPS.setRxBufferSize(1024);
   GPS.begin(9600, SERIAL_8N1, 16, 17);
