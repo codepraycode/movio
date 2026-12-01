@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 
-/** Brand-leaning palette so the burst feels like Movio, not a generic party. */
+/** Brand-leaning palette so the burst feels like MovIO, not a generic party. */
 const COLORS = ['#22c55e', '#16a34a', '#0f7a52', '#fbbf24', '#f59e0b', '#6ee7b7']
 
 /** Deterministic [0,1) pseudo-random — keeps render pure (no Math.random). */

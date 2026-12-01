@@ -5,7 +5,7 @@ import { useToast } from '@/components/ui/toast'
 
 /** The plea we send out — warm, specific, and easy to forward. */
 export const SHARE_MESSAGE =
-    'I just filled out this quick survey for Movio — a smart FUTA campus transport app for the ' +
+    'I just filled out this quick survey for MovIO — a smart FUTA campus transport app for the ' +
     'shuttle, Keke and cabs (live tracking + tap-to-pay) being built as a final year project. ' +
     'It only counts if real FUTA students respond 🙏🏽 Please help a fellow student out:'
 
@@ -24,7 +24,7 @@ export function ShareButtons({ url }: ShareButtonsProps) {
         try {
             await navigator.clipboard.writeText(url)
             setCopied(true)
-            toast({ variant: 'success', title: 'Link copied — now go paste it everywhere 😄' })
+            toast({ variant: 'success', title: 'Link copied — now go paste it everywhere' })
             setTimeout(() => setCopied(false), 2000)
         } catch {
             toast({ variant: 'error', title: 'Could not copy link' })
@@ -38,7 +38,7 @@ export function ShareButtons({ url }: ShareButtonsProps) {
         }
         try {
             await navigator.share({
-                title: 'Movio — FUTA campus shuttle survey',
+                title: 'MovIO — FUTA campus shuttle survey',
                 text: SHARE_MESSAGE,
                 url,
             })

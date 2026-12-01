@@ -37,7 +37,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
         return (
             <div className="flex min-h-screen flex-col bg-neutral-50">
-                <header className="border-b border-neutral-200 bg-white/80 backdrop-blur-md">
+                <header className="border-b border-neutral-200 bg-white">
                     <div className="mx-auto flex h-16 max-w-5xl items-center px-4">
                         <a href="/" className="transition-transform hover:scale-[1.03]">
                             <Logo />
@@ -53,7 +53,7 @@ export class ErrorBoundary extends Component<Props, State> {
                         <p className="mt-6 text-sm font-semibold tracking-wide text-red-600 uppercase">
                             Something broke
                         </p>
-                        <h1 className="mt-2 text-3xl font-bold text-neutral-900">
+                        <h1 className="mt-2 text-3xl font-semibold text-neutral-900">
                             We hit a bump in the road
                         </h1>
                         <p className="mt-3 text-neutral-600">

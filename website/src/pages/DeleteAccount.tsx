@@ -44,7 +44,7 @@ export function DeleteAccount() {
         setError(null)
 
         if (!email.trim()) {
-            setError('Enter the email on your Movio account so we can verify and confirm.')
+            setError('Enter the email on your MovIO account so we can verify and confirm.')
             return
         }
         if (!confirmed) {
@@ -79,19 +79,19 @@ export function DeleteAccount() {
         <PageShell
             eyebrow="Data & privacy"
             icon={<Trash2 className="h-7 w-7" />}
-            title="Delete your Movio account"
-            subtitle="Request permanent deletion of your Movio account and the data tied to it. This page is for the Movio mobile app account — no login required to ask."
-            seoTitle="Delete your account — Movio | FUTA"
-            seoDescription="Request permanent deletion of your Movio account and associated data. A public, web-based deletion request for the Movio mobile app."
+            title="Delete your MovIO account"
+            subtitle="Request permanent deletion of your MovIO account and the data tied to it. This page is for the MovIO mobile app account — no login required to ask."
+            seoTitle="Delete your account — MovIO | FUTA"
+            seoDescription="Request permanent deletion of your MovIO account and associated data. A public, web-based deletion request for the MovIO mobile app."
             path="/delete-account"
             back={{ to: '/privacy', label: 'Read the Privacy Policy' }}
         >
             {done ? (
-                <div className="animate-fade-up border-brand-200 bg-brand-50 flex flex-col items-center gap-4 rounded-3xl border p-8 text-center sm:p-10">
+                <div className="border-brand-200 bg-brand-50 flex flex-col items-center gap-4 rounded-3xl border p-8 text-center sm:p-10">
                     <span className="animate-pop bg-brand-600 flex h-16 w-16 items-center justify-center rounded-full text-white">
                         <CheckCircle2 className="h-9 w-9" />
                     </span>
-                    <h2 className="text-brand-900 text-2xl font-bold">Request received</h2>
+                    <h2 className="text-brand-900 text-2xl font-semibold">Request received</h2>
                     <p className="text-brand-800 max-w-sm">
                         We’ve logged your deletion request. We’ll verify it against the email you
                         provided and confirm by email once your account and data have been removed.
@@ -103,11 +103,11 @@ export function DeleteAccount() {
             ) : (
                 <div className="space-y-8">
                     {/* What deletion means */}
-                    <div className="animate-fade-up space-y-3">
+                    <div className="space-y-3">
                         {WHAT_HAPPENS.map(({ icon: Icon, title, body }) => (
                             <div
                                 key={title}
-                                className="shadow-card flex gap-4 rounded-2xl border border-neutral-200 bg-white p-4"
+                                className="flex gap-4 rounded-2xl border border-neutral-200 bg-white p-4"
                             >
                                 <span className="bg-brand-50 text-brand-600 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
                                     <Icon className="h-5 w-5" />
@@ -124,7 +124,7 @@ export function DeleteAccount() {
 
                     <form
                         onSubmit={handleSubmit}
-                        className="animate-fade-up shadow-card space-y-5 rounded-2xl border border-neutral-200 bg-white p-6 sm:p-7"
+                        className="space-y-5 rounded-2xl border border-neutral-200 bg-white p-6 sm:p-7"
                     >
                         <div>
                             <Label htmlFor="email">Account email</Label>
@@ -171,7 +171,7 @@ export function DeleteAccount() {
                                 className="text-brand-600 focus:ring-brand-500/40 mt-0.5 h-4 w-4 rounded border-neutral-300"
                             />
                             <span className="text-sm leading-relaxed text-neutral-700">
-                                I understand this permanently deletes my Movio account and the data
+                                I understand this permanently deletes my MovIO account and the data
                                 tied to it, and that it can’t be undone.
                             </span>
                         </label>

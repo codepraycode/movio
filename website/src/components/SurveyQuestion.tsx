@@ -92,7 +92,7 @@ export function SurveyQuestion({ question, answers, onChange, error }: SurveyQue
             {reaction && (
                 <div
                     key={reaction}
-                    className="animate-fade-up text-brand-800 flex items-start gap-2 rounded-xl bg-brand-50/80 px-3 py-2 text-[13px] font-medium"
+                    className="text-brand-800 flex items-start gap-2 rounded-xl bg-brand-50/80 px-3 py-2 text-[13px] font-medium"
                 >
                     <LogoMark className="mt-0.5 h-4 w-4 shrink-0 rounded-md" />
                     <span className="leading-snug">{reaction}</span>

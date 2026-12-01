@@ -60,16 +60,16 @@ export function Complaint() {
             icon={<MessageSquareWarning className="h-7 w-7" />}
             title="Something went wrong? Tell us."
             subtitle="A late shuttle, a wrong charge, a packed bus that skipped your stop — report it here. No login needed; a real person reviews every report."
-            seoTitle="Report a problem — Movio | FUTA"
+            seoTitle="Report a problem — MovIO | FUTA"
             seoDescription="Report an issue with the FUTA campus shuttle — late buses, wrong charges, or anything else. No login required."
             path="/complaint"
         >
             {done ? (
-                <div className="animate-fade-up border-brand-200 bg-brand-50 flex flex-col items-center gap-4 rounded-3xl border p-8 text-center sm:p-10">
+                <div className="border-brand-200 bg-brand-50 flex flex-col items-center gap-4 rounded-3xl border p-8 text-center sm:p-10">
                     <span className="animate-pop bg-brand-600 flex h-16 w-16 items-center justify-center rounded-full text-white">
                         <CheckCircle2 className="h-9 w-9" />
                     </span>
-                    <h2 className="text-brand-900 text-2xl font-bold">Thanks — we’ve got it</h2>
+                    <h2 className="text-brand-900 text-2xl font-semibold">Thanks — we’ve got it</h2>
                     <p className="text-brand-800 max-w-sm">
                         Your report has been logged and will be reviewed personally. If you left a
                         contact, we’ll reach out with an update. We don’t promise a fixed response
@@ -82,7 +82,7 @@ export function Complaint() {
             ) : (
                 <form
                     onSubmit={handleSubmit}
-                    className="animate-fade-up shadow-card space-y-5 rounded-2xl border border-neutral-200 bg-white p-6 sm:p-7"
+                    className="space-y-5 rounded-2xl border border-neutral-200 bg-white p-6 sm:p-7"
                 >
                     <div>
                         <Label htmlFor="description">What happened?</Label>

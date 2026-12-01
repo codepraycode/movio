@@ -45,7 +45,7 @@ export async function postJson<T>(path: string, body: unknown, signal?: AbortSig
         })
     } catch {
         throw new ApiError(
-            'We couldn’t reach Movio. Check your connection and try again — the server may also be waking up.',
+            'We couldn’t reach MovIO. Check your connection and try again — the server may also be waking up.',
             0,
         )
     }

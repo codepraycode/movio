@@ -8,6 +8,9 @@ import { LogoMark } from '@/components/Logo'
 import { Seo } from '@/components/Seo'
 import { fetchActiveTrips, normalizeTrip, type PublicTrip } from '@/lib/track-api'
 import { getSocket } from '@/lib/socket'
+import { FRESHNESS_LABEL, freshnessOf, type Freshness } from '@/lib/freshness'
+import { useNow } from '@/lib/use-now'
+import { vehicleGlyph, vehicleIcon, type VehicleType } from '@/lib/vehicle-marker'
 
 // ── Campus geography (mirrors the mobile live map) ──────────────────────────
 const SOUTHGATE: [number, number] = [7.303739, 5.138726]
@@ -15,54 +18,14 @@ const SOUTHGATE: [number, number] = [7.303739, 5.138726]
 // world map). NE (top) and SW (bottom) corners, same values as mobile.
 const FUTA_BOUNDS = L.latLngBounds([7.28887, 5.10894], [7.31914, 5.15525])
 
-// ── Per-type styling: green shuttle, amber cab, teal keke (no dashboard blue) ─
-const BUS_SVG =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2s-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></svg>'
-const CAB_SVG =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.6-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>'
-// const KEKE_SVG =
-//     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>'
-const KEKE_SVG =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M3 13h15.5l1.5 5M5 18h14M11 7h5.5L19 13M7 13V7h4M16 7l-1-3H9L8 7"/></svg>'
+// Colour says how fresh a position is; the icon says what kind of vehicle it is.
+const TYPE_LABEL: Record<VehicleType, string> = { bus: 'Bus', cab: 'Cab', tricycle: 'Keke' }
 
-interface VehicleStyle {
-    color: string
-    label: string
-    svg: string
+function asType(type: string): VehicleType {
+    return type === 'cab' || type === 'tricycle' ? type : 'bus'
 }
 
-function styleFor(type: string): VehicleStyle {
-    switch (type) {
-        case 'cab':
-            return { color: '#d97706', label: 'Cab', svg: CAB_SVG }
-        case 'tricycle':
-            return { color: '#0f766e', label: 'Keke', svg: KEKE_SVG }
-        case 'bus':
-        default:
-            return { color: '#16a34a', label: 'Shuttle', svg: BUS_SVG }
-    }
-}
-
-function makeIcon(type: string, selected: boolean): L.DivIcon {
-    const { color } = styleFor(type)
-    const size = selected ? 46 : 38
-    const ring = selected
-        ? `<span class="movio-pin__ring" style="background:${color}"></span>`
-        : ''
-    const html = `
-        ${ring}
-        <div class="movio-pin" style="width:${size}px;height:${size}px;border:2px solid ${
-            selected ? '#fff' : color
-        };color:${selected ? '#fff' : color};background:${selected ? color : '#fff'}">
-            ${styleFor(type).svg}
-        </div>`
-    return L.divIcon({
-        html,
-        className: '', // strip Leaflet's default .leaflet-div-icon box
-        iconSize: [size, size],
-        iconAnchor: [size / 2, size / 2],
-    })
-}
+const STATES: Freshness[] = ['live', 'delayed', 'offline']
 
 // ── Helper map children ─────────────────────────────────────────────────────
 
@@ -96,6 +59,8 @@ export function LiveMap() {
     const [loading, setLoading] = useState(true)
     const [offline, setOffline] = useState(false)
     const [connected, setConnected] = useState(false)
+    // Ticks every second, so markers age even when no new position arrives.
+    const now = useNow()
     const mapRef = useRef<L.Map | null>(null)
     const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -246,6 +211,8 @@ export function LiveMap() {
     const selected = selectedId ? trips[selectedId] : null
     const points = located.map((t) => [t.latitude as number, t.longitude as number] as [number, number])
 
+    const reporting = located.filter((t) => freshnessOf(t.last_location_at, now) === 'live').length
+
     const fitAll = () => {
         const map = mapRef.current
         if (!map || points.length === 0) return
@@ -254,10 +221,10 @@ export function LiveMap() {
     }
 
     return (
-        <div className="relative h-[100dvh] w-full overflow-hidden bg-[#eae7e1]">
+        <div className="relative h-[100dvh] w-full overflow-hidden bg-neutral-100">
             <Seo
-                title="Live campus map — Mobility Optimization Via Intelligent Operation | FUTA"
-                description="See FUTA campus shuttles, cabs and kekes moving in real time. No sign-in needed — the live Movio map, right in your browser."
+                title="Live campus map — Mobility Optimization Via Intelligent Operations | FUTA"
+                description="See FUTA campus shuttles, cabs and kekes moving in real time. No sign-in needed — the live MovIO map, right in your browser."
                 path="/live"
             />
 
@@ -285,34 +252,38 @@ export function LiveMap() {
                     <Marker
                         key={t.trip_id}
                         position={[t.latitude as number, t.longitude as number]}
-                        icon={makeIcon(t.vehicle_type, t.trip_id === selectedId)}
+                        icon={vehicleIcon(
+                            asType(t.vehicle_type),
+                            freshnessOf(t.last_location_at, now),
+                            t.trip_id === selectedId,
+                        )}
+                        title={t.plate_number}
                         eventHandlers={{ click: () => setSelectedId(t.trip_id) }}
                     />
                 ))}
             </MapContainer>
 
-            {/* top scrim + bar */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-24 bg-gradient-to-b from-black/25 to-transparent" />
+            {/* top bar */}
             <header className="absolute inset-x-0 top-0 z-20 flex items-center justify-between p-3 sm:p-4">
                 <div className="flex items-center gap-2">
                     <Link
                         to="/"
                         aria-label="Back to home"
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-neutral-800 shadow-md transition hover:bg-neutral-50"
+                        className="shadow-float inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-neutral-800 hover:bg-neutral-50"
                     >
                         <ArrowLeft className="h-5 w-5" />
                     </Link>
-                    <span className="hidden items-center gap-2 rounded-full bg-white/90 px-3 py-2 shadow-md backdrop-blur sm:inline-flex">
+                    <span className="shadow-float inline-flex h-10 items-center gap-2 rounded-full bg-white px-4">
                         <LogoMark className="h-5 w-5" />
-                        <span className="text-sm font-bold text-neutral-900">
-                            Mov<span className="text-brand-600">IO</span> FUTA MAP
+                        <span className="text-sm font-semibold">
+                            Mov<span className="text-brand-600">IO</span> campus map
                         </span>
                     </span>
                 </div>
                 <button
                     onClick={fitAll}
                     aria-label="Recenter on vehicles"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-neutral-800 shadow-md transition hover:bg-neutral-50"
+                    className="shadow-float inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-neutral-800 hover:bg-neutral-50"
                 >
                     <Crosshair className="h-5 w-5" />
                 </button>
@@ -322,14 +293,14 @@ export function LiveMap() {
             <StatusPill loading={loading} offline={offline} connected={connected} onRetry={retry} />
 
             {/* bottom panel: selected vehicle, or the summary bar */}
-            <div className="absolute inset-x-0 bottom-0 z-20 p-3 sm:p-4">
+            <div className="absolute inset-x-0 bottom-0 z-20 px-3 pt-3 pb-6 sm:px-4">
                 <div className="mx-auto max-w-md">
                     {selected ? (
-                        <VehicleCard trip={selected} onClose={() => setSelectedId(null)} />
+                        <VehicleCard trip={selected} now={now} onClose={() => setSelectedId(null)} />
                     ) : (
                         <SummaryBar
                             count={located.length}
-                            connected={connected}
+                            reporting={reporting}
                             loading={loading}
                             offline={offline}
                         />
@@ -358,7 +329,7 @@ function StatusPill({
             <div className="absolute inset-x-0 top-16 z-30 flex justify-center px-4 sm:top-20">
                 <button
                     onClick={onRetry}
-                    className="inline-flex items-center gap-2 rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white shadow-lg transition hover:bg-neutral-800"
+                    className="inline-flex items-center gap-2 rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white shadow-float transition hover:bg-neutral-800"
                 >
                     <WifiOff className="h-4 w-4 text-accent-400" />
                     Live tracking is offline — tap to retry
@@ -370,7 +341,7 @@ function StatusPill({
     if (loading) {
         return (
             <div className="absolute inset-x-0 top-16 z-30 flex justify-center px-4 sm:top-20">
-                <span className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-lg">
+                <span className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-float">
                     <RefreshCw className="h-4 w-4 animate-spin text-brand-600" />
                     Loading live map…
                 </span>
@@ -380,7 +351,7 @@ function StatusPill({
     if (!connected) {
         return (
             <div className="absolute inset-x-0 top-16 z-30 flex justify-center px-4 sm:top-20">
-                <span className="inline-flex items-center gap-2 rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white shadow-lg">
+                <span className="inline-flex items-center gap-2 rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white shadow-float">
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-400" />
                     Reconnecting to live feed…
                 </span>
@@ -394,12 +365,12 @@ function StatusPill({
 
 function SummaryBar({
     count,
-    connected,
+    reporting,
     loading,
     offline,
 }: {
     count: number
-    connected: boolean
+    reporting: number
     loading: boolean
     offline: boolean
 }) {
@@ -407,147 +378,111 @@ function SummaryBar({
     if (offline) headline = 'Live tracking is offline'
     else if (loading) headline = 'Finding active vehicles…'
     else if (count === 0) headline = 'No vehicle active on campus right now'
-    else headline = `${count} vehicle${count === 1 ? '' : 's'} moving on campus`
-
-    const live = connected && !offline && count > 0
+    else headline = `${count} vehicle${count === 1 ? '' : 's'} on a trip`
 
     return (
-        <div className="rounded-2xl bg-white p-4 shadow-lift">
-            <div className="flex items-center gap-2.5">
-                <span className="relative flex h-2.5 w-2.5 shrink-0">
-                    {live && (
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-70" />
-                    )}
-                    <span
-                        className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
-                            live ? 'bg-brand-500' : 'bg-neutral-300'
-                        }`}
-                    />
-                </span>
-                <p className="flex-1 truncate text-sm font-semibold text-neutral-900">{headline}</p>
-                {count > 0 && (
-                    <span className="text-xs text-neutral-400">Tap a vehicle</span>
+        <div className="shadow-float rounded-2xl bg-white p-4">
+            <div className="flex items-baseline justify-between gap-3">
+                <p className="truncate text-sm font-semibold">{headline}</p>
+                {count > 0 && !offline && (
+                    <span className="shrink-0 text-xs text-neutral-500">
+                        {reporting} reporting now
+                    </span>
                 )}
             </div>
-            <div className="mt-3 border-t border-neutral-100 pt-3">
-                <div className="flex flex-wrap gap-x-5 gap-y-1.5">
-                    <LegendChip type="bus" />
-                    <LegendChip type="cab" />
-                    <LegendChip type="tricycle" />
-                </div>
-            </div>
+            <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 border-t border-neutral-200 pt-3 text-xs text-neutral-600">
+                {STATES.map((state) => (
+                    <li key={state} className="flex items-center gap-1.5">
+                        <span className={`fleet-marker fleet-marker--${state} !h-3 !w-3`}>
+                            <span className="fleet-marker__body !shadow-none" />
+                        </span>
+                        {FRESHNESS_LABEL[state]}
+                    </li>
+                ))}
+            </ul>
+            {count > 0 && (
+                <p className="mt-2 text-xs text-neutral-500">Tap a vehicle for details.</p>
+            )}
         </div>
-    )
-}
-
-function LegendChip({ type }: { type: string }) {
-    const { color, label, svg } = styleFor(type)
-    return (
-        <span className="inline-flex items-center gap-1.5 text-xs text-neutral-600">
-            <span
-                className="inline-flex h-4 w-4 items-center justify-center"
-                style={{ color }}
-                dangerouslySetInnerHTML={{ __html: svg }}
-            />
-            {label}
-        </span>
     )
 }
 
 // ── Vehicle detail card (a vehicle is selected) ─────────────────────────────
 
-function VehicleCard({ trip, onClose }: { trip: PublicTrip; onClose: () => void }) {
-    const { color, label } = styleFor(trip.vehicle_type)
+const STATE_TEXT: Record<Freshness, string> = {
+    live: 'text-brand-700',
+    delayed: 'text-amber-800',
+    offline: 'text-neutral-600',
+}
+
+function VehicleCard({
+    trip,
+    now,
+    onClose,
+}: {
+    trip: PublicTrip
+    now: number
+    onClose: () => void
+}) {
+    const type = asType(trip.vehicle_type)
+    const freshness = freshnessOf(trip.last_location_at, now)
     const occupancy =
         trip.capacity > 0 ? Math.min(1, Math.max(0, trip.passenger_count / trip.capacity)) : 0
 
-    // Tick every second so "updated Ns ago" stays honest while the card is open.
-    const [, setNow] = useState(0)
-    useEffect(() => {
-        const id = setInterval(() => setNow((n) => n + 1), 1000)
-        return () => clearInterval(id)
-    }, [])
-    const lastSeen = relativeSeen(trip.last_location_at)
-
     return (
-        <div className="rounded-2xl bg-white p-5 shadow-lift">
+        <div className="shadow-float rounded-2xl bg-white p-5">
             <div className="flex items-start gap-3">
-                <span
-                    className="mt-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
-                    style={{ backgroundColor: `${color}1f`, color }}
-                    dangerouslySetInnerHTML={{ __html: styleFor(trip.vehicle_type).svg }}
-                />
+                <span className={`fleet-marker fleet-marker--${freshness} !h-11 !w-11 shrink-0`}>
+                    <span
+                        className="fleet-marker__body !shadow-none"
+                        dangerouslySetInnerHTML={{ __html: vehicleGlyph(type) }}
+                    />
+                </span>
                 <div className="min-w-0 flex-1">
-                    <p className="truncate text-base font-bold text-neutral-900">
-                        {trip.route_name ?? `${label} on campus`}
+                    <p className="truncate font-semibold">
+                        {trip.route_name ?? `${TYPE_LABEL[type]} on campus`}
                     </p>
-                    <div className="mt-0.5 flex items-center gap-2">
-                        <span className="text-sm font-semibold" style={{ color }}>
-                            {label}
-                        </span>
-                        <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold tracking-wide text-brand-700 uppercase">
-                            Active
-                        </span>
-                    </div>
+                    <p className="mt-0.5 text-sm text-neutral-600">
+                        {TYPE_LABEL[type]}
+                        <span className="font-mono"> · {trip.plate_number || '—'}</span>
+                    </p>
                 </div>
                 <button
                     onClick={onClose}
                     aria-label="Close"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-neutral-100 text-neutral-500 transition hover:bg-neutral-200"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100"
                 >
                     <X className="h-4 w-4" />
                 </button>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-neutral-50 p-3">
-                <Cell label="Vehicle no." value={trip.plate_number || '—'} mono />
-                <Cell label="Onboard" value={`${trip.passenger_count} / ${trip.capacity} seats`} />
-            </div>
-
             <div className="mt-4">
-                <div className="mb-1.5 flex items-center justify-between text-xs">
-                    <span className="text-neutral-500">Occupancy</span>
-                    <span className="font-semibold text-neutral-700">
-                        {Math.round(occupancy * 100)}%
+                <div className="mb-1.5 flex items-baseline justify-between text-sm">
+                    <span className="text-neutral-600">On board</span>
+                    <span className="font-mono">
+                        {trip.passenger_count}/{trip.capacity}
                     </span>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-neutral-100">
+                <div className="bg-neutral-200 h-1.5 overflow-hidden rounded-full">
                     <div
-                        className="h-full rounded-full transition-all"
-                        style={{ width: `${occupancy * 100}%`, backgroundColor: color }}
+                        className="bg-brand-600 h-full rounded-full transition-all"
+                        style={{ width: `${occupancy * 100}%` }}
                     />
                 </div>
             </div>
 
-            <div className="mt-4 flex items-center gap-2 text-xs text-neutral-500">
-                <span className="h-2 w-2 rounded-full bg-brand-500" />
-                Position updated {lastSeen}
-            </div>
-        </div>
-    )
-}
-
-function Cell({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
-    return (
-        <div>
-            <p className="text-[10px] font-semibold tracking-wide text-neutral-400 uppercase">
-                {label}
-            </p>
-            <p
-                className={`mt-0.5 truncate text-sm font-semibold text-neutral-900 ${
-                    mono ? 'font-mono' : ''
-                }`}
-            >
-                {value}
+            <p className={`mt-4 text-xs font-medium ${STATE_TEXT[freshness]}`}>
+                {FRESHNESS_LABEL[freshness]} · position updated{' '}
+                {relativeSeen(trip.last_location_at, now)}
             </p>
         </div>
     )
 }
 
-function relativeSeen(iso: string | null): string {
-    if (!iso) return 'just now'
-    const secs = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000))
-    if (secs <= 1) return 'moving now'
+function relativeSeen(iso: string | null, now: number): string {
+    if (!iso) return 'never'
+    const secs = Math.max(0, Math.round((now - Date.parse(iso)) / 1000))
+    if (secs <= 1) return 'just now'
     if (secs < 60) return `${secs}s ago`
     return `${Math.floor(secs / 60)}m ago`
 }

@@ -11,15 +11,16 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
     loading?: boolean
 }
 
+// Material 3 roles: filled, tonal, outlined and text.
 const variants: Record<Variant, string> = {
-    primary: 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm',
-    secondary: 'bg-brand-50 text-brand-700 hover:bg-brand-100',
-    outline: 'border border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-50',
-    ghost: 'text-neutral-700 hover:bg-neutral-100',
+    primary: 'bg-brand-600 text-white hover:bg-brand-700',
+    secondary: 'bg-brand-100 text-brand-900 hover:bg-brand-200',
+    outline: 'border border-neutral-300 bg-white text-brand-700 hover:bg-neutral-50',
+    ghost: 'text-brand-700 hover:bg-brand-50',
 }
 
 const sizes: Record<Size, string> = {
-    sm: 'h-9 px-3 text-sm',
+    sm: 'h-9 px-4 text-sm',
     md: 'h-11 px-5 text-sm',
     lg: 'h-12 px-6 text-base',
 }
@@ -33,8 +34,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
             ref={ref}
             disabled={disabled || loading}
             className={cn(
-                'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors',
-                'disabled:pointer-events-none disabled:opacity-60',
+                'inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors',
+                'disabled:pointer-events-none disabled:opacity-50',
                 variants[variant],
                 sizes[size],
                 className,

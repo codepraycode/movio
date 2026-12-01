@@ -127,7 +127,7 @@ const StatCard = ({
                 <Icon className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-                <p className="text-2xl font-bold text-neutral-900">{value}</p>
+                <p className="text-2xl font-semibold text-neutral-900">{value}</p>
                 <p className="text-sm font-medium text-neutral-600">{label}</p>
                 {sub && <p className="mt-0.5 text-xs text-neutral-400">{sub}</p>}
             </div>
@@ -183,7 +183,7 @@ const ChartCard = ({
 const RatingBadge = ({ label, avg, n }: { label: string; avg: number | null; n: number }) => (
     <div className="rounded-xl border border-neutral-200 bg-white p-4">
         <p className="text-sm font-medium text-neutral-600">{label}</p>
-        <p className="mt-1 text-2xl font-bold text-neutral-900">
+        <p className="mt-1 text-2xl font-semibold text-neutral-900">
             {avg === null ? '—' : avg.toFixed(1)}
             <span className="ml-1 text-sm font-normal text-neutral-400">/ 5</span>
         </p>
@@ -387,7 +387,7 @@ const Dashboard = ({ onLock }: { onLock: () => void }) => {
 
     return (
         <div className="min-h-screen bg-neutral-50">
-            <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white/80 backdrop-blur-md">
+            <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white">
                 <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
                     <div className="flex items-center gap-3">
                         <Link to="/" className="transition-transform hover:scale-[1.03]">
@@ -430,7 +430,7 @@ const Dashboard = ({ onLock }: { onLock: () => void }) => {
                 {/* Export bar */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <h1 className="text-xl font-bold text-neutral-900">Survey insights</h1>
+                        <h1 className="text-xl font-semibold text-neutral-900">Survey insights</h1>
                         <p className="text-sm text-neutral-500">
                             FUTA campus transport — live from Supabase.
                         </p>

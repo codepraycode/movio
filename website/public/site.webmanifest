@@ -1,10 +1,10 @@
 {
-  "name": "Movio — Smart campus transport for FUTA",
-  "short_name": "Movio",
+  "name": "MovIO — Smart campus transport for FUTA",
+  "short_name": "MovIO",
   "description": "Live shuttle tracking and tap-to-board for the FUTA campus.",
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#16a34a",
+  "theme_color": "#0f7a52",
   "background_color": "#ffffff",
   "icons": [
     { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" },

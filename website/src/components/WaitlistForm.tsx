@@ -45,7 +45,7 @@ export function WaitlistForm() {
         toast({
             variant: 'success',
             title: "You're on the list",
-            description: "We'll reach out when Movio is ready.",
+            description: "We'll reach out when MovIO is ready.",
         })
     }
 
@@ -55,7 +55,7 @@ export function WaitlistForm() {
                 <CheckCircle2 className="text-brand-600 h-10 w-10" />
                 <p className="text-brand-900 text-lg font-semibold">You're on the list.</p>
                 <p className="text-brand-800 text-sm">
-                    We'll reach out when Movio is ready to launch.
+                    We'll reach out when MovIO is ready to launch.
                 </p>
             </div>
         )
@@ -87,7 +87,7 @@ export function WaitlistForm() {
                 />
             </div>
             <Button type="submit" size="lg" loading={loading} className="w-full">
-                {loading ? 'Adding you...' : 'Notify me when Movio launches'}
+                {loading ? 'Adding you...' : 'Notify me when MovIO launches'}
             </Button>
         </form>
     )

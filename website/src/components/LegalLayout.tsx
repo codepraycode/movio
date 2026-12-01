@@ -36,14 +36,14 @@ export function LegalLayout({
 }: LegalLayoutProps) {
     return (
         <div className="flex min-h-screen flex-col bg-white">
-            <Seo title={`${title} — Mobility Optimization Via Intelligent Operation | FUTA`} description={seoDescription} path={path} />
+            <Seo title={`${title} — Mobility Optimization Via Intelligent Operations | FUTA`} description={seoDescription} path={path} />
             <Navbar />
 
             <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-14 sm:py-20">
-                <p className="text-brand-600 text-sm font-semibold tracking-wide uppercase">
-                    Movio · Legal
+                <p className="text-brand-700 text-sm font-medium">
+                    MovIO · Legal
                 </p>
-                <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-neutral-900 sm:text-4xl">
+                <h1 className="mt-2 text-3xl font-semibold tracking-tight text-neutral-900 sm:text-4xl">
                     {title}
                 </h1>
                 <p className="mt-2 text-sm text-neutral-500">Last updated: {lastUpdated}</p>
@@ -53,7 +53,7 @@ export function LegalLayout({
                 <div className="mt-10 space-y-10">
                     {sections.map((s) => (
                         <section key={s.heading}>
-                            <h2 className="text-lg font-bold text-neutral-900">{s.heading}</h2>
+                            <h2 className="text-lg font-semibold text-neutral-900">{s.heading}</h2>
                             <div className="mt-3 space-y-3">
                                 {s.paragraphs.map((p, i) => (
                                     <p

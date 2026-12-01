@@ -5,10 +5,10 @@ import { Logo } from '@/components/Logo'
 /** Rendered by the catch-all route for any unknown URL. */
 export const NotFound = () => (
     <div className="flex min-h-screen flex-col bg-neutral-50">
-        <header className="border-b border-neutral-200 bg-white/80 backdrop-blur-md">
+        <header className="border-b border-neutral-200 bg-white">
             <div className="mx-auto flex h-16 max-w-5xl items-center px-4">
                 <Link to="/" className="transition-transform hover:scale-[1.03]">
-                    <Logo animated />
+                    <Logo />
                 </Link>
             </div>
         </header>
@@ -21,7 +21,7 @@ export const NotFound = () => (
                 <p className="text-brand-600 mt-6 text-sm font-semibold tracking-wide uppercase">
                     404 — Off the route
                 </p>
-                <h1 className="mt-2 text-3xl font-bold text-neutral-900">
+                <h1 className="mt-2 text-3xl font-semibold text-neutral-900">
                     This stop doesn’t exist
                 </h1>
                 <p className="mt-3 text-neutral-600">

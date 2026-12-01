@@ -11,11 +11,11 @@ function optionRowClass(checked: boolean, disabled = false) {
     return cn(
         'group relative flex items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition-all',
         checked
-            ? 'border-brand-500 bg-brand-50/70 text-brand-900 shadow-card'
+            ? 'border-brand-500 bg-brand-50/70 text-brand-900 '
             : 'border-neutral-200 bg-white',
         disabled
             ? 'cursor-not-allowed opacity-50'
-            : 'cursor-pointer hover:-translate-y-px hover:border-brand-300 hover:shadow-card active:translate-y-0 active:scale-[0.995]',
+            : 'cursor-pointer hover:border-brand-300 ',
     )
 }
 

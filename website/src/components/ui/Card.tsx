@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
     return (
         <div
-            className={cn('shadow-card rounded-2xl border border-neutral-200 bg-white', className)}
+            className={cn('rounded-2xl border border-neutral-200 bg-white', className)}
             {...props}
         />
     )

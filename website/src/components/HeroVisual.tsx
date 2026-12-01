@@ -1,115 +1,96 @@
-import { Bus, MapPin, Wifi } from 'lucide-react'
+import { vehicleGlyph, type VehicleType } from '@/lib/vehicle-marker'
+import { FRESHNESS_LABEL, type Freshness } from '@/lib/freshness'
+
+// Positions are percentages of the drawing, on the route path below.
+const VEHICLES: { type: VehicleType; state: Freshness; x: number; y: number }[] = [
+    { type: 'bus', state: 'live', x: 25.6, y: 75 },
+    { type: 'tricycle', state: 'delayed', x: 56.25, y: 55 },
+    { type: 'cab', state: 'offline', x: 80.9, y: 28.5 },
+]
+
+const STATES: Freshness[] = ['live', 'delayed', 'offline']
 
 /**
- * A faux "live shuttle map" card for the hero — a bus drives along the route,
- * stops pulse, and an ETA ticks. Pure SVG/CSS, sells the core Movio idea.
+ * A drawing of what the live map shows. Deliberately labelled as an
+ * illustration: no plate numbers, arrival times or seat counts that someone
+ * could mistake for real data.
  */
 export function HeroVisual() {
     return (
-        <div className="animate-float relative mx-auto w-full max-w-sm">
-            {/* glow */}
-            <div className="bg-brand-400/30 absolute inset-0 -z-10 rounded-[2rem] blur-3xl" />
-
-            <div className="shadow-brand-900/10 overflow-hidden rounded-[2rem] border border-neutral-200 bg-white shadow-2xl">
-                {/* App top bar */}
-                <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-3.5">
-                    <div className="flex items-center gap-2">
-                        <span className="relative flex h-2.5 w-2.5">
-                            <span className="animate-pulse-ring bg-brand-500 absolute inline-flex h-full w-full rounded-full" />
-                            <span className="bg-brand-500 relative inline-flex h-2.5 w-2.5 rounded-full" />
-                        </span>
-                        <span className="text-sm font-semibold text-neutral-800">
-                            Shuttle 02 · Live
-                        </span>
-                    </div>
-                    <Wifi className="text-brand-500 h-4 w-4" />
-                </div>
-
-                {/* Map */}
-                <div className="bg-route bg-brand-50/40 relative h-56">
-                    <svg viewBox="0 0 320 224" className="absolute inset-0 h-full w-full">
-                        <path
-                            id="route"
-                            d="M30 190 C 90 150, 70 90, 140 90 S 250 120, 290 40"
-                            fill="none"
-                            stroke="#16a34a"
-                            strokeWidth="4"
-                            strokeLinecap="round"
-                            strokeDasharray="2 12"
-                            opacity="0.55"
-                        />
-                        {/* Origin + destination stops */}
-                        <circle cx="30" cy="190" r="6" fill="#0f7a52" />
-                        <circle cx="290" cy="40" r="6" fill="#0f7a52" />
-                        <circle cx="290" cy="40" r="6" fill="#16a34a" opacity="0.5">
-                            <animate
-                                attributeName="r"
-                                values="6;16;6"
-                                dur="2.2s"
-                                repeatCount="indefinite"
-                            />
-                            <animate
-                                attributeName="opacity"
-                                values="0.5;0;0.5"
-                                dur="2.2s"
-                                repeatCount="indefinite"
-                            />
-                        </circle>
-
-                        {/* The bus, driving the route */}
-                        <g>
-                            <circle r="14" fill="#16a34a" />
-                            <circle r="14" fill="#16a34a" opacity="0.35">
-                                <animate
-                                    attributeName="r"
-                                    values="14;22;14"
-                                    dur="1.8s"
-                                    repeatCount="indefinite"
-                                />
-                                <animate
-                                    attributeName="opacity"
-                                    values="0.35;0;0.35"
-                                    dur="1.8s"
-                                    repeatCount="indefinite"
-                                />
-                            </circle>
-                            <animateMotion
-                                dur="6s"
-                                repeatCount="indefinite"
-                                rotate="0"
-                                keyPoints="0;1"
-                                keyTimes="0;1"
-                                calcMode="linear"
-                            >
-                                <mpath href="#route" />
-                            </animateMotion>
+        <figure className="mx-auto w-full max-w-md">
+            <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
+                <div className="relative aspect-[8/5] bg-neutral-100">
+                    <svg viewBox="0 0 320 200" className="absolute inset-0 h-full w-full">
+                        {/* blocks and side roads */}
+                        <g fill="#dfe5e2">
+                            <rect x="24" y="24" width="64" height="40" rx="4" />
+                            <rect x="112" y="40" width="48" height="52" rx="4" />
+                            <rect x="196" y="128" width="72" height="44" rx="4" />
+                            <rect x="250" y="76" width="44" height="30" rx="4" />
                         </g>
+                        <g stroke="#ffffff" strokeWidth="8" fill="none">
+                            <path d="M0 108H96L180 24V0" />
+                            <path d="M176 200V108L240 60H320" />
+                        </g>
+                        {/* the route and its stops */}
+                        <path
+                            d="M30 168H64L100 132H160L200 88H228L288 28"
+                            fill="none"
+                            stroke="#0f7a52"
+                            strokeWidth="3.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                        />
+                        {[
+                            [30, 168],
+                            [132, 132],
+                            [214, 88],
+                            [288, 28],
+                        ].map(([x, y]) => (
+                            <circle
+                                key={x}
+                                cx={x}
+                                cy={y}
+                                r="5"
+                                fill="#ffffff"
+                                stroke="#0f7a52"
+                                strokeWidth="3"
+                            />
+                        ))}
                     </svg>
 
-                    {/* Bus glyph pinned to centre of the moving group is hard in pure SVG;
-                        overlay a floating chip instead for the "your stop" marker. */}
-                    <div className="text-brand-700 absolute top-3 right-3 flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold shadow-sm backdrop-blur">
-                        <MapPin className="h-3.5 w-3.5" />
-                        Your stop
-                    </div>
+                    {VEHICLES.map((v) => (
+                        <span
+                            key={v.type}
+                            aria-hidden="true"
+                            className="absolute h-9 w-9 -translate-x-1/2 -translate-y-1/2"
+                            style={{ left: `${v.x}%`, top: `${v.y}%` }}
+                        >
+                            <span className={`fleet-marker fleet-marker--${v.state}`}>
+                                {v.state === 'live' && <span className="fleet-marker__ring" />}
+                                <span
+                                    className="fleet-marker__body"
+                                    dangerouslySetInnerHTML={{ __html: vehicleGlyph(v.type) }}
+                                />
+                            </span>
+                        </span>
+                    ))}
                 </div>
 
-                {/* ETA bar */}
-                <div className="flex items-center justify-between gap-3 px-5 py-4">
-                    <div className="flex items-center gap-3">
-                        <span className="bg-brand-600 flex h-10 w-10 items-center justify-center rounded-xl text-white">
-                            <Bus className="h-5 w-5" />
-                        </span>
-                        <div>
-                            <p className="text-sm font-bold text-neutral-900">Arriving in 3 min</p>
-                            <p className="text-xs text-neutral-500">12 seats free · Tap to board</p>
-                        </div>
-                    </div>
-                    <span className="bg-brand-50 text-brand-700 rounded-full px-3 py-1 text-xs font-bold">
-                        ₦0 cash
-                    </span>
-                </div>
+                <ul className="flex flex-wrap gap-x-5 gap-y-2 border-t border-neutral-200 px-5 py-3.5 text-sm text-neutral-600">
+                    {STATES.map((state) => (
+                        <li key={state} className="flex items-center gap-2">
+                            <span className={`fleet-marker fleet-marker--${state} !h-3.5 !w-3.5`}>
+                                <span className="fleet-marker__body !shadow-none" />
+                            </span>
+                            {FRESHNESS_LABEL[state]}
+                        </li>
+                    ))}
+                </ul>
             </div>
-        </div>
+            <figcaption className="mt-3 text-center text-xs text-neutral-500">
+                Illustration. Open the live map for real positions.
+            </figcaption>
+        </figure>
     )
 }

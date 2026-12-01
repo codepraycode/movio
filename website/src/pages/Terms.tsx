@@ -4,9 +4,9 @@ const LAST_UPDATED = '7 July 2026'
 
 const sections: DocSection[] = [
     {
-        heading: '1. Who can use Movio',
+        heading: '1. Who can use MovIO',
         paragraphs: [
-            'Movio is intended for FUTA students and authorised campus transport ' +
+            'MovIO is intended for FUTA students and authorised campus transport ' +
                 'staff. You are responsible for keeping your login details safe and ' +
                 'for activity on your account. This website — including the live map, ' +
                 'survey and waitlist — is open to anyone.',
@@ -29,7 +29,7 @@ const sections: DocSection[] = [
         paragraphs: [
             'Payments for Transit Credit on this website are processed by Paystack; ' +
                 'by paying, you also agree to Paystack’s own terms (paystack.com/terms). ' +
-                'Movio does not receive or store your card details.',
+                'MovIO does not receive or store your card details.',
             'Because topping up on this website does not require a login, you identify ' +
                 'the account by the matriculation number or email you enter. Please ' +
                 'check it carefully: if you enter the wrong identifier, the credits may ' +
@@ -45,7 +45,7 @@ const sections: DocSection[] = [
                 'positions shown on the map are provided for convenience and may be ' +
                 'delayed or unavailable depending on network and hardware conditions ' +
                 'on campus.',
-            'Movio does not guarantee vehicle availability, arrival times, or ' +
+            'MovIO does not guarantee vehicle availability, arrival times, or ' +
                 'uninterrupted service.',
         ],
     },
@@ -69,7 +69,7 @@ const sections: DocSection[] = [
     {
         heading: '7. Liability',
         paragraphs: [
-            'Movio is provided without warranties. To the extent permitted by law, ' +
+            'MovIO is provided without warranties. To the extent permitted by law, ' +
                 'the project team is not liable for losses arising from use of the ' +
                 'service, including missed rides or service interruptions.',
         ],
@@ -78,7 +78,7 @@ const sections: DocSection[] = [
         heading: '8. Contact',
         paragraphs: [
             'Questions about these terms can be raised through the in-app “Report an ' +
-                'issue” flow or with the Movio project team.',
+                'issue” flow or with the MovIO project team.',
         ],
     },
 ]
@@ -89,8 +89,8 @@ export function Terms() {
             title="Terms of Service"
             lastUpdated={LAST_UPDATED}
             path="/terms"
-            seoDescription="The terms for using Movio — the smart campus transport service for FUTA. A final-year academic project, provided as-is."
-            intro="Movio is a campus transport service for the Federal University of Technology, Akure (FUTA). By using the Movio app and this website you agree to these terms. Movio is a final-year academic project, provided as-is while it is being evaluated and piloted."
+            seoDescription="The terms for using MovIO — the smart campus transport service for FUTA. A final-year academic project, provided as-is."
+            intro="MovIO is a campus transport service for the Federal University of Technology, Akure (FUTA). By using the MovIO app and this website you agree to these terms. MovIO is a final-year academic project, provided as-is while it is being evaluated and piloted."
             sections={sections}
             footnote={
                 <>

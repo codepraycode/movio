@@ -7,7 +7,7 @@ import { Seo } from '@/components/Seo'
 import { cn } from '@/lib/utils'
 
 interface PageShellProps {
-    /** Small uppercase eyebrow above the title (e.g. "Transit Credit"). */
+    /** Short label above the title (e.g. "Transit Credit"). */
     eyebrow: string
     icon?: ReactNode
     title: ReactNode
@@ -19,15 +19,13 @@ interface PageShellProps {
     /** Optional "back to …" link shown under the header. */
     back?: { to: string; label: string }
     children: ReactNode
-    /** Extra classes for the content container (default max-w-xl). */
+    /** Extra classes for the header and content containers (default max-w-xl). */
     contentClassName?: string
 }
 
 /**
  * Shared shell for the interactive public pages (top-up, complaint, delete
- * account). Gives them the same immersive header treatment as the landing
- * hero — aurora glow + engineering grid — so they feel like one product, not
- * bolted-on forms. Reuses Navbar/Footer/Seo.
+ * account): same header band, same column width. Reuses Navbar/Footer/Seo.
  */
 export function PageShell({
     eyebrow,
@@ -42,40 +40,26 @@ export function PageShell({
     contentClassName,
 }: PageShellProps) {
     return (
-        <div className="flex min-h-screen flex-col bg-white">
+        <div className="flex min-h-screen flex-col bg-neutral-50">
             <Seo title={seoTitle} description={seoDescription} path={path} />
             <Navbar />
 
-            {/* Header band */}
-            <div className="bg-aurora relative overflow-hidden border-b border-neutral-100">
-                <div className="bg-grid absolute inset-0 opacity-60" aria-hidden />
-                <div className="relative mx-auto w-full max-w-3xl px-4 pt-14 pb-10 text-center sm:pt-20">
-                    {icon && (
-                        <div className="animate-fade-up mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/80 text-brand-600 shadow-card ring-1 ring-brand-100 backdrop-blur">
-                            {icon}
-                        </div>
-                    )}
-                    <p className="animate-fade-up text-brand-700 text-xs font-semibold tracking-[0.14em] uppercase">
+            <div className="border-b border-neutral-200 bg-white">
+                <div className={cn('mx-auto w-full max-w-xl px-4 py-10 sm:py-12', contentClassName)}>
+                    <p className="text-brand-700 flex items-center gap-2 text-sm font-medium [&>svg]:h-4 [&>svg]:w-4">
+                        {icon}
                         {eyebrow}
                     </p>
-                    <h1
-                        className="animate-fade-up mx-auto mt-3 max-w-2xl text-3xl font-extrabold tracking-tight text-neutral-900 sm:text-4xl"
-                        style={{ animationDelay: '80ms' }}
-                    >
+                    <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
                         {title}
                     </h1>
                     {subtitle && (
-                        <p
-                            className="animate-fade-up mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-neutral-600 sm:text-base"
-                            style={{ animationDelay: '160ms' }}
-                        >
-                            {subtitle}
-                        </p>
+                        <p className="mt-3 leading-relaxed text-neutral-600">{subtitle}</p>
                     )}
                 </div>
             </div>
 
-            <main className={cn('mx-auto w-full max-w-xl flex-1 px-4 py-10 sm:py-14', contentClassName)}>
+            <main className={cn('mx-auto w-full max-w-xl flex-1 px-4 py-8 sm:py-10', contentClassName)}>
                 {back && (
                     <Link
                         to={back.to}

@@ -230,11 +230,7 @@ export function Survey() {
     return (
         <div className="flex min-h-screen flex-col bg-neutral-50">
             <Navbar />
-            <div className="bg-grid relative flex-1">
-                <div
-                    className="bg-aurora pointer-events-none absolute inset-x-0 top-0 h-64"
-                    aria-hidden
-                />
+            <div className="relative flex-1">
                 <main className="relative mx-auto max-w-2xl px-4 py-10">
                     {view === 'form' && (
                         <div className="space-y-6">
@@ -247,12 +243,9 @@ export function Survey() {
 
                             {/* Section header + host stay put; only the question frame flips.
                                 key on sectionIndex replays their entrance per section. */}
-                            <div key={`sec-${sectionIndex}`} className="animate-fade-up space-y-4">
+                            <div key={`sec-${sectionIndex}`} className="space-y-4">
                                 <div>
-                                    <span className="border-brand-200 bg-brand-50 text-brand-700 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold">
-                                        <span className="bg-brand-500 h-1.5 w-1.5 rounded-full" />
-                                        {section.title}
-                                    </span>
+                                    <p className="text-brand-700 text-sm font-medium">{section.title}</p>
                                 </div>
                                 <SurveyHost message={section.host} />
                             </div>
@@ -266,11 +259,7 @@ export function Survey() {
                                         : 'animate-frame-in-right'
                                 }
                             >
-                                <div className="shadow-card relative overflow-hidden rounded-2xl border border-neutral-200 bg-white p-5 sm:p-7">
-                                    <span
-                                        className="from-brand-400 via-brand-500 to-brand-600 absolute inset-x-0 top-0 h-1 bg-gradient-to-r"
-                                        aria-hidden
-                                    />
+                                <div className="relative overflow-hidden rounded-2xl border border-neutral-200 bg-white p-5 sm:p-7">
                                     <SurveyQuestion
                                         question={question}
                                         answers={answers}
@@ -290,7 +279,7 @@ export function Survey() {
                                 )}
                                 <Button
                                     onClick={handleNext}
-                                    className="transition-all hover:-translate-y-0.5 hover:shadow-md"
+                                    className="transition-all"
                                 >
                                     {isFinalQuestion ? (
                                         <>
@@ -399,17 +388,13 @@ function ContactStep({
                 <SurveyHost message={CONTACT_HOST} />
 
                 <form
-                    className="animate-fade-up space-y-6"
+                    className="space-y-6"
                     onSubmit={(e) => {
                         e.preventDefault()
                         if (!submitting) onSubmit()
                     }}
                 >
-                    <div className="shadow-card relative space-y-5 overflow-hidden rounded-2xl border border-neutral-200 bg-white p-5 sm:p-7">
-                        <span
-                            className="from-brand-400 via-brand-500 to-brand-600 absolute inset-x-0 top-0 h-1 bg-gradient-to-r"
-                            aria-hidden
-                        />
+                    <div className="relative space-y-5 overflow-hidden rounded-2xl border border-neutral-200 bg-white p-5 sm:p-7">
                         <div>
                             <Label htmlFor="contact-name">
                                 Your name{' '}
@@ -447,7 +432,7 @@ function ContactStep({
                             />
                             <span className="text-sm leading-snug text-neutral-700">
                                 <span className="font-semibold text-neutral-900">
-                                    Yes, add me to the Movio waitlist.
+                                    Yes, add me to the MovIO waitlist.
                                 </span>{' '}
                                 I’d like a heads-up on how it goes.
                             </span>
@@ -467,7 +452,7 @@ function ContactStep({
                         <Button
                             type="submit"
                             loading={submitting}
-                            className="transition-all hover:-translate-y-0.5 hover:shadow-md"
+                            className="transition-all"
                         >
                             {submitting ? (
                                 'Submitting...'
@@ -495,41 +480,37 @@ function SurveyClosedScreen() {
     return (
         <div className="flex min-h-screen flex-col bg-neutral-50">
             <Navbar />
-            <div className="bg-grid relative flex-1">
-                <div
-                    className="bg-aurora pointer-events-none absolute inset-x-0 top-0 h-64"
-                    aria-hidden
-                />
+            <div className="relative flex-1">
                 <main className="relative mx-auto max-w-2xl px-4 py-10">
-                    <div className="animate-fade-up space-y-6">
-                        <div className="border-brand-100 from-brand-50 relative overflow-hidden rounded-2xl border bg-gradient-to-br to-white p-8 text-center shadow-sm">
+                    <div className="space-y-6">
+                        <div className="bg-brand-50 rounded-2xl p-8 text-center">
                             <span className="bg-brand-50 text-brand-600 mx-auto flex h-14 w-14 items-center justify-center rounded-2xl">
                                 <Lock className="h-7 w-7" />
                             </span>
-                            <h1 className="mt-4 text-2xl font-bold text-neutral-900">
-                                The survey has closed 🙏🏽
+                            <h1 className="mt-4 text-2xl font-semibold text-neutral-900">
+                                The survey has closed
                             </h1>
                             <p className="mx-auto mt-3 max-w-md text-neutral-600">
                                 Thank you to every FUTA student who took part — responses are no
-                                longer being collected. Your input is now shaping Movio as a final
+                                longer being collected. Your input is now shaping MovIO as a final
                                 year project at the School of Computing, FUTA.
                             </p>
                         </div>
 
                         <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
                             <h2 className="mb-1 text-center text-lg font-semibold text-neutral-900">
-                                Still want Movio on your phone?
+                                Still want MovIO on your phone?
                             </h2>
                             <p className="mb-4 text-center text-sm text-neutral-600">
                                 The survey is done, but you can still join the waitlist and be the
-                                first to know when Movio launches.
+                                first to know when MovIO launches.
                             </p>
                             <WaitlistForm />
                         </div>
 
                         <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
                             <h2 className="text-center text-sm font-semibold text-neutral-900">
-                                Know someone who’d want Movio at FUTA? Share it.
+                                Know someone who’d want MovIO at FUTA? Share it.
                             </h2>
                             <div className="mt-4">
                                 <ShareButtons url={shareUrl} />
@@ -554,21 +535,21 @@ function SurveyClosedScreen() {
 
 function ExitScreen() {
     return (
-        <div className="animate-fade-up space-y-6">
+        <div className="space-y-6">
             <div className="rounded-2xl border border-neutral-200 bg-white p-8 text-center shadow-sm">
                 <CheckCircle2 className="text-brand-600 mx-auto h-12 w-12" />
-                <h1 className="mt-4 text-2xl font-bold text-neutral-900">
-                    Thanks for your honesty 🙏🏽
+                <h1 className="mt-4 text-2xl font-semibold text-neutral-900">
+                    Thanks for your honesty
                 </h1>
                 <p className="mx-auto mt-3 max-w-md text-neutral-600">
                     Since you don’t really use campus transport, the rest won’t apply to you — no
-                    worries. You can still join the Movio waitlist below, or pass this on to a
+                    worries. You can still join the MovIO waitlist below, or pass this on to a
                     friend who rides the shuttle, Keke or cab.
                 </p>
             </div>
             <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
                 <h2 className="mb-4 text-center text-lg font-semibold text-neutral-900">
-                    Join the Movio waitlist
+                    Join the MovIO waitlist
                 </h2>
                 <WaitlistForm />
             </div>
@@ -585,26 +566,26 @@ function ThankYouScreen({ joinedWaitlist }: { joinedWaitlist: boolean }) {
     const shareUrl = typeof window !== 'undefined' ? window.location.origin : ''
 
     return (
-        <div className="animate-fade-up space-y-6">
+        <div className="space-y-6">
             <Confetti />
-            <div className="border-brand-100 from-brand-50 relative overflow-hidden rounded-2xl border bg-gradient-to-br to-white p-8 text-center shadow-sm">
+            <div className="bg-brand-50 rounded-2xl p-8 text-center">
                 <PartyPopper className="text-brand-600 mx-auto h-12 w-12" />
-                <h1 className="mt-4 text-2xl font-bold text-neutral-900">
-                    You’re a legend. Thank you! 🎉
+                <h1 className="mt-4 text-2xl font-semibold text-neutral-900">
+                    You’re a legend. Thank you!
                 </h1>
                 <p className="mx-auto mt-3 max-w-md text-neutral-600">
-                    Your response is recorded and will directly help shape Movio. This genuinely
+                    Your response is recorded and will directly help shape MovIO. This genuinely
                     means a lot for a final year project at the School of Computing, FUTA.
                 </p>
             </div>
 
             {/* The big ask: share */}
             <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
-                <h2 className="text-lg font-bold text-neutral-900">One tiny favour? 🙏🏽</h2>
+                <h2 className="text-lg font-semibold text-neutral-900">One tiny favour?</h2>
                 <p className="mt-1.5 text-sm text-neutral-600">
                     The research only holds up if enough <strong>real FUTA students</strong>{' '}
                     respond. If you know even one or two course mates, please forward this — it only
-                    takes a few minutes and it pushes Movio forward more than you’d think.
+                    takes a few minutes and it pushes MovIO forward more than you’d think.
                 </p>
                 <div className="mt-4">
                     <ShareButtons url={shareUrl} />
@@ -615,9 +596,9 @@ function ThankYouScreen({ joinedWaitlist }: { joinedWaitlist: boolean }) {
                 <div className="border-brand-200 bg-brand-50 flex items-center gap-3 rounded-2xl border p-6">
                     <CheckCircle2 className="text-brand-600 h-8 w-8 shrink-0" />
                     <div>
-                        <p className="text-brand-900 font-semibold">You’re on the waitlist 🎉</p>
+                        <p className="text-brand-900 font-semibold">You’re on the waitlist</p>
                         <p className="text-brand-800 text-sm">
-                            I’ll reach out the moment Movio is ready to launch.
+                            I’ll reach out the moment MovIO is ready to launch.
                         </p>
                     </div>
                 </div>
@@ -627,7 +608,7 @@ function ThankYouScreen({ joinedWaitlist }: { joinedWaitlist: boolean }) {
                         Haven’t joined the waitlist yet?
                     </h2>
                     <p className="mb-4 text-center text-sm text-neutral-600">
-                        Get notified the moment Movio launches.
+                        Get notified the moment MovIO launches.
                     </p>
                     <WaitlistForm />
                 </div>

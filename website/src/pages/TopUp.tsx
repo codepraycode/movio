@@ -148,9 +148,9 @@ export function TopUp() {
             eyebrow="Transit Credit"
             icon={<Wallet className="h-7 w-7" />}
             title="Top up your Transit Credit"
-            subtitle="Add credits to a Movio wallet without logging in — just your matric number or email. One credit is one boarding."
-            seoTitle="Top up Transit Credit — Movio | FUTA"
-            seoDescription="Add Transit Credit to your Movio wallet by matric number or email. Secure Paystack payment, no login required."
+            subtitle="Add credits to a MovIO wallet without logging in — just your matric number or email. One credit is one boarding."
+            seoTitle="Top up Transit Credit — MovIO | FUTA"
+            seoDescription="Add Transit Credit to your MovIO wallet by matric number or email. Secure Paystack payment, no login required."
             path="/topup"
         >
             {/* Stepper */}
@@ -162,7 +162,7 @@ export function TopUp() {
                         <li key={s.key} className="flex items-center gap-2">
                             <span
                                 className={cn(
-                                    'flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-colors',
+                                    'flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition-colors',
                                     done && 'bg-brand-600 text-white',
                                     active && 'bg-brand-100 text-brand-700 ring-2 ring-brand-500',
                                     !done && !active && 'bg-neutral-100 text-neutral-400',
@@ -193,8 +193,8 @@ export function TopUp() {
 
             {/* ── Step 1: identify + amount ── */}
             {step === 'identify' && (
-                <form onSubmit={handleIdentify} className="animate-fade-up space-y-6">
-                    <div className="shadow-card rounded-2xl border border-neutral-200 bg-white p-6">
+                <form onSubmit={handleIdentify} className="space-y-6">
+                    <div className="rounded-2xl border border-neutral-200 bg-white p-6">
                         <Label htmlFor="identifier">Matric number or email</Label>
                         <Input
                             id="identifier"
@@ -211,7 +211,7 @@ export function TopUp() {
                         </p>
                     </div>
 
-                    <div className="shadow-card rounded-2xl border border-neutral-200 bg-white p-6">
+                    <div className="rounded-2xl border border-neutral-200 bg-white p-6">
                         <Label>How many credits?</Label>
                         <div className="mt-1 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                             {PRESETS.map((c) => (
@@ -229,7 +229,7 @@ export function TopUp() {
                                             : 'border-neutral-200 hover:border-brand-200',
                                     )}
                                 >
-                                    <span className="text-brand-700 text-lg font-bold">{c}</span>
+                                    <span className="text-brand-700 text-lg font-semibold">{c}</span>
                                     <span className="text-[11px] text-neutral-500">
                                         {c === 1 ? 'credit' : 'credits'}
                                     </span>
@@ -252,7 +252,7 @@ export function TopUp() {
                         </button>
 
                         {customMode && (
-                            <div className="animate-fade-up mt-3">
+                            <div className="mt-3">
                                 <div className="relative">
                                     <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm font-semibold text-neutral-500">
                                         ₦
@@ -291,25 +291,25 @@ export function TopUp() {
 
             {/* ── Step 2: confirm + pay ── */}
             {step === 'confirm' && session && (
-                <div className="animate-fade-up space-y-6">
-                    <div className="shadow-lift overflow-hidden rounded-2xl border border-brand-100">
-                        <div className="from-brand-600 to-brand-700 bg-gradient-to-br px-6 py-7 text-white">
-                            <p className="text-brand-100 text-xs font-semibold tracking-wide uppercase">
+                <div className="space-y-6">
+                    <div className="overflow-hidden rounded-2xl border border-brand-100">
+                        <div className="bg-deep px-6 py-7 text-white">
+                            <p className="text-brand-100 text-sm font-medium">
                                 Topping up for
                             </p>
-                            <p className="mt-1 flex items-center gap-2 text-2xl font-bold">
+                            <p className="mt-1 flex items-center gap-2 text-2xl font-semibold">
                                 <BadgeCheck className="h-6 w-6" />
                                 {session.account_name}
                             </p>
                         </div>
                         <div className="space-y-3 bg-white px-6 py-6">
                             <Row label="Credits" value={
-                                <span className="text-brand-700 inline-flex items-center gap-1.5 font-bold">
+                                <span className="text-brand-700 inline-flex items-center gap-1.5 font-semibold">
                                     <Ticket className="h-4 w-4" />
                                     {session.credits} {session.credits === 1 ? 'credit' : 'credits'}
                                 </span>
                             } />
-                            <Row label="You pay" value={<span className="font-bold text-neutral-900">{naira(amountNaira)}</span>} />
+                            <Row label="You pay" value={<span className="font-semibold text-neutral-900">{naira(amountNaira)}</span>} />
                             <Row label="Rate" value={<span className="text-neutral-600">{naira(FARE_NAIRA)} per credit · one boarding each</span>} />
                         </div>
                     </div>
@@ -337,29 +337,29 @@ export function TopUp() {
 
                     <p className="flex items-center justify-center gap-1.5 text-center text-xs text-neutral-400">
                         <Lock className="h-3.5 w-3.5" />
-                        Card details go straight to Paystack — Movio never sees them.
+                        Card details go straight to Paystack — MovIO never sees them.
                     </p>
                 </div>
             )}
 
             {/* ── Step 3: receipt ── */}
             {step === 'done' && receipt && (
-                <div className="animate-fade-up">
+                <div className="">
                     <div className="border-brand-200 bg-brand-50 flex flex-col items-center gap-4 rounded-3xl border p-8 text-center sm:p-10">
                         <span className="animate-pop bg-brand-600 flex h-16 w-16 items-center justify-center rounded-full text-white">
                             <CheckCircle2 className="h-9 w-9" />
                         </span>
                         <div>
-                            <h2 className="text-brand-900 text-2xl font-bold">Payment successful</h2>
+                            <h2 className="text-brand-900 text-2xl font-semibold">Payment successful</h2>
                             <p className="text-brand-800 mt-2">
                                 <span className="font-semibold">{receipt.credits_added}</span>{' '}
                                 {receipt.credits_added === 1 ? 'credit' : 'credits'} added to{' '}
-                                <span className="font-semibold">{receipt.account_name}</span>’s Movio
+                                <span className="font-semibold">{receipt.account_name}</span>’s MovIO
                                 wallet.
                             </p>
                         </div>
                         <p className="text-brand-700/80 max-w-sm text-sm">
-                            Open the Movio app to see the updated balance. For privacy, we don’t show
+                            Open the MovIO app to see the updated balance. For privacy, we don’t show
                             wallet balances on this website.
                         </p>
                         <div className="mt-2 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">

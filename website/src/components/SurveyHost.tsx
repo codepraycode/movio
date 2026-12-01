@@ -13,10 +13,9 @@ interface SurveyHostProps {
  */
 export function SurveyHost({ message }: SurveyHostProps) {
     return (
-        <div className="animate-fade-up flex items-start gap-3">
+        <div className="flex items-start gap-3">
             <span className="relative shrink-0">
                 <LogoMark
-                    animated
                     className="shadow-brand-900/10 h-10 w-10 rounded-2xl shadow-sm ring-1 ring-black/5"
                 />
                 <span className="absolute -right-0.5 -bottom-0.5 block h-3 w-3 rounded-full border-2 border-white bg-brand-500" />

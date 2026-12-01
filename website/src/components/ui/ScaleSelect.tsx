@@ -35,8 +35,8 @@ export function ScaleSelect({ name, options, value, onChange }: ScaleSelectProps
                             className={cn(
                                 'flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 px-1 py-3 transition-all',
                                 checked
-                                    ? 'border-brand-500 bg-brand-50 shadow-card'
-                                    : 'hover:border-brand-300 hover:shadow-card border-neutral-200 bg-white hover:-translate-y-px',
+                                    ? 'border-brand-500 bg-brand-50 '
+                                    : 'hover:border-brand-300 border-neutral-200 bg-white ',
                             )}
                         >
                             <input
@@ -60,7 +60,7 @@ export function ScaleSelect({ name, options, value, onChange }: ScaleSelectProps
                             </span>
                             <span
                                 className={cn(
-                                    'text-sm font-bold',
+                                    'text-sm font-semibold',
                                     checked ? 'text-brand-700' : 'text-neutral-500',
                                 )}
                             >

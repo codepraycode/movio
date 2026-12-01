@@ -83,7 +83,7 @@ export const MODE_CAB = 'Cab / taxi'
 
 /** Founder's line on the final contact step. */
 export const CONTACT_HOST =
-    'That’s a wrap — you absolute legend 🎉 Mind leaving your name and email? Totally optional, and your answers above stay anonymous. I’ll only use this to ping you the day Movio goes live.'
+    'That’s a wrap — you absolute legend 🎉 Mind leaving your name and email? Totally optional, and your answers above stay anonymous. I’ll only use this to ping you the day MovIO goes live.'
 
 export const initialAnswers: SurveyAnswers = {
     study_level: '',

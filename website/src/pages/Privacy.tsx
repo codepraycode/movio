@@ -10,22 +10,22 @@ const sections: DocSection[] = [
                 'take the needs-assessment survey, and optionally join the waitlist. ' +
                 'The live map requires no sign-in and collects nothing about you.',
             'If you join the waitlist we store the name and email address you enter, ' +
-                'solely so we can let you know when Movio launches at FUTA. Survey ' +
+                'solely so we can let you know when MovIO launches at FUTA. Survey ' +
                 'responses are stored anonymously for the project’s requirements ' +
                 'research; a name/email is only attached if you choose to opt into ' +
                 'the waitlist at the end.',
         ],
     },
     {
-        heading: 'The Movio app — information you provide',
+        heading: 'The MovIO app — information you provide',
         paragraphs: [
-            'When you register in the Movio mobile app we collect a username, your ' +
+            'When you register in the MovIO mobile app we collect a username, your ' +
                 'email address and a password. The password is stored only as a ' +
                 'secure one-way hash — it is never kept or shown in plain text.',
             'You can later add your full name, matriculation number and phone ' +
                 'number to your profile. All three are optional, and you can change ' +
                 'or remove them.',
-            'Movio does not ask for or store a profile picture.',
+            'MovIO does not ask for or store a profile picture.',
         ],
     },
     {
@@ -46,7 +46,7 @@ const sections: DocSection[] = [
                 'by the matriculation number or email you type, process the payment ' +
                 'through Paystack, and add the credits to that account. Card details ' +
                 'are entered directly with Paystack and are never seen or stored by ' +
-                'Movio.',
+                'MovIO.',
             'For your privacy, this website never displays your Transit Credit ' +
                 'balance or your trip history — the top-up page is deliberately ' +
                 'write-only. The only thing shown back is a short name (the first word of your name, or your username), so you can ' +
@@ -83,7 +83,7 @@ const sections: DocSection[] = [
     {
         heading: 'Where it is stored',
         paragraphs: [
-            'Data is stored in the Movio backend database (hosted on Supabase). In ' +
+            'Data is stored in the MovIO backend database (hosted on Supabase). In ' +
                 'the mobile app, your login token is held in your phone’s encrypted ' +
                 'secure storage, not in plain text.',
         ],
@@ -91,7 +91,7 @@ const sections: DocSection[] = [
     {
         heading: 'Sharing',
         paragraphs: [
-            'Movio does not sell your data or share it for advertising. Aggregate, ' +
+            'MovIO does not sell your data or share it for advertising. Aggregate, ' +
                 'non-identifying statistics (for example, total rides on a route) may ' +
                 'be shared with the university for transport planning.',
         ],
@@ -103,7 +103,7 @@ const sections: DocSection[] = [
                 'map simply won’t centre on you). You can report a problem or request ' +
                 'help with your data through the in-app “Report an issue” flow, or on ' +
                 'this website’s “Report a problem” page.',
-            'You can request permanent deletion of your Movio account and its data ' +
+            'You can request permanent deletion of your MovIO account and its data ' +
                 'at any time. Use the account-deletion page linked in the footer of ' +
                 'every page (movioapp.vercel.app/delete-account) — no login required.',
         ],
@@ -116,17 +116,17 @@ export function Privacy() {
             title="Privacy Policy"
             lastUpdated={LAST_UPDATED}
             path="/privacy"
-            seoDescription="How Movio collects and uses data — deliberately minimal, no profile photos, no selling data. A FUTA final-year project."
-            intro="This policy explains what Movio collects, why, and how it is used — across this website and the Movio mobile app. We collect only what the service needs to run, and deliberately do not collect a profile photo."
+            seoDescription="How MovIO collects and uses data — deliberately minimal, no profile photos, no selling data. A FUTA final-year project."
+            intro="This policy explains what MovIO collects, why, and how it is used — across this website and the MovIO mobile app. We collect only what the service needs to run, and deliberately do not collect a profile photo."
             sections={sections}
             footnote={
                 <>
-                    <strong className="font-semibold text-neutral-800">Please note:</strong> Movio is
+                    <strong className="font-semibold text-neutral-800">Please note:</strong> MovIO is
                     a final-year academic project at the Federal University of Technology, Akure
                     (FUTA). This policy describes the current behaviour of the service and will be
                     updated as the project develops. It has not yet been reviewed by a lawyer.
                     Questions can be raised through the in-app “Report an issue” flow or with the
-                    Movio project team.
+                    MovIO project team.
                 </>
             }
         />
