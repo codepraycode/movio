@@ -14,6 +14,8 @@ cp .env.example .env        # fill in DATABASE_URL (Supabase session pooler) and
 yarn dev                    # http://localhost:4000/health → "status":"ok"
 ```
 Database: apply `db/schema.sql` once in the Supabase SQL Editor (and `db/seed.sql` for demo data).
+To wipe an existing database run `db/reset.sql` first (`docs/DEPLOYMENT.md` §4.2). Accounts register as plain users;
+admin, driver and transport-desk rights are granted with `db/roles.sql`.
 
 ## Scripts
 | Command | What it does |

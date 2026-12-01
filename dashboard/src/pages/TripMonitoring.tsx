@@ -82,7 +82,7 @@ export default function TripMonitoring() {
                                             {trip.route_name ?? 'No route assigned'}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap">
-                                            {trip.driver_first_name} {trip.driver_last_name}
+                                            {trip.driver_name}
                                         </td>
                                         <td className="px-4 py-3">
                                             <div

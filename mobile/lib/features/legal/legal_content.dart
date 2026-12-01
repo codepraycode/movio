@@ -77,10 +77,12 @@ class LegalContent {
             'collect a profile photo.',
         sections: [
           DocSection('Information you provide', [
-            'When you register we collect your name, matriculation number, email '
-                'address and, optionally, your phone number. Your password is '
-                'stored only as a secure one-way hash — it is never kept or shown '
-                'in plain text.',
+            'When you register we collect a username, your email address and a '
+                'password. The password is stored only as a secure one-way hash — '
+                'it is never kept or shown in plain text.',
+            'You can later add your full name, matriculation number and phone '
+                'number to your profile. All three are optional, and you can '
+                'change or remove them.',
             'MovIO does not ask for or store a profile picture.',
           ]),
           DocSection('Information from using the app', [

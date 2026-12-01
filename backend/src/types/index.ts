@@ -7,18 +7,21 @@
  * Pick<>/composition for joined queries) instead of `Record<string, unknown>`.
  */
 
-export const USER_ROLES = ['student', 'driver', 'transport_personnel', 'admin'] as const;
+// What the account does in the transport service. Admin rights are separate
+// (`is_admin`), so any account can have them without losing its role.
+export const USER_ROLES = ['user', 'driver', 'transport_personnel'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export interface User {
     user_id: string;
-    matric_no: string | null;
-    first_name: string;
-    last_name: string;
+    username: string;
     email: string;
+    password_hash: string;
+    full_name: string | null;
+    matric_no: string | null; // typed by the user, not verified
     phone: string | null;
     role: UserRole;
-    password_hash: string;
+    is_admin: boolean;
     created_at: Date;
 }
 

@@ -22,8 +22,7 @@ const ACTIVE_TRIP_SELECT = `
         t.trip_id, t.status, t.start_time,
         v.plate_number, v.vehicle_type, v.capacity,
         r.route_name,
-        u.first_name AS driver_first_name,
-        u.last_name  AS driver_last_name,
+        COALESCE(u.full_name, u.username) AS driver_name,
         (
             SELECT COUNT(*)::int
             FROM boarding_events be

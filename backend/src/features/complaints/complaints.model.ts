@@ -40,7 +40,7 @@ export async function findComplaints(status?: ComplaintStatus): Promise<Complain
     // LEFT JOIN, not INNER: guest complaints have student_id = NULL and would
     // otherwise silently drop out of the admin list.
     const result = await query<ComplaintWithStudent>(
-        `SELECT c.*, u.first_name, u.last_name
+        `SELECT c.*, COALESCE(u.full_name, u.username) AS student_name
          FROM complaints c
          LEFT JOIN users u ON u.user_id = c.student_id
          ${status ? 'WHERE c.status = $1' : ''}

@@ -12,8 +12,7 @@ class ActiveTrip {
     required this.capacity,
     required this.passengerCount,
     required this.status,
-    required this.driverFirstName,
-    required this.driverLastName,
+    required this.driverName,
     this.routeName,
     this.latitude,
     this.longitude,
@@ -26,16 +25,13 @@ class ActiveTrip {
   final int capacity;
   final int passengerCount;
   final String status;
-  final String driverFirstName;
-  final String driverLastName;
+  final String driverName;
   final String? routeName;
   final double? latitude;
   final double? longitude;
   final DateTime? lastLocationAt;
 
   bool get hasLocation => latitude != null && longitude != null;
-
-  String get driverName => '$driverFirstName $driverLastName'.trim();
 
   /// A human label for the shuttle: its route if known, else its plate.
   String get title =>
@@ -51,8 +47,7 @@ class ActiveTrip {
       capacity: capacity,
       passengerCount: passengerCount ?? this.passengerCount,
       status: status,
-      driverFirstName: driverFirstName,
-      driverLastName: driverLastName,
+      driverName: driverName,
       routeName: routeName,
       latitude: latitude,
       longitude: longitude,
@@ -76,8 +71,7 @@ class ActiveTrip {
       capacity: toInt(json['capacity']),
       passengerCount: toInt(json['passenger_count']),
       status: (json['status'] as String?) ?? 'active',
-      driverFirstName: (json['driver_first_name'] as String?) ?? '',
-      driverLastName: (json['driver_last_name'] as String?) ?? '',
+      driverName: (json['driver_name'] as String?) ?? '',
       routeName: json['route_name'] as String?,
       latitude: toDouble(json['latitude']),
       longitude: toDouble(json['longitude']),

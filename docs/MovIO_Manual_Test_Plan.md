@@ -10,9 +10,9 @@ Purpose: verify the system against the functional requirements (Ch.3 §3.3.4) an
 
 | ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
 |---|---|---|---|---|---|
-| AUTH-01 | Backend running, DB reachable | POST `/auth/register` with valid student fields | 201, user + wallet created, wallet balance = 0 | | |
+| AUTH-01 | Backend running, DB reachable | POST `/auth/register` with `username`, `email`, `password` | 201, user + wallet created, wallet balance = 0, `role='user'`, `is_admin=false` | See ACC-01 | |
 | AUTH-02 | — | POST `/auth/register` with an email already used | 409 conflict, no duplicate row created | | |
-| AUTH-03 | — | POST `/auth/register` as student, omit `matric_no` | 400, clear error message | | |
+| AUTH-03 | — | POST `/auth/register` with extra `role` / `is_admin` fields | 201, both ignored (account is a plain user) | See ACC-02 | |
 | AUTH-04 | User from AUTH-01 exists | POST `/auth/login` with correct email/password | 200, valid JWT returned | | |
 | AUTH-05 | — | POST `/auth/login` with wrong password | 401, no user data leaked in response | | |
 | AUTH-06 | Valid JWT from AUTH-04 | GET `/tracking/active` with `Authorization: Bearer <token>` | 200, list returned | | |
@@ -57,9 +57,9 @@ Purpose: verify the system against the functional requirements (Ch.3 §3.3.4) an
 
 | ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
 |---|---|---|---|---|---|
-| DASH-01 | Admin account exists | Log into dashboard with correct email/password | Redirected to Fleet Map, JWT + admin name stored, topbar shows admin's name | | |
+| DASH-01 | Account with `is_admin = true` (`db/roles.sql`) | Log into dashboard with correct email/password | Redirected to Fleet Map, JWT + admin name stored, topbar shows full name (or username) | | |
 | DASH-01b | Admin account exists | Log in with wrong password | Plain-language error banner shown, no redirect, no token stored | | |
-| DASH-01c | Non-admin (student/driver/transport_personnel) account exists | Log in with correct credentials for that account | Rejected with "This dashboard is for admin accounts only.", no token stored | | |
+| DASH-01c | Account without `is_admin` | Log in with its correct credentials | Rejected with "This dashboard is for admin accounts only.", no token stored | | |
 | DASH-02 | Active trip with a location update in the last 5s | View Fleet Map | Marker shows the amber pulse-ring animation | | |
 | DASH-02b | Active trip, last location update 5-15s old | View Fleet Map | Marker shown static (no pulse), same amber dot | | |
 | DASH-02c | Active trip, last location update >15s old | View Fleet Map | Marker fades to a grey outline only | | |
@@ -81,7 +81,7 @@ Purpose: verify the system against the functional requirements (Ch.3 §3.3.4) an
 
 | ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
 |---|---|---|---|---|---|
-| MOB-T01 | App installed on physical Android device | Register a new student account | Success, matches backend record | | |
+| MOB-T01 | App installed on physical Android device | Register with username, email, password | Success, matches backend record | | |
 | MOB-T02 | Logged in | View live map | Shows active shuttles, matches dashboard's view of the same data | | |
 | MOB-T03 | — | View wallet balance | Matches DB value | | |
 | MOB-T04 | Device has NFC hardware | Trigger HCE capability check | Correctly detects NFC availability | | |
@@ -95,12 +95,12 @@ Contract rows were verified live via curl against the real backend + Supabase (r
 
 | ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
 |---|---|---|---|---|---|
-| MOB-2-01 | Backend on LAN IP, app on device | Register a new student (matric, name, email, password) | 201; app navigates to home; a `users` row **and** a `transit_wallets` row are created | Contract verified live (user+wallet row confirmed in Supabase, then removed); on-device nav pending | Pass (contract) |
+| MOB-2-01 | Backend reachable, app on device | Register (username, email, password) | 201; app navigates to home; a `users` row **and** a `transit_wallets` row are created | Re-test: the sign-up fields changed on 1 Dec 2026 | |
 | MOB-2-02 | Registered | Log out, log back in with the same email/password | Login succeeds, JWT stored, lands on home | Login envelope + token verified live via curl; on-device pending | Pass (contract) |
 | MOB-2-03 | Logged in | Kill the app and relaunch | Still authenticated (JWT persisted in secure storage), goes straight to home — no re-login | Pending device run | |
-| MOB-2-04 | — | Register with an already-used email/matric | Clean 409 "A user with this email or matric number already exists" surfaced as a snackbar | 409 path verified live via curl | Pass (contract) |
+| MOB-2-04 | — | Register with an already-used email or username | Snackbar says which one is taken (409) | Re-test on device; backend verified locally (ACC-03) | |
 | MOB-2-05 | — | Login with a wrong password | Clean 401 "Invalid email or password" snackbar, no crash | 401 verified live via curl | Pass (contract) |
-| MOB-2-06 | — | Submit register with empty name / bad email / short (<6) password | Inline field errors shown before any request is sent | Client validators mirror backend DTO; backend 422 envelope parsing verified live | Pass (contract) |
+| MOB-2-06 | — | Submit register with a bad username / bad email / short (<6) password | Inline field errors shown before any request is sent | Re-test on device; widget test covers the username | |
 | MOB-2-07 | Backend down / wrong IP | Attempt login | Friendly "Can't reach the MovIO server…" message, no crash | Network-failure path coded in ApiClient; on-device pending | |
 
 ## 7. Non-Functional / Performance (Ch.3 §3.3.5 targets)
@@ -272,7 +272,7 @@ New student-facing reads: `GET /boarding/my-trips` (each boarding with vehicle, 
 | MTRIP-03 | App on device | Home → My trips | Trip cards match MTRIP-01 data; open boarding on an active trip shows ABOARD; others show −1 credit | | |
 | MWALL-01 | Student JWT with activity | GET `/wallet/transactions` | Rows newest-first; top-ups positive, boarding deductions −1 | Verified live — 47 rows (+5 top-up, −1 fares) | Pass |
 | MWALL-02 | App on device | Home → Credit history | Balance header matches `GET /wallet`; list matches MWALL-01; credits green with +, fares neutral | | |
-| MPROF-01 | App on device | Home → profile icon | Profile shows real name/initials/role/matric/email; links open NFC status, My trips, Credit history, Routes | | |
+| MPROF-01 | App on device | Home → profile icon | Profile shows name or username, @username, email, full name, matric, phone ("Not added" when empty); links open NFC status, My trips, Credit history, Routes | | |
 | MPROF-02 | On Profile | Log out → confirm | Dialog first; on confirm, app unwinds to login screen (not a stale pushed screen); token cleared | | |
 
 ---
@@ -377,3 +377,26 @@ Admin dashboard → **TapTrace Units**. The `MIGRATION (added 2026-12)` block in
 | **Total** | **110** | | | |
 
 SUS Score: ___ / 100 (n = ___)
+
+---
+
+## 22. Accounts, profile, input blur and back button (1 Dec 2026)
+
+Sign-up takes username, email and password; name, matric number and phone are added from Profile. Admin rights are the `is_admin` flag. Rows marked "local" were run against a throwaway Postgres or in Flutter widget tests, **not** on Supabase, Render or a phone. Older rows above that mention `first_name`/`last_name` or the `student`/`admin` roles record what was true when they were run.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| ACC-01 | Fresh schema | Register with username, email, password | 201; names stored lowercase; empty profile; wallet at 0 | Local, 1 Dec | Pass (local) |
+| ACC-02 | — | Register or PATCH profile sending `role` / `is_admin` | Ignored | Local, 1 Dec | Pass (local) |
+| ACC-03 | An account exists | Register with the same username or email in another case | 409 naming the field | Local, 1 Dec | Pass (local) |
+| ACC-04 | Signed in | `PATCH /users/me` with name, a postgraduate-style matric, phone | Saved; matric uppercased; omitted fields kept; `""` clears | Local, 1 Dec | Pass (local) |
+| ACC-05 | Matric used by another account | PATCH the same matric | 409 | Local, 1 Dec | Pass (local) |
+| ACC-06 | Normal account | Call each `/admin/*` GET | 403; 200 after `is_admin=true` **and** a new login; wallet and trips still work | Local, 1 Dec | Pass (local) |
+| ACC-07 | Old schema with data + survey tables | Run `reset.sql` then `schema.sql` | App tables recreated empty; `survey_responses` and `waitlist` rows kept | Local, 1 Dec | Pass (local) |
+| ACC-08 | App on phone | Profile → "Complete your profile" → save | Invitation disappears; values shown; still there after restarting the app | Widget test only | |
+| UI-01 | App on phone | Focus any input, touch empty space | Cursor gone, keyboard hides | Widget test only | |
+| UI-02 | App on phone | Move from one input to another | Keyboard stays up | Widget test only | |
+| UI-03 | Phone, on Login | Press back once, then again within 2 s | First: "Press back again to exit"; second: app closes | Widget test only | |
+| UI-04 | Phone, on Register | Press back | Returns to Login, app stays open | Widget test only | |
+| UI-05 | Phone, first run | On slide 2 press back; on slide 1 press back twice | Goes to slide 1; then warning, then exit | Widget test covers slide 1 | |
+| UI-06 | Phone, on Home | Press back once, then again | Warning, then exit. Also try after logging in without restarting the app | | |

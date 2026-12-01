@@ -1,9 +1,9 @@
 import { createContext } from 'react'
-import type { StoredUser, UserRole } from '../lib/auth'
+import type { StoredUser } from '../lib/auth'
 
 export interface AuthContextValue {
     isAuthenticated: boolean
-    role: UserRole | null
+    isAdmin: boolean
     user: StoredUser | null
     login: (token: string, user: StoredUser) => void
     logout: () => void

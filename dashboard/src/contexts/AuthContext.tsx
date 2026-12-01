@@ -12,14 +12,14 @@ import {
     type StoredUser,
 } from '../lib/auth'
 
-function readAuthState(): Pick<AuthContextValue, 'isAuthenticated' | 'role' | 'user'> {
+function readAuthState(): Pick<AuthContextValue, 'isAuthenticated' | 'isAdmin' | 'user'> {
     const token = getToken()
     if (!isTokenValid(token)) {
-        return { isAuthenticated: false, role: null, user: null }
+        return { isAuthenticated: false, isAdmin: false, user: null }
     }
     return {
         isAuthenticated: true,
-        role: decodeToken(token as string)?.role ?? null,
+        isAdmin: decodeToken(token as string)?.is_admin === true,
         user: getStoredUser(),
     }
 }
@@ -38,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const logout = useCallback(() => {
         clearToken()
         clearStoredUser()
-        setState({ isAuthenticated: false, role: null, user: null })
+        setState({ isAuthenticated: false, isAdmin: false, user: null })
     }, [])
 
     return (

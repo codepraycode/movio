@@ -4,7 +4,7 @@ import { SESSION_SECRET, SESSION_EXPIRES_IN } from '../../config/session.config'
 
 const EXPIRES_IN = SESSION_EXPIRES_IN as SignOptions['expiresIn'];
 
-export function signToken(payload: Pick<JwtTokenPayload, 'user_id' | 'role'>): string {
+export function signToken(payload: Pick<JwtTokenPayload, 'user_id' | 'role' | 'is_admin'>): string {
     return jwt.sign(payload, SESSION_SECRET, { expiresIn: EXPIRES_IN });
 }
 

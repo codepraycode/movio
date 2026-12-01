@@ -14,7 +14,7 @@ const WHAT_HAPPENS = [
     {
         icon: UserX,
         title: 'Your account is removed',
-        body: 'Your profile — name, matric number, email, phone and login — is permanently deleted. This is deletion, not deactivation: it can’t be undone.',
+        body: 'Your profile — username, email, login, and any name, matric number or phone you added — is permanently deleted. This is deletion, not deactivation: it can’t be undone.',
     },
     {
         icon: Database,

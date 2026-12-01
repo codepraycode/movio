@@ -88,8 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().user;
-    final firstName =
-        (user?.firstName.isNotEmpty ?? false) ? user!.firstName : 'there';
+    final greetingName = user?.shortName ?? 'there';
     final topInset = MediaQuery.of(context).padding.top;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -114,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     AppSpacing.xxxl,
                   ),
                   children: [
-                    Entrance(child: _GreetingBar(name: firstName)),
+                    Entrance(child: _GreetingBar(name: greetingName)),
                   const SizedBox(height: AppSpacing.xl),
                   Entrance(
                     delay: const Duration(milliseconds: 60),

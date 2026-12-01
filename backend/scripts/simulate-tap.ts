@@ -24,6 +24,7 @@
  */
 
 import { pool } from '../src/config/db';
+import type { UserRole } from '../src/types';
 
 const BASE_URL = process.env.API_BASE_URL || 'http://localhost:4000/api/v1';
 const SIM_PASSWORD = 'sim-password-123';
@@ -62,23 +63,15 @@ async function postJson<T>(path: string, body: object, token?: string): Promise<
     return { status: res.status, data };
 }
 
-// Registers a user on first run; every later run hits the same email and just
-// logs in instead (register 409s on a duplicate email - that's expected, not
-// an error here).
-async function ensureUser(
-    email: string,
-    firstName: string,
-    lastName: string,
-    role: string
-): Promise<AuthResult> {
-    const register = await postJson<AuthResult>('/auth/register', {
-        email,
-        password: SIM_PASSWORD,
-        first_name: firstName,
-        last_name: lastName,
-        role,
-    });
-    if (register.status === 201) return register.data.data;
+// Registers on the first run; later runs hit the same email, get a 409 and just
+// log in. Registration can't grant a role, so a driver or desk account is
+// promoted directly in the DB and then logged in (the role is inside the token).
+async function ensureUser(username: string, role: UserRole = 'user'): Promise<AuthResult> {
+    const email = `${username}@movio.test`;
+    await postJson('/auth/register', { username, email, password: SIM_PASSWORD });
+    if (role !== 'user') {
+        await pool.query('UPDATE users SET role = $1 WHERE email = $2', [role, email]);
+    }
 
     const login = await postJson<AuthResult>('/auth/login', { email, password: SIM_PASSWORD });
     if (login.status !== 200) {
@@ -106,19 +99,18 @@ function sleep(ms: number): Promise<void> {
 async function run(): Promise<void> {
     console.log(`Setting up ${passengerCount} simulated passenger(s)...`);
 
-    const personnel = await ensureUser('sim-personnel@movio.test', 'Sim', 'Personnel', 'transport_personnel');
+    const personnel = await ensureUser('sim_personnel', 'transport_personnel');
 
     const passengers: { uid: string; userId: string }[] = [];
     for (let i = 1; i <= passengerCount; i++) {
-        const email = `sim-student-${i}@movio.test`;
         const uid = `04SIMTAP${String(i).padStart(2, '0')}`;
 
-        const student = await ensureUser(email, `Sim Student ${i}`, 'Passenger', 'student');
+        const student = await ensureUser(`sim_student_${i}`);
         await ensureCredential(student.user.user_id, uid);
 
         const topup = await postJson('/wallet/topup-cash', { user_id: student.user.user_id, amount: TOPUP_AMOUNT }, personnel.token);
         if (topup.status !== 200) {
-            throw new Error(`Could not top up ${email}: ${JSON.stringify(topup.data)}`);
+            throw new Error(`Could not top up sim passenger ${student.user.user_id}: ${JSON.stringify(topup.data)}`);
         }
 
         passengers.push({ uid, userId: student.user.user_id });

@@ -71,7 +71,7 @@ export default function DriverAssignment() {
 
             {drivers && drivers.length === 0 ? (
                 <p className="text-sm text-ink/50 bg-surface border border-line rounded-xl px-4 py-8 text-center mt-5">
-                    No drivers registered yet.
+                    No drivers yet. Make an account a driver in the database (db/roles.sql).
                 </p>
             ) : (
                 <div className="bg-surface border border-line rounded-xl p-5 mt-5 flex items-end gap-3">
@@ -106,7 +106,7 @@ export default function DriverAssignment() {
                             <option value="">Select a driver…</option>
                             {(drivers ?? []).map((d) => (
                                 <option key={d.user_id} value={d.user_id}>
-                                    {d.first_name} {d.last_name}
+                                    {d.full_name ?? d.username}
                                 </option>
                             ))}
                         </select>
@@ -141,7 +141,7 @@ export default function DriverAssignment() {
                                     <td className="px-4 py-3 text-ink/60 capitalize">{v.vehicle_type}</td>
                                     <td className="px-4 py-3">
                                         {v.assigned_driver_id ? (
-                                            `${v.driver_first_name} ${v.driver_last_name}`
+                                            v.driver_name
                                         ) : (
                                             <span className="text-ink/40">Unassigned</span>
                                         )}

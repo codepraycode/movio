@@ -8,6 +8,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_system_ui.dart';
 import '../../core/theme/app_typography.dart';
 import '../../shared/widgets/app_background.dart';
+import '../../shared/widgets/double_back_to_exit.dart';
 import '../../shared/widgets/entrance.dart';
 import '../../shared/widgets/primary_button.dart';
 import '../auth/state/auth_provider.dart';
@@ -26,7 +27,6 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final _controller = PageController();
   double _page = 0;
-  DateTime? _lastBack;
 
   static const _slides = <_SlideData>[
     _SlideData(
@@ -79,40 +79,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _skip() => context.read<AuthProvider>().completeOnboarding();
 
-  void _onBack(bool didPop, Object? result) {
-    if (didPop) return;
-    if (_index > 0) {
-      _controller.previousPage(
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOutCubic,
-      );
-      return;
-    }
-    final now = DateTime.now();
-    if (_lastBack != null && now.difference(_lastBack!) < const Duration(seconds: 2)) {
-      Navigator.of(context).maybePop(); // nothing to pop → system handles exit
-      return;
-    }
-    _lastBack = now;
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.ink,
-          duration: const Duration(seconds: 2),
-          content: Text('Press back again to exit',
-              style: AppTypography.bodyMd.copyWith(color: AppColors.onBrand)),
-        ),
-      );
+  /// Back goes to the previous slide. On the first slide it falls through to
+  /// the shared "press back again to exit".
+  bool _backToPreviousSlide() {
+    if (_index == 0) return false;
+    _controller.previousPage(
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
+    return true;
   }
 
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppSystemUi.dark,
-      child: PopScope(
-        canPop: false,
-        onPopInvokedWithResult: _onBack,
+      child: DoubleBackToExit(
+        onBackFirst: _backToPreviousSlide,
         child: Scaffold(
           backgroundColor: Colors.transparent,
           body: AppBackground(

@@ -102,7 +102,7 @@ export default function Complaints() {
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="text-left text-xs text-ink/40 border-b border-line">
-                                <th className="font-medium px-4 py-2.5">Student</th>
+                                <th className="font-medium px-4 py-2.5">From</th>
                                 <th className="font-medium px-4 py-2.5">Description</th>
                                 <th className="font-medium px-4 py-2.5">Trip</th>
                                 <th className="font-medium px-4 py-2.5">Submitted</th>
@@ -120,7 +120,7 @@ export default function Complaints() {
                                     >
                                         <td className="px-4 py-3 whitespace-nowrap">
                                             {c.student_id ? (
-                                                `${c.first_name ?? ''} ${c.last_name ?? ''}`.trim()
+                                                c.student_name
                                             ) : (
                                                 <span className="flex flex-col">
                                                     <span className="text-xs font-medium text-ink/60">

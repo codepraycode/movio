@@ -1,37 +1,35 @@
-import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
-import { USER_ROLES } from '../../types';
-import type { User, UserRole } from '../../types';
+import { Transform, type TransformFnParams } from 'class-transformer';
+import { IsEmail, IsNotEmpty, IsString, Matches, MinLength } from 'class-validator';
+import type { User } from '../../types';
 
+/** Trim and lowercase before validating; leaves non-strings for the validators to reject. */
+export const toLowerTrimmed = ({ value }: TransformFnParams): unknown =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value;
+
+/**
+ * Sign-up asks for these three only. Everything else (name, matric number, phone)
+ * is added later with PATCH /users/me. There is deliberately no `role` or
+ * `is_admin` here: validateDto drops unknown fields, so a client can't grant
+ * itself rights.
+ */
 export class RegisterDto {
-    @IsOptional()
-    @IsString()
-    matric_no?: string; // required for students, checked in auth.service.ts (depends on role)
+    @Transform(toLowerTrimmed)
+    @Matches(/^[a-z0-9_.]{3,30}$/, {
+        message: 'username must be 3-30 characters: letters, numbers, "_" or "."',
+    })
+    username!: string;
 
-    @IsString()
-    @IsNotEmpty()
-    first_name!: string;
-
-    @IsString()
-    @IsNotEmpty()
-    last_name!: string;
-
+    @Transform(toLowerTrimmed)
     @IsEmail()
     email!: string;
-
-    @IsOptional()
-    @IsString()
-    phone?: string;
 
     @IsString()
     @MinLength(6)
     password!: string;
-
-    @IsOptional()
-    @IsIn(USER_ROLES)
-    role?: UserRole;
 }
 
 export class LoginDto {
+    @Transform(toLowerTrimmed)
     @IsEmail()
     email!: string;
 

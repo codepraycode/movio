@@ -7,8 +7,8 @@ import type { BoardingDto } from './boarding.types';
 
 /**
  * GET /api/v1/boarding/my-trips
- * The authenticated student's own boarding history (MOB-7 "My trips") —
- * requireAuth + requireRole('student') applied in boarding.routes.ts.
+ * The authenticated user's own boarding history (MOB-7 "My trips") —
+ * requireAuth applied in boarding.routes.ts.
  */
 export async function getMyTrips(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {

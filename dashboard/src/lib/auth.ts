@@ -1,18 +1,19 @@
-export type UserRole = 'student' | 'driver' | 'transport_personnel' | 'admin'
+export type UserRole = 'user' | 'driver' | 'transport_personnel'
 
 export interface JwtPayload {
     user_id: string
     role: UserRole
+    is_admin: boolean
     iat: number
     exp: number
 }
 
-// The JWT payload only carries user_id/role - the admin's display name comes
+// The JWT payload only carries user_id/role/is_admin - the admin's name comes
 // from the /auth/login response body instead and is cached here so the
 // topbar can show it without an extra API call on every page load.
 export interface StoredUser {
-    first_name: string
-    last_name: string
+    username: string
+    full_name: string | null
     email: string
 }
 
@@ -50,7 +51,7 @@ export function clearStoredUser(): void {
 }
 
 // Decodes a JWT's payload without verifying the signature - the backend is the
-// only thing that verifies signatures. This is purely for reading `exp`/`role`
+// only thing that verifies signatures. This is purely for reading `exp`/`is_admin`
 // to decide what the dashboard should render.
 export function decodeToken(token: string): JwtPayload | null {
     try {

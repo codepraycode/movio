@@ -46,6 +46,7 @@
 import * as readline from 'node:readline/promises';
 import { styleText } from 'node:util';
 import { pool } from '../src/config/db';
+import type { UserRole } from '../src/types';
 import * as tripsModel from '../src/features/trips/trips.model';
 import * as vehiclesModel from '../src/features/vehicles/vehicles.model';
 import * as routesModel from '../src/features/routes/routes.model';
@@ -188,15 +189,15 @@ async function postJson<T>(
     return { status: res.status, data };
 }
 
-async function ensureUser(email: string, firstName: string, lastName: string, role: string): Promise<AuthResult> {
-    const register = await postJson<AuthResult>('/auth/register', {
-        email,
-        password: SIM_PASSWORD,
-        first_name: firstName,
-        last_name: lastName,
-        role,
-    });
-    if (register.status === 201) return register.data.data;
+// Registers on the first run; later runs hit the same email, get a 409 and just
+// log in. Registration can't grant a role, so a driver or desk account is
+// promoted directly in the DB and then logged in (the role is inside the token).
+async function ensureUser(username: string, role: UserRole = 'user'): Promise<AuthResult> {
+    const email = `${username}@movio.test`;
+    await postJson('/auth/register', { username, email, password: SIM_PASSWORD });
+    if (role !== 'user') {
+        await pool.query('UPDATE users SET role = $1 WHERE email = $2', [role, email]);
+    }
 
     const login = await postJson<AuthResult>('/auth/login', { email, password: SIM_PASSWORD });
     if (login.status !== 200) {
@@ -226,13 +227,12 @@ let personnelToken: string | undefined;
 
 async function setupPassenger(n: number): Promise<Passenger> {
     if (!personnelToken) {
-        personnelToken = (await ensureUser('sim-personnel@movio.test', 'Sim', 'Personnel', 'transport_personnel'))
+        personnelToken = (await ensureUser('sim_personnel', 'transport_personnel'))
             .token;
     }
-    const email = `sim-student-${n}@movio.test`;
     const uid = `04SIMTAP${String(n).padStart(2, '0')}`;
 
-    const student = await ensureUser(email, `Sim Student ${n}`, 'Passenger', 'student');
+    const student = await ensureUser(`sim_student_${n}`);
     await ensureCredential(student.user.user_id, uid);
 
     const topup = await postJson(
@@ -241,9 +241,9 @@ async function setupPassenger(n: number): Promise<Passenger> {
         personnelToken
     );
     if (topup.status !== 200) {
-        throw new Error(`Could not top up ${email}: ${JSON.stringify(topup.data)}`);
+        throw new Error(`Could not top up sim passenger ${student.user.user_id}: ${JSON.stringify(topup.data)}`);
     }
-    return { n, name: `Sim Student ${n}`, uid, aboard: false };
+    return { n, name: `sim_student_${n}`, uid, aboard: false };
 }
 
 async function setupPassengers(count: number): Promise<Passenger[]> {
@@ -347,7 +347,7 @@ async function routeStopsById(routeId: string | null): Promise<RouteStop[]> {
 }
 
 async function startTripViaApi(vehicleId: string, plate: string, routeId: string | null): Promise<TripHandle> {
-    const driver = await ensureUser('sim-driver@movio.test', 'Sim', 'Driver', 'driver');
+    const driver = await ensureUser('sim_driver', 'driver');
     const started = await postJson<{ trip_id: string }>(
         '/trips/start',
         routeId ? { vehicle_id: vehicleId, route_id: routeId } : { vehicle_id: vehicleId },
@@ -373,7 +373,7 @@ async function attachToTrip(tripId: string, plate: string, routeId: string | nul
     const trip = await tripsModel.findTripById(tripId);
     let driverToken: string | undefined;
     if (trip) {
-        const driver = await ensureUser('sim-driver@movio.test', 'Sim', 'Driver', 'driver');
+        const driver = await ensureUser('sim_driver', 'driver');
         if (trip.driver_id === driver.user.user_id) driverToken = driver.token;
     }
     return { tripId, plate, routeStops: await routeStopsById(routeId), driverToken };
@@ -452,7 +452,7 @@ async function chooseTrip(): Promise<TripHandle> {
             'Active trips found',
             activeTrips,
             (t) =>
-                `${t.plate_number} on ${t.route_name ?? 'no route'} ${c.dim(`(${t.passenger_count}/${t.capacity} aboard, driver ${t.driver_first_name})`)}`,
+                `${t.plate_number} on ${t.route_name ?? 'no route'} ${c.dim(`(${t.passenger_count}/${t.capacity} aboard, driver ${t.driver_name})`)}`,
             { allowSkip: true, skipLabel: 'Start a new trip instead' }
         );
         if (choice) {

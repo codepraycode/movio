@@ -66,7 +66,7 @@ export async function topupCash(userId: string, amount: number, performedBy: str
  * A visitor identifies an account by matric number OR email and pays via
  * Paystack. Nothing is written to the DB here — only Paystack knows about the
  * transaction until verifyAppTopup confirms it succeeded. We return only a
- * first name for confirmation, never balance or any other account detail.
+ * short name for confirmation, never balance or any other account detail.
  */
 export async function initiateAppTopup(
     identifier: string,
@@ -92,7 +92,7 @@ export async function initiateAppTopup(
         metadata: { user_id: user.user_id, credits },
     });
 
-    return { access_code, reference, first_name: user.first_name, credits };
+    return { access_code, reference, account_name: user.account_name, credits };
 }
 
 /**
@@ -135,7 +135,7 @@ export async function verifyAppTopup(reference: string): Promise<VerifyAppTopupR
         return {
             credits_added: 0,
             balance_credits: wallet?.balance_credits ?? 0,
-            first_name: user.first_name,
+            account_name: user.account_name,
         };
     }
 
@@ -150,7 +150,7 @@ export async function verifyAppTopup(reference: string): Promise<VerifyAppTopupR
         const balance_credits = await walletModel.creditWallet(client, wallet.wallet_id, credits);
         await walletModel.insertAppTopupTransaction(client, wallet.wallet_id, credits, reference);
         await client.query('COMMIT');
-        return { credits_added: credits, balance_credits, first_name: user.first_name };
+        return { credits_added: credits, balance_credits, account_name: user.account_name };
     } catch (err) {
         await client.query('ROLLBACK');
         // A concurrent duplicate verify can lose the race to the partial unique
@@ -160,7 +160,7 @@ export async function verifyAppTopup(reference: string): Promise<VerifyAppTopupR
             return {
                 credits_added: 0,
                 balance_credits: balance?.balance_credits ?? 0,
-                first_name: user.first_name,
+                account_name: user.account_name,
             };
         }
         throw err;

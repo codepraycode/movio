@@ -63,14 +63,26 @@ class AuthProvider extends ChangeNotifier {
     _onboarded = await _storage.readOnboarded();
     final token = await _storage.readToken();
     final userJson = await _storage.readUserJson();
-    if (token != null && token.isNotEmpty && userJson != null) {
+    final user = _tryDecode(userJson);
+    if (token != null && token.isNotEmpty && user != null) {
       _token = token;
-      _user = AuthUser.decode(userJson);
+      _user = user;
       _status = AuthStatus.authenticated;
     } else {
       _status = AuthStatus.unauthenticated;
     }
     notifyListeners();
+  }
+
+  /// Null if there is no saved user, or it was saved by an older version of the
+  /// app that stored different fields. That session is treated as signed out.
+  AuthUser? _tryDecode(String? userJson) {
+    if (userJson == null) return null;
+    try {
+      return AuthUser.decode(userJson);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Called when the student finishes (or skips) the intro. Persisted so it
@@ -86,21 +98,36 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<bool> register({
-    required String matricNo,
-    required String firstName,
-    required String lastName,
+    required String username,
     required String email,
     required String password,
-    String? phone,
   }) {
     return _run(() => _repo.register(
-          matricNo: matricNo,
-          firstName: firstName,
-          lastName: lastName,
+          username: username,
           email: email,
           password: password,
-          phone: phone,
         ));
+  }
+
+  /// Saves the profile fields and updates the stored user, so every screen shows
+  /// the new values. Throws [ApiException] for the screen to display.
+  Future<void> updateProfile({
+    required String fullName,
+    required String matricNo,
+    required String phone,
+  }) async {
+    final token = _token;
+    if (token == null) return;
+    final user = await _repo.updateProfile(
+      token,
+      fullName: fullName,
+      matricNo: matricNo,
+      phone: phone,
+    );
+    if (_token != token) return; // signed out while the request was running
+    await _storage.saveSession(token: token, userJson: user.encode());
+    _user = user;
+    notifyListeners();
   }
 
   Future<void> logout() async {

@@ -5,46 +5,59 @@ import 'dart:convert';
 class AuthUser {
   const AuthUser({
     required this.userId,
-    required this.firstName,
-    required this.lastName,
+    required this.username,
     required this.email,
     required this.role,
+    this.fullName,
     this.matricNo,
     this.phone,
   });
 
   final String userId;
-  final String firstName;
-  final String lastName;
+  final String username;
   final String email;
   final String role;
+
+  // Added later from the profile screen, so all three can be null.
+  final String? fullName;
   final String? matricNo;
   final String? phone;
 
-  String get fullName => '$firstName $lastName'.trim();
+  /// The full name once given, otherwise the username.
+  String get displayName => fullName ?? username;
 
-  String get initials {
-    final f = firstName.isNotEmpty ? firstName[0] : '';
-    final l = lastName.isNotEmpty ? lastName[0] : '';
-    return (f + l).toUpperCase();
-  }
+  /// For the greeting: the first word of [displayName].
+  String get shortName => displayName.split(RegExp(r'\s+')).first;
+
+  /// Up to two letters for the avatar circle.
+  String get initials => displayName
+      .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
+      .take(2)
+      .map((word) => word[0])
+      .join()
+      .toUpperCase();
+
+  /// True until the user has added their name; the profile screen then invites
+  /// them to. A matric number isn't required: not every user is a student.
+  bool get needsProfile => fullName == null;
 
   factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
         userId: json['user_id'] as String,
-        firstName: (json['first_name'] as String?) ?? '',
-        lastName: (json['last_name'] as String?) ?? '',
+        username: json['username'] as String,
         email: (json['email'] as String?) ?? '',
-        role: (json['role'] as String?) ?? 'student',
+        role: (json['role'] as String?) ?? 'user',
+        fullName: json['full_name'] as String?,
         matricNo: json['matric_no'] as String?,
         phone: json['phone'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
         'user_id': userId,
-        'first_name': firstName,
-        'last_name': lastName,
+        'username': username,
         'email': email,
         'role': role,
+        'full_name': fullName,
         'matric_no': matricNo,
         'phone': phone,
       };

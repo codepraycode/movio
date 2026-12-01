@@ -32,8 +32,7 @@ export interface StudentTripRow {
     plate_number: string;
     vehicle_type: string;
     route_name: string | null;
-    driver_first_name: string;
-    driver_last_name: string;
+    driver_name: string;
 }
 
 export interface BoardingResult {

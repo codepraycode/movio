@@ -31,7 +31,7 @@ export default function Login() {
                 return
             }
 
-            if (result.data.user.role !== 'admin') {
+            if (result.data.user.is_admin !== true) {
                 setError('This dashboard is for admin accounts only.')
                 return
             }

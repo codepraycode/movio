@@ -24,7 +24,7 @@ export const requireAuth: RequestHandler = (req, _res, next) => {
 
 /**
  * Use after requireAuth. Restricts a route to specific roles.
- * Example: router.get('/admin/x', requireAuth, requireRole('admin'), handler)
+ * Example: router.post('/trips/start', requireAuth, requireRole('driver'), handler)
  */
 export function requireRole(...allowedRoles: string[]): RequestHandler {
     return (req, _res, next) => {
@@ -35,3 +35,15 @@ export function requireRole(...allowedRoles: string[]): RequestHandler {
         next();
     };
 }
+
+/**
+ * Use after requireAuth. Only accounts with `is_admin` pass (see db/roles.sql).
+ * Example: router.get('/admin/x', requireAuth, requireAdmin, handler)
+ */
+export const requireAdmin: RequestHandler = (req, _res, next) => {
+    if (req.user?.is_admin !== true) {
+        next(new ForbiddenError('Forbidden - admin only'));
+        return;
+    }
+    next();
+};

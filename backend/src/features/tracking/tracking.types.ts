@@ -19,8 +19,7 @@ export interface ActiveTripRow
     extends Pick<Trip, 'trip_id' | 'status' | 'start_time'>,
         Pick<Vehicle, 'plate_number' | 'vehicle_type' | 'capacity'> {
     route_name: Route['route_name'] | null;
-    driver_first_name: string;
-    driver_last_name: string;
+    driver_name: string;
     passenger_count: number;
     latitude: LocationUpdate['latitude'] | null;
     longitude: LocationUpdate['longitude'] | null;
@@ -32,4 +31,4 @@ export interface ActiveTripRow
  * Identical to ActiveTripRow minus the driver's name - see findPublicActiveTrips
  * in tracking.model.ts for why the personal fields are dropped.
  */
-export type PublicActiveTripRow = Omit<ActiveTripRow, 'driver_first_name' | 'driver_last_name'>;
+export type PublicActiveTripRow = Omit<ActiveTripRow, 'driver_name'>;

@@ -19,10 +19,12 @@ const sections: DocSection[] = [
     {
         heading: 'The Movio app — information you provide',
         paragraphs: [
-            'When you register in the Movio mobile app we collect your name, ' +
-                'matriculation number, email address and, optionally, your phone ' +
-                'number. Your password is stored only as a secure one-way hash — it ' +
-                'is never kept or shown in plain text.',
+            'When you register in the Movio mobile app we collect a username, your ' +
+                'email address and a password. The password is stored only as a ' +
+                'secure one-way hash — it is never kept or shown in plain text.',
+            'You can later add your full name, matriculation number and phone ' +
+                'number to your profile. All three are optional, and you can change ' +
+                'or remove them.',
             'Movio does not ask for or store a profile picture.',
         ],
     },
@@ -47,7 +49,7 @@ const sections: DocSection[] = [
                 'Movio.',
             'For your privacy, this website never displays your Transit Credit ' +
                 'balance or your trip history — the top-up page is deliberately ' +
-                'write-only. The only thing shown back is a first name, so you can ' +
+                'write-only. The only thing shown back is a short name (the first word of your name, or your username), so you can ' +
                 'confirm you are crediting the right person.',
         ],
     },

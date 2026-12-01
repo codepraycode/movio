@@ -88,7 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: AppTextField(
                   label: 'Email',
                   controller: _email,
-                  hint: 'you@futa.edu.ng',
+                  hint: 'you@example.com',
                   prefixIcon: Icons.mail_outline,
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,

@@ -66,26 +66,31 @@ export async function insertTopupTransaction(
 
 // -- Website (no-login) Paystack top-up -------------------------------------
 
-export type IdentifiedUser = Pick<User, 'user_id' | 'first_name' | 'email'>;
+// account_name: the first word of the full name, or the username.
+export type IdentifiedUser = Pick<User, 'user_id' | 'email'> & { account_name: string };
 
 /**
  * Look up an account by matric number OR email (whichever the visitor typed).
- * Returns ONLY user_id / first_name / email — never balance, matric number, or
- * anything else, since this is reachable with no auth (the first name is shown
+ * Returns ONLY user_id / account_name / email — never balance, matric number, or
+ * anything else, since this is reachable with no auth (the name is shown
  * back purely to confirm "you're topping up the right person").
  */
 export async function findUserByIdentifier(identifier: string): Promise<IdentifiedUser | undefined> {
     const result = await query<IdentifiedUser>(
-        `SELECT user_id, first_name, email FROM users WHERE matric_no = $1 OR email = $1`,
+        `SELECT user_id, email, split_part(COALESCE(full_name, username), ' ', 1) AS account_name
+         FROM users WHERE matric_no = upper($1) OR email = lower($1)`,
         [identifier]
     );
     return result.rows[0];
 }
 
 /** Confirmation-name lookup by user_id (used after Paystack verify echoes back the account). */
-export async function findUserBasicById(userId: string): Promise<Pick<User, 'user_id' | 'first_name'> | undefined> {
-    const result = await query<Pick<User, 'user_id' | 'first_name'>>(
-        `SELECT user_id, first_name FROM users WHERE user_id = $1`,
+export async function findUserBasicById(
+    userId: string
+): Promise<Pick<IdentifiedUser, 'user_id' | 'account_name'> | undefined> {
+    const result = await query<Pick<IdentifiedUser, 'user_id' | 'account_name'>>(
+        `SELECT user_id, split_part(COALESCE(full_name, username), ' ', 1) AS account_name
+         FROM users WHERE user_id = $1`,
         [userId]
     );
     return result.rows[0];

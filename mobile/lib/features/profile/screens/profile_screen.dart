@@ -19,6 +19,7 @@ import '../../routes/screens/routes_screen.dart';
 import '../../support/screens/help_screen.dart';
 import '../../trips/screens/my_trips_screen.dart';
 import '../../wallet/screens/credit_history_screen.dart';
+import 'edit_profile_screen.dart';
 
 /// Profile & settings: who's signed in, their account details, shortcuts into
 /// the transit features, and the (confirmed) way out. Replaces the bare logout
@@ -104,6 +105,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       Entrance(child: _IdentityCard(user: user)),
                       const SizedBox(height: AppSpacing.lg),
+                      if (user?.needsProfile ?? false) ...[
+                        Entrance(
+                          child: _CompleteProfileCard(
+                            onTap: () =>
+                                _push(context, const EditProfileScreen()),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
                       Entrance(
                         delay: const Duration(milliseconds: 60),
                         child: _Section(
@@ -115,17 +125,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               value: user?.email ?? '—',
                             ),
                             _InfoRow(
-                              icon: Icons.phone_outlined,
-                              label: 'Phone',
-                              value: (user?.phone?.isNotEmpty ?? false)
-                                  ? user!.phone!
-                                  : 'Not added',
+                              icon: Icons.person_outline_rounded,
+                              label: 'Full name',
+                              value: user?.fullName ?? 'Not added',
                             ),
                             _InfoRow(
                               icon: Icons.badge_outlined,
                               label: 'Matric number',
-                              value: user?.matricNo ?? '—',
-                              mono: true,
+                              value: user?.matricNo ?? 'Not added',
+                              mono: user?.matricNo != null,
+                            ),
+                            _InfoRow(
+                              icon: Icons.phone_outlined,
+                              label: 'Phone',
+                              value: user?.phone ?? 'Not added',
+                            ),
+                            _LinkRow(
+                              icon: Icons.edit_outlined,
+                              label: 'Edit profile',
+                              onTap: () =>
+                                  _push(context, const EditProfileScreen()),
                             ),
                           ],
                         ),
@@ -237,8 +256,7 @@ class _IdentityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name =
-        user == null ? '—' : '${user!.firstName} ${user!.lastName}'.trim();
+    final name = user?.displayName ?? '—';
     final initials = user?.initials ?? '';
     return Container(
       padding: const EdgeInsets.all(AppSpacing.xl),
@@ -294,12 +312,11 @@ class _IdentityCard extends StatelessWidget {
                     borderRadius: AppRadius.brSm,
                   ),
                   child: Text(
-                    (user?.role ?? 'student').toUpperCase(),
+                    '@${user?.username ?? ''}',
                     style: AppTypography.caption.copyWith(
                       color: AppColors.onBrand,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.8,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -307,6 +324,57 @@ class _IdentityCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ─── Invitation to complete the profile ──────────────────────────────────────
+
+class _CompleteProfileCard extends StatelessWidget {
+  const _CompleteProfileCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.brand50,
+      borderRadius: AppRadius.brLg,
+      child: InkWell(
+        borderRadius: AppRadius.brLg,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.brLg,
+            border: Border.all(color: AppColors.brand200),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.person_add_alt_1_rounded,
+                  size: 26, color: AppColors.brand700),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Complete your profile', style: AppTypography.titleMd),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Add your name, and your matric number if you are or were a student.',
+                      style: AppTypography.caption
+                          .copyWith(color: AppColors.brand800),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 22, color: AppColors.brand700),
+            ],
+          ),
+        ),
       ),
     );
   }

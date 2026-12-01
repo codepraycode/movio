@@ -3,8 +3,7 @@ import { VEHICLE_TYPES } from '../../types';
 import type { Vehicle, VehicleType } from '../../types';
 
 export interface VehicleWithDriver extends Vehicle {
-    driver_first_name: string | null;
-    driver_last_name: string | null;
+    driver_name: string | null; // full name, or username until one is added
 }
 
 export class AssignDriverDto {

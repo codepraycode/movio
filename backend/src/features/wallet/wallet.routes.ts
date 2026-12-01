@@ -23,7 +23,7 @@ router.post('/topup-cash', requireAuth, requireRole('transport_personnel'), vali
 // Website (no login) Paystack top-up — deposit-only by design. Looking up by
 // matric/email has no verification step; the worst case is a *misdirected*
 // top-up (a deposit into the wrong wallet), not any data exposure — the lookup
-// only ever returns a first name. See website plan §D and backend/README.md.
+// only ever returns a short name. See website plan §D and backend/README.md.
 router.post('/topup-app/initiate', validateDto(InitiateAppTopupDto), initiateAppTopupController);
 router.post('/topup-app/verify', validateDto(VerifyAppTopupDto), verifyAppTopupController);
 

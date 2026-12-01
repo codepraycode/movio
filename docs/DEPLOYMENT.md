@@ -25,7 +25,7 @@ Infrastructure as code: `render.yaml` (backend), `dashboard/vercel.json` and `we
 | Backend API + Socket.io (+ MQTT bridge later) | Render free web service | A push to `main` changes `backend/**` **and** `backend-ci` passes | `render.yaml` |
 | Admin dashboard | Vercel | A push changes `dashboard/**` | `dashboard/vercel.json` + Vercel project settings |
 | Public website | Vercel | A push changes `website/**` | `website/vercel.json` + Vercel project settings |
-| Database | Supabase free | Never automatic; schema changes are applied by hand (§4.2) | `backend/db/schema.sql` |
+| Database | Supabase free | Never automatic; schema changes are applied by hand (§4.2, §5) | `backend/db/schema.sql` |
 
 ## 2. Decisions
 
@@ -56,22 +56,20 @@ Pushes that touch only `dashboard/`, `website/`, `mobile/`, `firmware/`, `docs/`
 2. Copy the URI. It looks like `postgresql://postgres.<ref>:<password>@aws-1-eu-central-1.pooler.supabase.com:5432/postgres`.
 3. Put the real database password in it. Keep the string out of git and out of chat.
 
-### 4.2 Apply pending schema changes
-Supabase → SQL Editor. Check whether the July migration (guest complaints + Paystack index) is already applied:
-```sql
-SELECT column_name FROM information_schema.columns
-WHERE table_name = 'complaints' AND column_name IN ('category', 'contact_email');
-```
-If that returns fewer than 2 rows, paste and run the `MIGRATION (added 2026-07)` block in `backend/db/schema.sql`.
+### 4.2 Create the tables (or wipe and recreate them)
+Supabase → SQL Editor.
 
-Then check the December migration (TapTrace unit registration):
-```sql
-SELECT column_name FROM information_schema.columns
-WHERE table_name = 'taptrace_devices' AND column_name = 'device_code';
-```
-If that returns no rows, paste and run the `MIGRATION (added 2026-12)` block, from its header to the end of the file. Do this **before** pushing the code: `/api/v1/admin/devices` fails without these columns.
+**New, empty project:** paste and run `backend/db/schema.sql`.
 
-Run only the migration blocks, not the whole file, on an existing database. Both blocks are safe to run twice.
+**Reset an existing database.** This **deletes every account, wallet, card, vehicle, route, trip and complaint. There is no undo.** The website's `waitlist` and `survey_responses` tables are not touched.
+1. Check you are in the right project. If anything is worth keeping, export it first (Table Editor → table → Export as CSV).
+2. Run `backend/db/reset.sql`.
+3. Run `backend/db/schema.sql`.
+4. Optional demo vehicle and route: `backend/db/seed.sql`.
+5. Render → movio-backend → Environment → give `JWT_SECRET` a new long random value. Old login tokens name accounts that no longer exist; this signs them all out.
+6. Register your account in the app, then make it an admin with `backend/db/roles.sql`. Log out and in again.
+
+When a reset ships with new code (a changed schema), do steps 2–4 and push straight away: between the two, the deployed backend doesn't match the database. Then check the Render deploy succeeded, let Vercel rebuild, and install a new APK (`mobile/release.sh`).
 
 ### 4.3 Create the backend on Render
 1. Render dashboard → **New → Blueprint** → connect GitHub → pick `codepraycode/movio`, branch `main`.
@@ -135,7 +133,8 @@ The script points the app at the deployed backend. For another one: `MOVIO_API_U
 | Change an env var | Render → Environment → edit → Save (restarts the service; no rebuild) |
 | Redeploy without a code change | Render → **Manual Deploy → Deploy latest commit** |
 | Roll back | **Preferred:** `git revert <bad-commit> && git push`. It goes through CI like any change and history stays true. **Emergency:** Render → Events → an earlier deploy → **Rollback**, then fix forward with a revert, and check that Auto-Deploy is still enabled in Settings. |
-| Change the schema | Edit `backend/db/schema.sql` (idempotent `IF NOT EXISTS` style), run it in the Supabase SQL Editor **before** pushing code that needs it. |
+| Change the schema | Edit `backend/db/schema.sql` (it creates a fresh database). For a live database with data worth keeping, also write an idempotent `ALTER` script and run it in the Supabase SQL Editor **before** pushing code that needs it. |
+| Make someone an admin / driver | `backend/db/roles.sql` (§4.2 step 6) |
 
 ## 6. Post-deploy check (2 minutes)
 ```bash

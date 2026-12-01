@@ -37,6 +37,9 @@ class ApiRoutes {
   static const String register = '/auth/register';
   static const String login = '/auth/login';
 
+  /// The signed-in user's own profile (JWT-required).
+  static const String me = '/users/me';
+
   /// All currently active trips with their latest known location (JWT-required).
   static const String trackingActive = '/tracking/active';
 

@@ -53,7 +53,7 @@ export async function listTripsWithPassengerCounts(): Promise<TripMonitorRow[]> 
             t.trip_id, t.status, t.start_time, t.end_time,
             v.plate_number, v.vehicle_type, v.capacity,
             r.route_name,
-            u.first_name AS driver_first_name, u.last_name AS driver_last_name,
+            COALESCE(u.full_name, u.username) AS driver_name,
             -- Active trips: students aboard right now. Completed trips: total riders carried.
             COUNT(be.event_id) FILTER (WHERE t.status <> 'active' OR be.alighted_at IS NULL)::int AS passenger_count
         FROM trips t
@@ -61,7 +61,7 @@ export async function listTripsWithPassengerCounts(): Promise<TripMonitorRow[]> 
         JOIN users u ON u.user_id = t.driver_id
         LEFT JOIN routes r ON r.route_id = t.route_id
         LEFT JOIN boarding_events be ON be.trip_id = t.trip_id
-        GROUP BY t.trip_id, v.plate_number, v.vehicle_type, v.capacity, r.route_name, u.first_name, u.last_name
+        GROUP BY t.trip_id, v.plate_number, v.vehicle_type, v.capacity, r.route_name, u.full_name, u.username
         ORDER BY t.start_time DESC
         LIMIT 50
     `);

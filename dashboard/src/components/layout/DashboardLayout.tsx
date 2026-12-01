@@ -99,7 +99,7 @@ export function DashboardLayout() {
                         <div className="flex items-center gap-4">
                             {user && (
                                 <span className="text-sm text-ink/60">
-                                    {user.first_name} {user.last_name}
+                                    {user.full_name ?? user.username}
                                 </span>
                             )}
                             <button

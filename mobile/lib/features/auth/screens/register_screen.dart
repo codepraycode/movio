@@ -5,11 +5,9 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
-import '../../../shared/utils/input_formatters.dart';
 import '../../../shared/utils/validators.dart';
 import '../../../shared/widgets/app_snackbar.dart';
 import '../../../shared/widgets/app_text_field.dart';
-import '../../../shared/widgets/double_back_to_exit.dart';
 import '../../../shared/widgets/entrance.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../legal/legal_content.dart';
@@ -25,17 +23,13 @@ class RegisterScreen extends StatefulWidget {
 
 class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _firstName = TextEditingController();
-  final _lastName = TextEditingController();
-  final _matricNo = TextEditingController();
+  final _username = TextEditingController();
   final _email = TextEditingController();
-  final _phone = TextEditingController();
   final _password = TextEditingController();
-  final _confirm = TextEditingController();
 
   @override
   void dispose() {
-    for (final c in [_firstName, _lastName, _matricNo, _email, _phone, _password, _confirm]) {
+    for (final c in [_username, _email, _password]) {
       c.dispose();
     }
     super.dispose();
@@ -45,18 +39,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 
-    // Build the E.164 phone (+234…) only if the student entered one.
-    final local = nigerianLocalDigits(_phone.text);
-    final phone = local.isEmpty ? null : '+234$local';
-
     final auth = context.read<AuthProvider>();
     final ok = await auth.register(
-      matricNo: _matricNo.text,
-      firstName: _firstName.text,
-      lastName: _lastName.text,
+      username: _username.text,
       email: _email.text,
       password: _password.text,
-      phone: phone,
     );
 
     if (!mounted) return;
@@ -78,127 +65,70 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return w;
     }
 
-    return DoubleBackToExit(
-      child: AuthScaffold(
-        title: 'Create your account',
-        subtitle: 'Register with your FUTA student details',
-        onBack: submitting ? null : () => Navigator.of(context).pop(),
-        form: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              field(AppTextField(
-                label: 'First name',
-                controller: _firstName,
-                hint: 'Enter your first name',
-                prefixIcon: Icons.person_outline,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                validator: (v) => Validators.required(v, field: 'First name'),
-              )),
-              const SizedBox(height: AppSpacing.xl),
-              field(AppTextField(
-                label: 'Last name',
-                controller: _lastName,
-                hint: 'Enter your last name',
-                prefixIcon: Icons.person_outline,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                validator: (v) => Validators.required(v, field: 'Last name'),
-              )),
-              const SizedBox(height: AppSpacing.xl),
-              field(AppTextField(
-                label: 'Matric number',
-                controller: _matricNo,
-                hint: 'ABC/00/0000',
-                prefixIcon: Icons.badge_outlined,
-                textCapitalization: TextCapitalization.characters,
-                textInputAction: TextInputAction.next,
-                inputFormatters: [MatricInputFormatter()],
-                validator: Validators.matricNo,
-              )),
-              const SizedBox(height: AppSpacing.xl),
-              field(AppTextField(
-                label: 'Email',
-                controller: _email,
-                hint: 'you@futa.edu.ng',
-                prefixIcon: Icons.mail_outline,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                validator: Validators.email,
-              )),
-              const SizedBox(height: AppSpacing.xl),
-              field(AppTextField(
-                label: 'Phone (optional)',
-                controller: _phone,
-                hint: '803 123 4567',
-                keyboardType: TextInputType.phone,
-                textInputAction: TextInputAction.next,
-                inputFormatters: [NigerianPhoneFormatter()],
-                validator: Validators.nigerianPhone,
-                prefix: Padding(
-                  padding: const EdgeInsets.only(left: 16, right: 10),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('🇳🇬', style: AppTypography.bodyLg),
-                      const SizedBox(width: 6),
-                      Text('+234', style: AppTypography.dataMd),
-                      const SizedBox(width: 10),
-                      Container(width: 1, height: 22, color: AppColors.line),
-                    ],
-                  ),
-                ),
-              )),
-              const SizedBox(height: AppSpacing.xl),
-              field(AppTextField(
-                label: 'Password',
-                controller: _password,
-                hint: 'At least 6 characters',
-                prefixIcon: Icons.lock_outline,
-                obscure: true,
-                textInputAction: TextInputAction.next,
-                validator: Validators.password,
-              )),
-              const SizedBox(height: AppSpacing.xl),
-              field(AppTextField(
-                label: 'Confirm password',
-                controller: _confirm,
-                hint: 'Re-enter your password',
-                prefixIcon: Icons.lock_outline,
-                obscure: true,
-                textInputAction: TextInputAction.done,
-                validator: (v) => Validators.confirmPassword(v, _password.text),
-                onFieldSubmitted: (_) => _submit(),
-              )),
-              const SizedBox(height: AppSpacing.xl),
-              field(const _ConsentLine()),
-              const SizedBox(height: AppSpacing.lg),
-              field(PrimaryButton(
-                label: 'Create account',
-                loading: submitting,
-                onPressed: _submit,
-              )),
-            ],
-          ),
-        ),
-        footer: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+    return AuthScaffold(
+      title: 'Create your account',
+      subtitle: 'A username, email and password is all you need',
+      onBack: submitting ? null : () => Navigator.of(context).pop(),
+      form: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Already have an account?', style: AppTypography.bodyMd),
-            TextButton(
-              onPressed: submitting ? null : () => Navigator.of(context).pop(),
-              child: Text(
-                'Sign in',
-                style: AppTypography.button.copyWith(
-                  fontSize: 14,
-                  color: AppColors.brand700,
-                ),
-              ),
-            ),
+            field(AppTextField(
+              label: 'Username',
+              controller: _username,
+              hint: 'e.g. ada_obi',
+              prefixIcon: Icons.alternate_email,
+              textInputAction: TextInputAction.next,
+              validator: Validators.username,
+            )),
+            const SizedBox(height: AppSpacing.xl),
+            field(AppTextField(
+              label: 'Email',
+              controller: _email,
+              hint: 'you@example.com',
+              prefixIcon: Icons.mail_outline,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              validator: Validators.email,
+            )),
+            const SizedBox(height: AppSpacing.xl),
+            field(AppTextField(
+              label: 'Password',
+              controller: _password,
+              hint: 'At least 6 characters',
+              prefixIcon: Icons.lock_outline,
+              obscure: true,
+              textInputAction: TextInputAction.done,
+              validator: Validators.password,
+              onFieldSubmitted: (_) => _submit(),
+            )),
+            const SizedBox(height: AppSpacing.xl),
+            field(const _ConsentLine()),
+            const SizedBox(height: AppSpacing.lg),
+            field(PrimaryButton(
+              label: 'Create account',
+              loading: submitting,
+              onPressed: _submit,
+            )),
           ],
         ),
+      ),
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text('Already have an account?', style: AppTypography.bodyMd),
+          TextButton(
+            onPressed: submitting ? null : () => Navigator.of(context).pop(),
+            child: Text(
+              'Sign in',
+              style: AppTypography.button.copyWith(
+                fontSize: 14,
+                color: AppColors.brand700,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

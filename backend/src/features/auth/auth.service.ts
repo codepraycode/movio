@@ -7,44 +7,39 @@ import type { RegisterDto, LoginDto, AuthResult } from './auth.types';
 
 const SALT_ROUNDS = 10;
 
+function tokenFor({ user_id, role, is_admin }: AuthResult['user']): string {
+    return signToken({ user_id, role, is_admin });
+}
+
 /**
- * Self-registration - primarily for students. Creates a user row and an
- * empty Transit Credit wallet in the same transaction.
+ * Self-registration. Creates a user row and an empty Transit Credit wallet in
+ * the same transaction.
  */
 export async function registerUser(data: RegisterDto): Promise<AuthResult> {
-    const finalRole = data.role || 'student';
-    // if (finalRole === 'student' && !data.matric_no) {
-    //     throw new BadRequestError('matric_no is required for student registration');
-    // }
-
     const client = await authModel.pool.connect();
     try {
         await client.query('BEGIN');
 
         const passwordHash = await bcrypt.hash(data.password, SALT_ROUNDS);
         const user = await authModel.insertUser(client, {
-            matric_no: data.matric_no || null,
-            first_name: data.first_name,
-            last_name: data.last_name,
+            username: data.username,
             email: data.email,
-            phone: data.phone || null,
-            role: finalRole,
             passwordHash,
         });
-
-        if (finalRole === 'student') {
-            await authModel.insertWallet(client, user.user_id);
-        }
+        await authModel.insertWallet(client, user.user_id);
 
         await client.query('COMMIT');
 
-        const token = signToken({ user_id: user.user_id, role: user.role });
-        return { user, token };
+        return { user, token: tokenFor(user) };
     } catch (err) {
         await client.query('ROLLBACK');
         if (err instanceof DatabaseError && err.code === '23505') {
-            // unique_violation - duplicate email or matric_no
-            throw new ConflictError('A user with this email or matric number already exists');
+            // unique_violation - say which field, so the user knows what to change
+            throw new ConflictError(
+                err.constraint === 'users_username_key'
+                    ? 'That username is already taken'
+                    : 'An account with this email already exists'
+            );
         }
         throw err;
     } finally {
@@ -53,7 +48,7 @@ export async function registerUser(data: RegisterDto): Promise<AuthResult> {
 }
 
 /**
- * Works for any role (student, driver, transport_personnel, admin).
+ * Works for every account, whatever its role.
  */
 export async function loginUser({ email, password }: LoginDto): Promise<AuthResult> {
     const user = await authModel.findUserByEmail(email);
@@ -66,7 +61,6 @@ export async function loginUser({ email, password }: LoginDto): Promise<AuthResu
         throw new UnauthorizedError('Invalid email or password');
     }
 
-    const token = signToken({ user_id: user.user_id, role: user.role });
     const { password_hash, ...safeUser } = user;
-    return { user: safeUser, token };
+    return { user: safeUser, token: tokenFor(user) };
 }

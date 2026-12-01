@@ -11,7 +11,7 @@ import complaintsRoutes, { adminComplaintsRouter } from './features/complaints/c
 import tripsRoutes, { adminTripsRouter } from './features/trips/trips.routes';
 import { adminReportsRouter } from './features/reports/reports.routes';
 import { adminVehiclesRouter } from './features/vehicles/vehicles.routes';
-import { adminUsersRouter } from './features/users/users.routes';
+import usersRoutes, { adminUsersRouter } from './features/users/users.routes';
 import { adminRoutesRouter, routesRouter } from './features/routes/routes.routes';
 import { adminDevicesRouter } from './features/taptrace/devices.routes';
 
@@ -33,6 +33,7 @@ logger.debug('Health check endpoint mounted');
 
 // Public API routes
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/users', usersRoutes);
 app.use('/api/v1/boarding', boardingRoutes);
 app.use('/api/v1/tracking', trackingRoutes);
 app.use('/api/v1/wallet', walletRoutes);

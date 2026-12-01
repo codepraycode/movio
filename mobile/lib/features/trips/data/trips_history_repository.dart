@@ -34,8 +34,6 @@ class BoardedTrip {
   factory BoardedTrip.fromJson(Map<String, dynamic> json) {
     DateTime? toDate(dynamic v) =>
         v == null ? null : DateTime.tryParse('$v')?.toLocal();
-    final first = (json['driver_first_name'] as String?) ?? '';
-    final last = (json['driver_last_name'] as String?) ?? '';
     return BoardedTrip(
       eventId: json['event_id'] as String,
       tripId: json['trip_id'] as String,
@@ -45,7 +43,7 @@ class BoardedTrip {
       plateNumber: (json['plate_number'] as String?) ?? '—',
       vehicleType: (json['vehicle_type'] as String?) ?? 'bus',
       routeName: json['route_name'] as String?,
-      driverName: '$first $last'.trim(),
+      driverName: (json['driver_name'] as String?) ?? '',
     );
   }
 }

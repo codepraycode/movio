@@ -61,6 +61,5 @@ export interface ComplaintWithStudent {
     created_at: Date;
     // null for a guest submission (student_id is null) — the admin UI shows
     // "Guest — <email/phone>" in that case.
-    first_name: string | null;
-    last_name: string | null;
+    student_name: string | null;
 }

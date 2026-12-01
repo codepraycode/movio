@@ -1,16 +1,17 @@
 import type { PoolClient } from 'pg';
 import { query, pool } from '../../config/db';
-import type { BoardingEvent, NfcCredential, TransitWallet, User } from '../../types';
+import type { BoardingEvent, NfcCredential, TransitWallet } from '../../types';
 import type { StudentTripRow } from './boarding.types';
 
 export { pool };
 
 export type ActiveCredential = Pick<NfcCredential, 'credential_id' | 'user_id' | 'is_active'> &
-    Pick<User, 'first_name' | 'last_name'>;
+    { display_name: string };
 
 export async function findActiveCredentialByUid(uid: string): Promise<ActiveCredential | undefined> {
     const result = await query<ActiveCredential>(
-        `SELECT c.credential_id, c.user_id, c.is_active, u.first_name, u.last_name
+        `SELECT c.credential_id, c.user_id, c.is_active,
+                COALESCE(u.full_name, u.username) AS display_name
          FROM nfc_credentials c
          JOIN users u ON u.user_id = c.user_id
          WHERE c.nfc_uid = $1`,
@@ -102,7 +103,7 @@ export async function findTripHistoryByStudent(studentId: string, limit = 100): 
                 t.status AS trip_status,
                 v.plate_number, v.vehicle_type,
                 r.route_name,
-                d.first_name AS driver_first_name, d.last_name AS driver_last_name
+                COALESCE(d.full_name, d.username) AS driver_name
          FROM boarding_events be
          JOIN trips t ON t.trip_id = be.trip_id
          JOIN vehicles v ON v.vehicle_id = t.vehicle_id

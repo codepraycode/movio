@@ -49,6 +49,23 @@ class ApiClient {
     return (data as Map<String, dynamic>?) ?? const {};
   }
 
+  /// PATCH [path] with a JSON [body]. Returns the decoded `data` object.
+  Future<Map<String, dynamic>> patch(
+    String path, {
+    required Map<String, dynamic> body,
+    String? token,
+  }) async {
+    final data = await _send(
+      () => _http.patch(
+        _uri(path),
+        headers: _headers(token),
+        body: jsonEncode(body),
+      ),
+      authed: token != null,
+    );
+    return (data as Map<String, dynamic>?) ?? const {};
+  }
+
   /// GET [path]. Returns the decoded `data` object.
   Future<Map<String, dynamic>> get(String path, {String? token}) async {
     final data = await _send(

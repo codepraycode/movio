@@ -42,12 +42,12 @@ export class VerifyAppTopupDto {
 export interface InitiateAppTopupResult {
     access_code: string;
     reference: string;
-    first_name: string; // shown back for confirmation — nothing else about the account is leaked
+    account_name: string; // shown back for confirmation — nothing else about the account is leaked
     credits: number; // how many Transit Credits this amount buys
 }
 
 export interface VerifyAppTopupResult {
     credits_added: number;
     balance_credits: number;
-    first_name: string;
+    account_name: string;
 }

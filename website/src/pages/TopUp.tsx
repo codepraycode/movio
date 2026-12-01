@@ -51,7 +51,7 @@ export function TopUp() {
     const [paying, setPaying] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [session, setSession] = useState<InitiateTopupResult | null>(null)
-    const [receipt, setReceipt] = useState<{ first_name: string; credits_added: number } | null>(null)
+    const [receipt, setReceipt] = useState<{ account_name: string; credits_added: number } | null>(null)
 
     const amountNaira = useMemo(() => {
         if (customMode) {
@@ -103,7 +103,7 @@ export function TopUp() {
                     try {
                         const verified = await verifyTopup(session.reference)
                         setReceipt({
-                            first_name: verified.first_name,
+                            account_name: verified.account_name,
                             credits_added: verified.credits_added || session.credits,
                         })
                         setStep('done')
@@ -207,7 +207,7 @@ export function TopUp() {
                         <p className="mt-2 flex items-center gap-1.5 text-xs text-neutral-500">
                             <Lock className="h-3.5 w-3.5" />
                             We only use this to find the right wallet. Nothing about the account is
-                            shown back except a first name to confirm.
+                            shown back except a short name to confirm.
                         </p>
                     </div>
 
@@ -299,7 +299,7 @@ export function TopUp() {
                             </p>
                             <p className="mt-1 flex items-center gap-2 text-2xl font-bold">
                                 <BadgeCheck className="h-6 w-6" />
-                                {session.first_name}
+                                {session.account_name}
                             </p>
                         </div>
                         <div className="space-y-3 bg-white px-6 py-6">
@@ -354,7 +354,7 @@ export function TopUp() {
                             <p className="text-brand-800 mt-2">
                                 <span className="font-semibold">{receipt.credits_added}</span>{' '}
                                 {receipt.credits_added === 1 ? 'credit' : 'credits'} added to{' '}
-                                <span className="font-semibold">{receipt.first_name}</span>’s Movio
+                                <span className="font-semibold">{receipt.account_name}</span>’s Movio
                                 wallet.
                             </p>
                         </div>

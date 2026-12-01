@@ -19,7 +19,7 @@ export async function authenticateBoarding(
         return { success: false, reason: 'unrecognized_or_inactive_card' };
     }
 
-    const studentName = `${credential.first_name} ${credential.last_name}`;
+    const studentName = credential.display_name;
 
     // 2. Toggle: if this student already has an open boarding event on this trip,
     // the tap is a tap-out - close the event, no wallet involvement (fare is a

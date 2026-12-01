@@ -4,7 +4,7 @@ import type { VehicleWithDriver } from './vehicles.types';
 
 export async function listVehiclesWithDriver(): Promise<VehicleWithDriver[]> {
     const result = await query<VehicleWithDriver>(`
-        SELECT v.*, u.first_name AS driver_first_name, u.last_name AS driver_last_name
+        SELECT v.*, COALESCE(u.full_name, u.username) AS driver_name
         FROM vehicles v
         LEFT JOIN users u ON u.user_id = v.assigned_driver_id
         ORDER BY v.plate_number
@@ -14,7 +14,7 @@ export async function listVehiclesWithDriver(): Promise<VehicleWithDriver[]> {
 
 export async function findVehicleWithDriverById(vehicleId: string): Promise<VehicleWithDriver | undefined> {
     const result = await query<VehicleWithDriver>(
-        `SELECT v.*, u.first_name AS driver_first_name, u.last_name AS driver_last_name
+        `SELECT v.*, COALESCE(u.full_name, u.username) AS driver_name
          FROM vehicles v
          LEFT JOIN users u ON u.user_id = v.assigned_driver_id
          WHERE v.vehicle_id = $1`,

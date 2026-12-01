@@ -107,9 +107,8 @@ export interface Complaint {
     contact_email: string | null
     contact_phone: string | null
     created_at: string
-    // null for a guest submission.
-    first_name: string | null
-    last_name: string | null
+    // full name, or username until one is added; null for a guest submission.
+    student_name: string | null
 }
 
 export function getComplaints(status?: ComplaintStatus): Promise<Complaint[]> {
@@ -154,8 +153,7 @@ export interface Vehicle {
     capacity: number
     is_active: boolean
     assigned_driver_id: string | null
-    driver_first_name: string | null
-    driver_last_name: string | null
+    driver_name: string | null
 }
 
 export function getVehicles(): Promise<Vehicle[]> {
@@ -240,8 +238,8 @@ export function acceptDeviceHardware(deviceId: string): Promise<TapTraceDevice> 
 
 export interface DriverUser {
     user_id: string
-    first_name: string
-    last_name: string
+    username: string
+    full_name: string | null
     email: string
     role: string
 }
@@ -292,8 +290,7 @@ export interface TripMonitorRow {
     vehicle_type: VehicleType
     capacity: number
     route_name: string | null
-    driver_first_name: string
-    driver_last_name: string
+    driver_name: string
     passenger_count: number
 }
 

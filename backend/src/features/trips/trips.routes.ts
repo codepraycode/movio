@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { startTrip, endTrip, listTrips } from './trips.controller';
-import { requireAuth, requireRole } from '../../shared/middlewares/auth.middleware';
+import { requireAuth, requireRole, requireAdmin } from '../../shared/middlewares/auth.middleware';
 import { validateDto } from '../../shared/middlewares/validate.middleware';
 import { TripStartDto } from './trips.types';
 
@@ -16,4 +16,4 @@ export default router;
 // Kept in this feature module rather than a separate `admin` feature folder,
 // same pattern as adminComplaintsRouter/adminReportsRouter.
 export const adminTripsRouter = Router();
-adminTripsRouter.get('/', requireAuth, requireRole('admin'), listTrips);
+adminTripsRouter.get('/', requireAuth, requireAdmin, listTrips);

@@ -5,6 +5,9 @@
 -- inside transactions). CHECK constraints give the same guarantee and are easy to
 -- change with a single migration. This is a deliberate implementation decision you
 -- can mention in Chapter 4 if asked.
+--
+-- This file creates a FRESH database. To wipe an existing one first, run
+-- db/reset.sql, then this file (docs/DEPLOYMENT.md §4.2).
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto; -- for gen_random_uuid()
 
@@ -13,13 +16,19 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto; -- for gen_random_uuid()
 -- ============================================================
 CREATE TABLE IF NOT EXISTS users (
     user_id       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    matric_no     VARCHAR(20) UNIQUE,          -- required for students, null for others
-    first_name    VARCHAR(100) NOT NULL,
-    last_name     VARCHAR(100) NOT NULL,
-    email         VARCHAR(255) UNIQUE NOT NULL,
-    phone         VARCHAR(20),
-    role          VARCHAR(20) NOT NULL CHECK (role IN ('student', 'driver', 'transport_personnel', 'admin')),
+    -- Sign-up asks for these three only. The backend lowercases both names, so
+    -- "Ada" and "ada" can't be two accounts.
+    username      VARCHAR(30) UNIQUE NOT NULL CHECK (username ~ '^[a-z0-9_.]{3,30}$'),
+    email         VARCHAR(255) UNIQUE NOT NULL CHECK (email = lower(email)),
     password_hash VARCHAR(255) NOT NULL,
+    -- Added later from the profile screen. All optional: not every user is a student.
+    full_name     VARCHAR(150),
+    matric_no     VARCHAR(30) UNIQUE, -- typed by the user, NOT verified. No fixed format (undergraduate, postgraduate...)
+    phone         VARCHAR(20),
+    -- What the account does in the transport service.
+    role          VARCHAR(20) NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'driver', 'transport_personnel')),
+    -- Dashboard access, on top of the role. Only ever set by hand (db/roles.sql).
+    is_admin      BOOLEAN NOT NULL DEFAULT false,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -34,7 +43,7 @@ CREATE TABLE IF NOT EXISTS nfc_credentials (
     is_active       BOOLEAN NOT NULL DEFAULT true,
     registered_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX idx_nfc_credentials_uid ON nfc_credentials(nfc_uid);
+CREATE INDEX IF NOT EXISTS idx_nfc_credentials_uid ON nfc_credentials(nfc_uid);
 
 -- ============================================================
 -- VEHICLES
@@ -63,11 +72,28 @@ CREATE TABLE IF NOT EXISTS routes (
 -- ============================================================
 CREATE TABLE IF NOT EXISTS taptrace_devices (
     device_id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    vehicle_id        UUID REFERENCES vehicles(vehicle_id),
-    sim_number        VARCHAR(20),
-    firmware_version  VARCHAR(20),
-    last_seen         TIMESTAMPTZ
+    -- The unit's name ("taptrace-01"): used in its MQTT topics and broker token,
+    -- and written on the box. No "/", "+", "#" or spaces.
+    device_code      VARCHAR(32) NOT NULL
+        CONSTRAINT taptrace_devices_code_check CHECK (device_code ~ '^[a-z0-9-]{3,32}$'),
+    vehicle_id       UUID REFERENCES vehicles(vehicle_id),
+    sim_number       VARCHAR(20),
+    firmware_version VARCHAR(20),
+    last_seen        TIMESTAMPTZ,
+    -- Hardware IDs recognise the physical parts. They are NOT secrets and never
+    -- grant access; the broker token does that.
+    hardware_mac     VARCHAR(17), -- ESP32, AA:BB:CC:DD:EE:FF
+    modem_imei       VARCHAR(20), -- SIM7070G
+    sim_iccid        VARCHAR(22), -- SIM card
+    -- Reported IDs that differ from the saved ones, waiting for an admin to accept.
+    pending_hardware JSONB,
+    is_active        BOOLEAN NOT NULL DEFAULT true,
+    registered_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_code_idx ON taptrace_devices (device_code);
+-- A vehicle carries at most one active reader (units with no vehicle are not limited).
+CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_one_active_per_vehicle
+    ON taptrace_devices (vehicle_id) WHERE is_active;
 
 -- ============================================================
 -- TRIPS
@@ -82,7 +108,7 @@ CREATE TABLE IF NOT EXISTS trips (
     end_time    TIMESTAMPTZ,
     status      VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'cancelled'))
 );
-CREATE INDEX idx_trips_status ON trips(status);
+CREATE INDEX IF NOT EXISTS idx_trips_status ON trips(status);
 
 -- ============================================================
 -- LOCATION UPDATES
@@ -94,7 +120,7 @@ CREATE TABLE IF NOT EXISTS location_updates (
     longitude   DECIMAL(11,8) NOT NULL,
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX idx_location_updates_trip ON location_updates(trip_id);
+CREATE INDEX IF NOT EXISTS idx_location_updates_trip ON location_updates(trip_id);
 
 -- ============================================================
 -- TRANSIT WALLETS
@@ -117,6 +143,9 @@ CREATE TABLE IF NOT EXISTS credit_transactions (
     reference      VARCHAR(100),
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Stops a repeated Paystack verify (page refresh, retry) from crediting one payment twice.
+CREATE UNIQUE INDEX IF NOT EXISTS credit_transactions_topup_app_reference_idx
+    ON credit_transactions (reference) WHERE type = 'topup_app';
 
 -- ============================================================
 -- BOARDING EVENTS
@@ -131,19 +160,27 @@ CREATE TABLE IF NOT EXISTS boarding_events (
     latitude      DECIMAL(10,8),
     longitude     DECIMAL(11,8)
 );
-CREATE INDEX idx_boarding_events_student ON boarding_events(student_id);
-CREATE INDEX idx_boarding_events_trip ON boarding_events(trip_id);
+CREATE INDEX IF NOT EXISTS idx_boarding_events_student ON boarding_events(student_id);
+CREATE INDEX IF NOT EXISTS idx_boarding_events_trip ON boarding_events(trip_id);
 
 -- ============================================================
 -- COMPLAINTS
 -- ============================================================
 CREATE TABLE IF NOT EXISTS complaints (
-    complaint_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    student_id   UUID NOT NULL REFERENCES users(user_id),
-    trip_id      UUID REFERENCES trips(trip_id),
-    description  TEXT NOT NULL,
-    status       VARCHAR(20) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'under_review', 'resolved')),
-    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    complaint_id  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    student_id    UUID REFERENCES users(user_id), -- null for a guest (website, no login)
+    trip_id       UUID REFERENCES trips(trip_id),
+    description   TEXT NOT NULL,
+    status        VARCHAR(20) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'under_review', 'resolved')),
+    category      VARCHAR(20) NOT NULL DEFAULT 'complaint'
+        CONSTRAINT complaints_category_check CHECK (category IN ('complaint', 'account_deletion')),
+    contact_email VARCHAR(255),
+    contact_phone VARCHAR(20),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Every complaint must be traceable to someone: a logged-in user (mobile app)
+    -- OR a contact email/phone (guest, website).
+    CONSTRAINT complaints_identity_check
+        CHECK (student_id IS NOT NULL OR contact_email IS NOT NULL OR contact_phone IS NOT NULL)
 );
 
 -- ============================================================
@@ -175,84 +212,3 @@ ALTER TABLE transit_wallets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE credit_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE boarding_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE complaints ENABLE ROW LEVEL SECURITY;
-
--- ============================================================
--- MIGRATION (added 2026-07): guest complaints + Paystack app top-up
--- ============================================================
--- Idempotent (safe to re-run), matching the convention used in
--- website/supabase/schema.sql. Run this against the live Supabase instance
--- once — the new wallet/complaints queries below will 500 until it's applied.
-
--- 1) Complaints: allow submission with no MovIO account (website, no login).
-ALTER TABLE complaints ALTER COLUMN student_id DROP NOT NULL;
-ALTER TABLE complaints ADD COLUMN IF NOT EXISTS category VARCHAR(20) NOT NULL DEFAULT 'complaint';
-ALTER TABLE complaints ADD COLUMN IF NOT EXISTS contact_email VARCHAR(255);
-ALTER TABLE complaints ADD COLUMN IF NOT EXISTS contact_phone VARCHAR(20);
-
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM information_schema.constraint_column_usage
-        WHERE table_name = 'complaints' AND constraint_name = 'complaints_category_check'
-    ) THEN
-        ALTER TABLE complaints ADD CONSTRAINT complaints_category_check
-            CHECK (category IN ('complaint', 'account_deletion'));
-    END IF;
-
-    IF NOT EXISTS (
-        SELECT 1 FROM information_schema.constraint_column_usage
-        WHERE table_name = 'complaints' AND constraint_name = 'complaints_identity_check'
-    ) THEN
-        -- Every complaint must be traceable to someone: a logged-in student
-        -- (mobile app) OR a contact email/phone (guest, website).
-        ALTER TABLE complaints ADD CONSTRAINT complaints_identity_check
-            CHECK (student_id IS NOT NULL OR contact_email IS NOT NULL OR contact_phone IS NOT NULL);
-    END IF;
-END $$;
-
--- 2) Paystack app top-up idempotency: `type = 'topup_app'` already fits the
---    existing credit_transactions.type CHECK constraint - no column changes
---    needed. This partial unique index stops a repeated verify call (page
---    refresh, retry) from crediting the same payment twice.
-CREATE UNIQUE INDEX IF NOT EXISTS credit_transactions_topup_app_reference_idx
-    ON credit_transactions (reference) WHERE type = 'topup_app';
-
--- ============================================================
--- MIGRATION (added 2026-12): TapTrace registration
--- ============================================================
--- Idempotent (safe to re-run). Run this block in the Supabase SQL Editor BEFORE
--- deploying the code that uses these columns.
-
--- device_code  = the unit's name ("taptrace-01"): used in its MQTT topics and
---                broker token, and written on the box.
--- hardware IDs = recognise the physical parts. They are NOT secrets and never
---                grant access; the broker token does that.
-ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS device_code      VARCHAR(32);
-ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS hardware_mac     VARCHAR(17); -- ESP32, AA:BB:CC:DD:EE:FF
-ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS modem_imei       VARCHAR(20); -- SIM7070G
-ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS sim_iccid        VARCHAR(22); -- SIM card
--- Reported IDs that differ from the saved ones, waiting for an admin to accept.
-ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS pending_hardware JSONB;
-ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS is_active        BOOLEAN NOT NULL DEFAULT true;
-ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS registered_at    TIMESTAMPTZ NOT NULL DEFAULT now();
-
--- Give any rows that existed before this migration a placeholder name.
-UPDATE taptrace_devices SET device_code = 'legacy-' || left(device_id::text, 8) WHERE device_code IS NULL;
-ALTER TABLE taptrace_devices ALTER COLUMN device_code SET NOT NULL;
-
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM information_schema.constraint_column_usage
-        WHERE table_name = 'taptrace_devices' AND constraint_name = 'taptrace_devices_code_check'
-    ) THEN
-        -- The code goes into MQTT topics, so no "/", "+", "#" or spaces.
-        ALTER TABLE taptrace_devices ADD CONSTRAINT taptrace_devices_code_check
-            CHECK (device_code ~ '^[a-z0-9-]{3,32}$');
-    END IF;
-END $$;
-
-CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_code_idx ON taptrace_devices (device_code);
--- A vehicle carries at most one active reader (units with no vehicle are not limited).
-CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_one_active_per_vehicle
-    ON taptrace_devices (vehicle_id) WHERE is_active;

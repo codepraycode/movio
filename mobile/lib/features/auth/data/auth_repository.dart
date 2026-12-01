@@ -9,26 +9,34 @@ class AuthRepository {
 
   final ApiClient _client;
 
-  /// POST /auth/register. `role` is intentionally omitted — the backend defaults
-  /// new self-registrations to `student` (and creates the Transit wallet in the
-  /// same transaction). A client shouldn't get to pick its own role.
+  /// POST /auth/register. Only these three: name, matric number and phone are
+  /// added later with [updateProfile]. The backend creates the Transit wallet.
   Future<AuthResult> register({
-    required String matricNo,
-    required String firstName,
-    required String lastName,
+    required String username,
     required String email,
     required String password,
-    String? phone,
   }) async {
     final data = await _client.post(ApiRoutes.register, body: {
-      'matric_no': matricNo.trim(),
-      'first_name': firstName.trim(),
-      'last_name': lastName.trim(),
+      'username': username.trim().toLowerCase(),
       'email': email.trim().toLowerCase(),
       'password': password,
-      if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
     });
     return AuthResult.fromJson(data);
+  }
+
+  /// PATCH /users/me. An empty string clears that field.
+  Future<AuthUser> updateProfile(
+    String token, {
+    required String fullName,
+    required String matricNo,
+    required String phone,
+  }) async {
+    final data = await _client.patch(ApiRoutes.me, token: token, body: {
+      'full_name': fullName.trim(),
+      'matric_no': matricNo.trim(),
+      'phone': phone.trim(),
+    });
+    return AuthUser.fromJson(data);
   }
 
   /// POST /auth/login.

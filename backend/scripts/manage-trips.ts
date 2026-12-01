@@ -41,7 +41,7 @@ async function listTrips(showAll: boolean): Promise<void> {
         status: t.status,
         vehicle: t.plate_number,
         route: t.route_name ?? '—',
-        driver: `${t.driver_first_name} ${t.driver_last_name}`,
+        driver: t.driver_name,
         passengers: `${t.passenger_count}/${t.capacity}`,
         started: t.start_time,
     }));
@@ -70,10 +70,10 @@ async function listVehicles(): Promise<void> {
 async function listDrivers(): Promise<void> {
     const drivers = await usersModel.listUsersByRole('driver');
     if (drivers.length === 0) {
-        console.log('No drivers registered yet - register one via POST /api/v1/auth/register with role=driver first.');
+        console.log('No drivers yet - register an account, then make it a driver (db/roles.sql).');
         return;
     }
-    console.table(drivers.map((d) => ({ user_id: d.user_id, name: `${d.first_name} ${d.last_name}`, email: d.email })));
+    console.table(drivers.map((d) => ({ user_id: d.user_id, name: d.full_name ?? d.username, email: d.email })));
 }
 
 async function startTrip(
@@ -92,13 +92,13 @@ async function startTrip(
         const drivers = await usersModel.listUsersByRole('driver');
         if (drivers.length === 0) {
             console.error(
-                'No drivers exist and none was given. Register one first (role=driver) or pass a driver_id explicitly.'
+                'No drivers exist and none was given. Make an account a driver (db/roles.sql) or pass a driver_id.'
             );
             process.exitCode = 1;
             return;
         }
         resolvedDriverId = drivers[0].user_id;
-        console.log(`No driver_id given - using ${drivers[0].first_name} ${drivers[0].last_name} (${resolvedDriverId})`);
+        console.log(`No driver_id given - using ${drivers[0].full_name ?? drivers[0].username} (${resolvedDriverId})`);
     }
 
     const active = await tripsModel.findActiveTripByVehicle(vehicleId);

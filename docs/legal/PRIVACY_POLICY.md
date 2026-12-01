@@ -13,8 +13,9 @@ what the app needs to run — and deliberately do not collect a profile photo.
 
 ## Information you provide
 
-When you register we collect your name, matriculation number, email address and,
-optionally, your phone number. Your password is stored only as a secure one-way
+When you register we collect a username, your email address and a password. You
+can later add your full name, matriculation number and phone number; all three
+are optional. Your password is stored only as a secure one-way
 hash — it is never kept or shown in plain text.
 
 MovIO does not ask for or store a profile picture.
