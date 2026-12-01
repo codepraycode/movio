@@ -62,7 +62,7 @@ const available = [
     {
         icon: Wallet,
         title: 'Transit Credit top-up',
-        text: 'Add credit by matric number or email, no login. One credit is one boarding.',
+        text: 'Add credit by username, matric number or email, no login. One credit is one boarding.',
         to: '/topup',
         cta: 'Top up now',
     },

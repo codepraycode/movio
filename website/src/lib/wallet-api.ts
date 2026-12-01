@@ -1,6 +1,6 @@
 /**
  * Website Transit Credit top-up — talks to the backend's no-login Paystack
- * endpoints. Deposit-only by design: we identify the account by matric/email
+ * endpoints. Deposit-only by design: we identify the account by username/matric/email
  * and only ever get a short account name back (never a balance or history).
  */
 import { postJson } from './backend'
@@ -25,10 +25,16 @@ export interface VerifyTopupResult {
     account_name: string
 }
 
-export function initiateTopup(identifier: string, amountNaira: number): Promise<InitiateTopupResult> {
+/** `payerEmail` is the person paying (for Paystack's receipt), not the account's. */
+export function initiateTopup(
+    identifier: string,
+    amountNaira: number,
+    payerEmail: string,
+): Promise<InitiateTopupResult> {
     return postJson<InitiateTopupResult>('/wallet/topup-app/initiate', {
         identifier: identifier.trim(),
         amount_naira: amountNaira,
+        payer_email: payerEmail.trim(),
     })
 }
 

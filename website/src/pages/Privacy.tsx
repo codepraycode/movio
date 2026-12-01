@@ -1,6 +1,6 @@
 import { LegalLayout, type DocSection } from '@/components/LegalLayout'
 
-const LAST_UPDATED = '7 July 2026'
+const LAST_UPDATED = '1 December 2026'
 
 const sections: DocSection[] = [
     {
@@ -43,10 +43,12 @@ const sections: DocSection[] = [
         heading: 'Topping up on this website',
         paragraphs: [
             'If you top up Transit Credit on this website, we look up your account ' +
-                'by the matriculation number or email you type, process the payment ' +
+                'by the username, matriculation number or email you type, process the payment ' +
                 'through Paystack, and add the credits to that account. Card details ' +
                 'are entered directly with Paystack and are never seen or stored by ' +
-                'MovIO.',
+                'MovIO. We also ask for your own email address and pass it to ' +
+                'Paystack for your receipt; MovIO doesn’t save it, and the account ' +
+                'holder’s email is not shared with whoever is paying.',
             'For your privacy, this website never displays your Transit Credit ' +
                 'balance or your trip history — the top-up page is deliberately ' +
                 'write-only. The only thing shown back is a short name (the first word of your name, or your username), so you can ' +

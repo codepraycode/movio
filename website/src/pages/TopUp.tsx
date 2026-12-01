@@ -42,6 +42,7 @@ export function TopUp() {
 
     // Step 1 inputs
     const [identifier, setIdentifier] = useState('')
+    const [payerEmail, setPayerEmail] = useState('')
     const [credits, setCredits] = useState(3)
     const [customNaira, setCustomNaira] = useState('')
     const [customMode, setCustomMode] = useState(false)
@@ -70,17 +71,21 @@ export function TopUp() {
         setError(null)
 
         if (!identifier.trim()) {
-            setError('Enter your matric number or email.')
+            setError('Enter your username, matric number or email.')
             return
         }
         if (!amountValid) {
             setError(`The minimum top-up is ${naira(FARE_NAIRA)} (one Transit Credit).`)
             return
         }
+        if (!payerEmail.trim()) {
+            setError('Enter your email for the receipt.')
+            return
+        }
 
         setInitiating(true)
         try {
-            const result = await initiateTopup(identifier, amountNaira)
+            const result = await initiateTopup(identifier, amountNaira, payerEmail)
             setSession(result)
             setStep('confirm')
         } catch (err) {
@@ -148,9 +153,9 @@ export function TopUp() {
             eyebrow="Transit Credit"
             icon={<Wallet className="h-7 w-7" />}
             title="Top up your Transit Credit"
-            subtitle="Add credits to a MovIO wallet without logging in — just your matric number or email. One credit is one boarding."
+            subtitle="Add credits to a MovIO wallet without logging in — just your username, matric number or email. One credit is one boarding."
             seoTitle="Top up Transit Credit — MovIO | FUTA"
-            seoDescription="Add Transit Credit to your MovIO wallet by matric number or email. Secure Paystack payment, no login required."
+            seoDescription="Add Transit Credit to your MovIO wallet by username, matric number or email. Secure Paystack payment, no login required."
             path="/topup"
         >
             {/* Stepper */}
@@ -195,13 +200,17 @@ export function TopUp() {
             {step === 'identify' && (
                 <form onSubmit={handleIdentify} className="space-y-6">
                     <div className="rounded-2xl border border-neutral-200 bg-white p-6">
-                        <Label htmlFor="identifier">Matric number or email</Label>
+                        <Label htmlFor="identifier">Username, matric number or email</Label>
                         <Input
                             id="identifier"
                             value={identifier}
                             onChange={(e) => setIdentifier(e.target.value)}
-                            placeholder="e.g. CSC/17/1234 or you@futa.edu.ng"
+                            placeholder="e.g. ada_obi or CSC/17/1234"
                             autoComplete="off"
+                            // Phone keyboards would otherwise "correct" a username.
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
                             autoFocus
                         />
                         <p className="mt-2 flex items-center gap-1.5 text-xs text-neutral-500">
@@ -276,6 +285,22 @@ export function TopUp() {
                                 </p>
                             </div>
                         )}
+                    </div>
+
+                    <div className="rounded-2xl border border-neutral-200 bg-white p-6">
+                        <Label htmlFor="payer-email">Your email, for the receipt</Label>
+                        <Input
+                            id="payer-email"
+                            type="email"
+                            value={payerEmail}
+                            onChange={(e) => setPayerEmail(e.target.value)}
+                            placeholder="you@example.com"
+                            autoComplete="email"
+                        />
+                        <p className="mt-2 text-xs text-neutral-500">
+                            Paystack sends your receipt here. It doesn’t change whose wallet gets
+                            the credits.
+                        </p>
                     </div>
 
                     {error && <ErrorNote>{error}</ErrorNote>}

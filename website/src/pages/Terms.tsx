@@ -1,6 +1,6 @@
 import { LegalLayout, type DocSection } from '@/components/LegalLayout'
 
-const LAST_UPDATED = '7 July 2026'
+const LAST_UPDATED = '1 December 2026'
 
 const sections: DocSection[] = [
     {
@@ -31,7 +31,7 @@ const sections: DocSection[] = [
                 'by paying, you also agree to Paystack’s own terms (paystack.com/terms). ' +
                 'MovIO does not receive or store your card details.',
             'Because topping up on this website does not require a login, you identify ' +
-                'the account by the matriculation number or email you enter. Please ' +
+                'the account by the username, matriculation number or email you enter. Please ' +
                 'check it carefully: if you enter the wrong identifier, the credits may ' +
                 'be added to the wrong account, and there is no automatic reversal. ' +
                 'This is the honest trade-off of the no-login convenience — contact us ' +
