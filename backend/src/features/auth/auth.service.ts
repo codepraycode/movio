@@ -27,6 +27,10 @@ export async function registerUser(data: RegisterDto): Promise<AuthResult> {
     try {
         await client.query('BEGIN');
 
+        if (await authModel.isMatricNumber(client, data.username)) {
+            throw new ConflictError('That username is already taken');
+        }
+
         const passwordHash = await hashPassword(data.password);
         const user = await authModel.insertUser(client, {
             username: data.username,

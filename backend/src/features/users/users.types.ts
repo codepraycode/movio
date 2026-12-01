@@ -1,5 +1,5 @@
 import { Transform, type TransformFnParams } from 'class-transformer';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import type { User } from '../../types';
 
 /** Trim; an empty string means "clear this field". */
@@ -25,6 +25,8 @@ export class UpdateProfileDto {
     @IsOptional()
     @IsString()
     @MaxLength(30)
+    // "@" would let a matric number look like an email or an @username.
+    @Matches(/^[^@]*$/, { message: 'matric_no must not contain "@"' })
     matric_no?: string | null;
 
     @Transform(emptyToNull)

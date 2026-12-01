@@ -67,28 +67,35 @@ export async function insertTopupTransaction(
 // -- Website (no-login) Paystack top-up -------------------------------------
 
 // account_name: the first word of the full name, or the username.
-export type IdentifiedUser = Pick<User, 'user_id' | 'email'> & { account_name: string };
+export type IdentifiedUser = Pick<User, 'user_id'> & { account_name: string };
+
+/** What to search for in each column; null means "don't search this one". */
+export interface AccountSearch {
+    username: string | null;
+    email: string | null;
+    matricNo: string | null;
+}
 
 /**
- * Look up an account by matric number OR email (whichever the visitor typed).
- * Returns ONLY user_id / account_name / email — never balance, matric number, or
- * anything else, since this is reachable with no auth (the name is shown
- * back purely to confirm "you're topping up the right person").
+ * Accounts matching a top-up identifier. Returns ONLY user_id / account_name —
+ * never email, balance, matric number, or anything else, since this is reachable
+ * with no auth (the name is shown back purely to confirm "you're topping up the
+ * right person"). Up to two rows, so the caller can tell "found" from "ambiguous".
+ * A null parameter matches nothing, because `column = NULL` is never true in SQL.
  */
-export async function findUserByIdentifier(identifier: string): Promise<IdentifiedUser | undefined> {
+export async function findUsersByIdentifier(search: AccountSearch): Promise<IdentifiedUser[]> {
     const result = await query<IdentifiedUser>(
-        `SELECT user_id, email, split_part(COALESCE(full_name, username), ' ', 1) AS account_name
-         FROM users WHERE matric_no = upper($1) OR email = lower($1)`,
-        [identifier]
+        `SELECT user_id, split_part(COALESCE(full_name, username), ' ', 1) AS account_name
+         FROM users WHERE username = $1 OR email = $2 OR matric_no = $3
+         LIMIT 2`,
+        [search.username, search.email, search.matricNo]
     );
-    return result.rows[0];
+    return result.rows;
 }
 
 /** Confirmation-name lookup by user_id (used after Paystack verify echoes back the account). */
-export async function findUserBasicById(
-    userId: string
-): Promise<Pick<IdentifiedUser, 'user_id' | 'account_name'> | undefined> {
-    const result = await query<Pick<IdentifiedUser, 'user_id' | 'account_name'>>(
+export async function findUserBasicById(userId: string): Promise<IdentifiedUser | undefined> {
+    const result = await query<IdentifiedUser>(
         `SELECT user_id, split_part(COALESCE(full_name, username), ' ', 1) AS account_name
          FROM users WHERE user_id = $1`,
         [userId]

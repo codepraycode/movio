@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseError } from 'pg';
 import * as walletModel from './wallet.model';
-import { BadRequestError, NotFoundError } from '../../shared/errors';
+import { BadRequestError, ConflictError, NotFoundError } from '../../shared/errors';
 import { env } from '../../config/env.config';
 import { initializeTransaction, verifyTransaction } from '../../shared/utils/paystack';
 import type { WalletBalance, WalletTransaction } from './wallet.model';
@@ -62,21 +62,35 @@ export async function topupCash(userId: string, amount: number, performedBy: str
 }
 
 /**
+ * Decides which column(s) a typed identifier may match, from its shape. This
+ * matters because money follows the answer and matric numbers are unverified
+ * free text: an email must only ever match an email.
+ *   "@ada_obi"        -> username
+ *   "ada@example.com" -> email
+ *   anything else     -> username or matric number
+ */
+function toAccountSearch(identifier: string): walletModel.AccountSearch {
+    if (identifier.startsWith('@')) {
+        return { username: identifier.slice(1).toLowerCase(), email: null, matricNo: null };
+    }
+    if (identifier.includes('@')) {
+        return { username: null, email: identifier.toLowerCase(), matricNo: null };
+    }
+    return { username: identifier.toLowerCase(), email: null, matricNo: identifier.toUpperCase() };
+}
+
+/**
  * Website (no-login) Transit Credit top-up — step 1.
- * A visitor identifies an account by matric number OR email and pays via
- * Paystack. Nothing is written to the DB here — only Paystack knows about the
+ * A visitor identifies an account by username, matric number or email and pays via
+ * Paystack under their own email (`payerEmail`). Nothing is written to the DB here — only Paystack knows about the
  * transaction until verifyAppTopup confirms it succeeded. We return only a
  * short name for confirmation, never balance or any other account detail.
  */
 export async function initiateAppTopup(
     identifier: string,
-    amountNaira: number
+    amountNaira: number,
+    payerEmail: string
 ): Promise<InitiateAppTopupResult> {
-    const user = await walletModel.findUserByIdentifier(identifier.trim());
-    if (!user) {
-        throw new NotFoundError('No account found for that matric number or email');
-    }
-
     const credits = Math.floor(amountNaira / env.FARE_NAIRA);
     if (credits < 1) {
         throw new BadRequestError(
@@ -84,9 +98,21 @@ export async function initiateAppTopup(
         );
     }
 
+    const matches = await walletModel.findUsersByIdentifier(toAccountSearch(identifier.trim()));
+    if (matches.length === 0) {
+        throw new NotFoundError('No account found for that username, matric number or email');
+    }
+    // Never guess whose wallet gets the money.
+    if (matches.length > 1) {
+        throw new ConflictError(
+            "That matches more than one account. Enter the account's email instead."
+        );
+    }
+    const [user] = matches;
+
     const reference = `movio_topup_${randomUUID()}`;
     const { access_code } = await initializeTransaction({
-        email: user.email,
+        email: payerEmail,
         amountKobo: amountNaira * 100,
         reference,
         metadata: { user_id: user.user_id, credits },

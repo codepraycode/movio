@@ -5,6 +5,7 @@ import * as adminsModel from './admins.model';
 import * as authModel from '../auth/auth.model';
 import { hashPassword } from '../../shared/utils/password';
 import { isSuperAdminEmail } from '../../shared/utils/superAdmin';
+import { USERNAME_PATTERN, USERNAME_RULE } from '../../shared/utils/username';
 import { env } from '../../config/env.config';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors';
 import type { AdminAccount, AdminRow } from './admins.types';
@@ -92,10 +93,8 @@ export async function syncSuperAdmin(): Promise<string | null> {
 }
 
 async function createSuperAdmin(username: string, email: string, password: string): Promise<void> {
-    if (!/^[a-z0-9_.]{3,30}$/.test(username)) {
-        throw new Error(
-            'SUPER_ADMIN_USERNAME must be 3-30 characters: letters, numbers, "_" or ".".'
-        );
+    if (!USERNAME_PATTERN.test(username)) {
+        throw new Error(`SUPER_ADMIN_USERNAME must be ${USERNAME_RULE}.`);
     }
     const passwordHash = await hashPassword(password);
     const client = await authModel.pool.connect();

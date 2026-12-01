@@ -1,6 +1,7 @@
 import { Transform, type TransformFnParams } from 'class-transformer';
-import { IsEmail, IsNotEmpty, IsString, Matches, MinLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsNotIn, IsString, Matches, MinLength } from 'class-validator';
 import type { User } from '../../types';
+import { RESERVED_USERNAMES, USERNAME_PATTERN, USERNAME_RULE } from '../../shared/utils/username';
 
 /** Trim and lowercase before validating; leaves non-strings for the validators to reject. */
 export const toLowerTrimmed = ({ value }: TransformFnParams): unknown =>
@@ -14,9 +15,8 @@ export const toLowerTrimmed = ({ value }: TransformFnParams): unknown =>
  */
 export class RegisterDto {
     @Transform(toLowerTrimmed)
-    @Matches(/^[a-z0-9_.]{3,30}$/, {
-        message: 'username must be 3-30 characters: letters, numbers, "_" or "."',
-    })
+    @Matches(USERNAME_PATTERN, { message: `username must be ${USERNAME_RULE}` })
+    @IsNotIn(RESERVED_USERNAMES, { message: 'That username is not available' })
     username!: string;
 
     @Transform(toLowerTrimmed)

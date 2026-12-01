@@ -9,6 +9,15 @@ export async function findUserByEmail(email: string): Promise<User | undefined> 
     return result.rows[0];
 }
 
+/**
+ * Is this text already someone's matric number? A username must not be: the
+ * website top-up accepts both in one box.
+ */
+export async function isMatricNumber(client: PoolClient, value: string): Promise<boolean> {
+    const result = await client.query('SELECT 1 FROM users WHERE matric_no = upper($1)', [value]);
+    return result.rows.length > 0;
+}
+
 export type NewUserInput = Pick<User, 'username' | 'email'> & { passwordHash: string };
 
 export type InsertedUser = Omit<User, 'password_hash'>;

@@ -1,4 +1,6 @@
-import { IsInt, IsNotEmpty, IsPositive, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsEmail, IsInt, IsNotEmpty, IsPositive, IsString, MaxLength } from 'class-validator';
+import { toLowerTrimmed } from '../auth/auth.types';
 
 export class TopupCashDto {
     @IsString()
@@ -21,16 +23,23 @@ export interface TopupCashResult {
 
 /**
  * Website Transit Credit top-up (no login). The visitor identifies the account
- * by matric number OR email — whichever they type — and pays via Paystack.
+ * by username, matric number or email — whichever they type — and pays via Paystack.
  */
 export class InitiateAppTopupDto {
     @IsString()
     @IsNotEmpty()
-    identifier!: string; // matric_no OR email, either accepted
+    @MaxLength(255)
+    identifier!: string; // username ("@" optional), matric_no or email
 
     @IsInt()
     @IsPositive()
     amount_naira!: number;
+
+    // Whoever is paying: Paystack sends the receipt here, and its checkout can
+    // read it back. Never the account's email. Not stored by us.
+    @Transform(toLowerTrimmed)
+    @IsEmail({}, { message: 'Enter a valid email for your receipt' })
+    payer_email!: string;
 }
 
 export class VerifyAppTopupDto {

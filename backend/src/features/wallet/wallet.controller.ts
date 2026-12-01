@@ -56,7 +56,7 @@ export async function topupCash(req: Request, res: Response, next: NextFunction)
 
 /**
  * POST /api/v1/wallet/topup-app/initiate  (public — no login)
- * Step 1 of the website top-up: identify the account by matric/email and get a
+ * Step 1 of the website top-up: identify the account by username/matric/email and get a
  * Paystack access_code back. req.body is a validated InitiateAppTopupDto.
  */
 export async function initiateAppTopupController(
@@ -64,10 +64,10 @@ export async function initiateAppTopupController(
     res: Response,
     next: NextFunction
 ): Promise<void> {
-    const { identifier, amount_naira } = req.body as InitiateAppTopupDto;
+    const { identifier, amount_naira, payer_email } = req.body as InitiateAppTopupDto;
 
     try {
-        const result = await initiateAppTopup(identifier, amount_naira);
+        const result = await initiateAppTopup(identifier, amount_naira, payer_email);
         sendSuccess(res, result, 'Top-up initiated');
     } catch (err) {
         next(err);

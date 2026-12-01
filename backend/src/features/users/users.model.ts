@@ -22,6 +22,15 @@ export async function findProfileById(userId: string): Promise<Profile | undefin
     return result.rows[0];
 }
 
+/** Is this text another account's username? Then it can't be this one's matric number. */
+export async function isOtherUsername(value: string, userId: string): Promise<boolean> {
+    const result = await query('SELECT 1 FROM users WHERE username = lower($1) AND user_id <> $2', [
+        value,
+        userId,
+    ]);
+    return result.rows.length > 0;
+}
+
 /**
  * Updates only the fields present in `changes`. Each column has a flag ("was it
  * sent?") because null is a real value here: it clears the field.

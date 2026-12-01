@@ -17,7 +17,8 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto; -- for gen_random_uuid()
 CREATE TABLE IF NOT EXISTS users (
     user_id       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Sign-up asks for these three only. The backend lowercases both names, so
-    -- "Ada" and "ada" can't be two accounts.
+    -- "Ada" and "ada" can't be two accounts. New usernames follow a stricter rule
+    -- than this check (backend/src/shared/utils/username.ts).
     username      VARCHAR(30) UNIQUE NOT NULL CHECK (username ~ '^[a-z0-9_.]{3,30}$'),
     email         VARCHAR(255) UNIQUE NOT NULL CHECK (email = lower(email)),
     password_hash VARCHAR(255) NOT NULL,
