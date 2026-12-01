@@ -96,6 +96,8 @@ For each of `dashboard` and `website`: Vercel → **Add New → Project** → im
 
 `VITE_*` values are baked in **at build time**. After changing one in Vercel, redeploy that project.
 
+**When Vercel skips a build:** `ignoreCommand` in each `vercel.json` compares the new commit with the **last successful deployment** (`VERCEL_GIT_PREVIOUS_SHA`) and skips the build only if that folder is unchanged. Exit code `0` means skip, `1` means build. It builds if there is no earlier successful deployment, or if git can't find that commit (Vercel clones only the last 10).
+
 ### 4.5 Lock CORS to the real sites
 Render → movio-backend → Environment → `CORS_ORIGINS` = `https://<dashboard>.vercel.app,https://<website>.vercel.app` (comma-separated, no trailing slash, no spaces needed) → Save. Render restarts the service.
 Check that the startup log **no longer** shows `CORS_ORIGINS is not set`.
@@ -142,6 +144,7 @@ Then open the dashboard, log in, and check that the Fleet Map loads without CORS
 | `/health` 503, `password authentication failed` | Wrong password, or the pooler username is missing the `.<ref>` part | Copy the string again from Supabase → Connect |
 | Deploy never starts after a push | CI failed, or the commit didn't touch `backend/**` | Check GitHub → Actions; check the build filter |
 | Render says the deploy was skipped because of checks | Some GitHub check on that commit failed. Could be a Vercel build if the commit also touched a frontend | Open the commit's checks on GitHub, fix, push again |
+| Vercel: `canceled because the Ignored Build Step command returned exit code 0` | The project's folder hasn't changed since its last successful deployment, so there is nothing to build | Expected for unrelated pushes. If it appears on a **first** deployment, check that `ignoreCommand` handles an empty `VERCEL_GIT_PREVIOUS_SHA` (§4.4) |
 | Browser: `blocked by CORS policy` | The site's origin is missing from `CORS_ORIGINS`, or it has a trailing slash or a typo | Correct the env var on Render |
 | Dashboard works but the website live map doesn't (or the reverse) | `/api/v1` suffix mix-up between the two `VITE_API_BASE_URL`s | See the table in §4.4, then redeploy that Vercel project |
 | First request takes ~1 min | The free instance was asleep | Check that the cron-job.org ping is enabled |
