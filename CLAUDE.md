@@ -15,7 +15,7 @@
    - Never pass `--author`. Commits use the engineer's own git identity (`git config user.name` / `user.email`).
    - `.claude/settings.json` disables attribution, and `.githooks/commit-msg` rejects any commit message containing such trailers. Don't bypass either (`--no-verify` is forbidden).
 2. **Don't commit or push unless the engineer asks.** Prepare the change and explain it; the engineer reviews, tests and commits.
-3. **Never commit secrets.** `.env*`, `firmware/include/secrets.h`, keys, tokens (including flespi MQTT tokens), passwords, Paystack keys and Supabase URLs with passwords stay out of git. Check `git status` and the diff before any commit you're asked to make.
+3. **Never commit secrets.** `.env*`, `firmware/include/secrets.h`, keys, tokens, passwords, flespi tokens, Paystack keys and Supabase URLs with passwords stay out of git. Check `git status` and the diff before any commit you're asked to make.
 4. **Claims must be verified.** Say "works" only for things actually run in this session: a command executed, a test passed, a response observed. Otherwise say "implemented, not verified" and name what's left for the engineer to check. Chapter 4 of the report must report real results only.
 5. **Realism over assumption (FUTA / Nigeria).** Don't invent prices, fares, dates, network coverage, stakeholder answers or free-tier terms. If something is unknown, say so, say who or what can answer it, and record it in §16.
 6. **Flag learning cost before adopting a new tool.** If a suggestion means learning something substantial, say so up front as part of the recommendation.
@@ -65,7 +65,6 @@ movio/
   mobile/      Flutter student app (Android only; APK sideloaded)
   firmware/    ESP32 TapTrace firmware (PlatformIO); one environment per bench-test stage
   docs/        Test plan, design brief, project brief, readiness notes, development log
-  scripts/     Repo-wide helper scripts (MQTT broker check)
   .githooks/   commit-msg hook that blocks AI attribution trailers
   .claude/     Claude Code project settings (attribution disabled)
   .plan/       Approved plans in progress (gitignored)
@@ -81,8 +80,8 @@ Parallel tracks: hardware (`firmware/`) and software (everything else) progress 
  TapTrace (ESP32 + PN532 + NEO-6M + SIM7070G)
       │  MQTT over TLS, MTN 2G (outbound only)
       ▼
- flespi MQTT broker (free plan, EU: Netherlands)
-      │  MQTT (mqtts://…:8883)
+ flespi MQTT broker (mqtt.flespi.io, EU)
+      │  MQTT (mqtts://mqtt.flespi.io:8883)
       ▼
  Backend (Express + Socket.io + MQTT bridge) ── Supabase Postgres (eu-central-1)
       │  REST + Socket.io
@@ -115,11 +114,11 @@ Parallel tracks: hardware (`firmware/`) and software (everything else) progress 
 | DB access | Raw **`pg`**, parameterized SQL only, no ORM | Every query visible and explainable at the defence |
 | Database | **Supabase** Postgres (free) | Pauses rather than deletes when idle (Render's free Postgres deletes after 30 days). RLS **enabled with no policies** on app tables, which locks out PostgREST; the backend connects as `postgres` (bypasses RLS), so all authorization is in Express |
 | Realtime | **Socket.io** | Events in §7.3 |
-| Auth | JWT + **`bcryptjs`** (not `bcrypt`, whose native build failed) | Roles: `user`, `driver`, `transport_personnel`. Admin is a separate `is_admin` flag, granted only by SQL (`db/roles.sql`) |
+| Auth | JWT + **`bcryptjs`** (not `bcrypt`, whose native build failed) | Roles: `student`, `driver`, `transport_personnel`, `admin` |
 | Validation / errors | `class-validator` DTOs, `AppError` hierarchy, central error middleware, `{success,message,data}` envelope | |
 | Logging | `winston` (+ `morgan`) | |
 | Payments | Paystack (test mode), dependency-free wrapper `shared/utils/paystack.ts` | Server-side verification, idempotent crediting |
-| Device ↔ backend | **MQTT** via **flespi** free plan, `mqtt.flespi.io:8883` (`mqtt` npm package already in `backend/package.json`) | Self-hosted Mosquitto doesn't fit Render (HTTP only). Chosen 1 Dec 2026: HiveMQ Cloud Serverless (earlier choice) retires 31 Dec 2026 and takes no new clusters. flespi over EMQX Serverless: persistent sessions up to 10 days (EMQX: 2 h), handshake verifies without SNI. Free plan is for testing/development, limits not extendable |
+| Device ↔ backend | **MQTT** via **flespi** (free plan; `mqtt` npm package already in `backend/package.json`) | Chosen 1 Dec 2026. HiveMQ's free Serverless plan no longer appears for new sign-ups (Starter trial needs a card). EMQX Serverless is TLS-only. flespi offers **8883 TLS and 1883 plain on the same broker**, so the SIM7070G TLS test decides the port, not the provider. Self-hosted Mosquitto doesn't fit Render (HTTP only) |
 | Dashboard | React + Vite + Tailwind, Leaflet/OSM, `recharts`, `lucide-react`, IBM Plex fonts | Design brief: `docs/admin_design_brief.md` |
 | Website | React 19 + Vite (Rolldown, React Compiler) + Tailwind v4, Supabase-direct for survey/waitlist only | Same Supabase project as the backend |
 | Mobile | Flutter, Android only; `flutter_map`, `flutter_nfc_kit`, `geolocator`, `connectivity_plus`, `flutter_secure_storage` | Green MovIO brand (`#22c55e→#0f7a52`) |
@@ -136,7 +135,7 @@ Parallel tracks: hardware (`firmware/`) and software (everything else) progress 
 - **ESP32 DevKit**: ESP32-D0WD-V3 rev 3, 38-pin, CP2102 USB-serial, **Micro-USB**, 4 MB flash. Mounted **upside down** on a foam pad in the box, with M-F jumpers on its pins.
 - **PN532 V3 NFC** in **I2C** mode: DIP switch **1 = ON, 2 = OFF**; only the 4-pin I2C header is fitted.
 - **NEO-6M GPS** (GY-GPS6MV2), using the **SIM7070G kit's 25×25 mm ceramic patch** (longer cable), mounted **outside, flat on top of the box, silver face up**.
-- **SIM7070G** on an **AND Technologies BK-7000 V2** breakout, with the "Full Band LTE" flexible strip antenna on the **LTE** u.FL socket. The **GPS** u.FL socket is unused (receive-only; safe empty). Micro-SIM in a hinged OPEN/LOCK holder: it must be slid to **LOCK**.
+- **SIM7070G** on an **AND Technologies BK-7000 V2** breakout, with the "Full Band LTE" flexible strip antenna on the **LTE** u.FL socket. **The LTE antenna must be OUTSIDE the box** (currently standing upright on the outside of a wall; final: outside of the short wall by the SIM board, or an external antenna on a u.FL–SMA pigtail). Inside the box its 2 W bursts reset the ESP32 (§5.5). Never on the lid (PN532 tap area) and never under the box. The **GPS** u.FL socket is unused (receive-only; safe empty). Micro-SIM in a hinged OPEN/LOCK holder: it must be slid to **LOCK**.
 - **MH-FMD buzzer module**: **passive** buzzer with its own PNP transistor, **low-level trigger**.
 - Green, red and white 5 mm LEDs (100 Ω each); a 12×12 tactile **trip button** mounted in a cable gland on the box wall.
 - White PVC junction box; cable glands; power bank **outside** the box.
@@ -157,7 +156,7 @@ Parallel tracks: hardware (`firmware/`) and software (everything else) progress 
 
 ### 5.3 Power
 - **Breadboard rails:** left = **3.3 V** (ESP32 regulator) for the PN532 and buzzer; right = **5 V** (ESP32 V5 = USB 5 V) for the GPS. **The NEO-6M needs 5 V**: on 3.3 V its onboard regulator browned out and it rebooted in a loop.
-- **ESP32 and SIM board need SEPARATE 5 V sources** (observed 1 Dec 2026). Both on one power bank (33,000 mAh, 5 V 3 A outputs): the ESP32 restarted when the SIM board was plugged in, and again once the module started sending data, after which the module was found switched off. On separate sources (ESP32 on the laptop, SIM on the power bank) everything works. Bench/defence: two power banks, or a power bank + wall charger. Suspected cause: the module's 2G transmit bursts dip the shared 5 V (confirm with the `[BOOT]` brownout counter in `10_reader_online`).
+- **ESP32 and SIM board need SEPARATE 5 V sources** (observed 1 Dec 2026). Both on one power bank (33,000 mAh, 5 V 3 A outputs): the ESP32 restarted when the SIM board was plugged in, and again once the module started sending data, after which the module was found switched off. On separate sources (ESP32 on the laptop, SIM on the power bank) everything works. Bench/defence: two power banks, or a power bank + wall charger. On the shared bank the SIM board's own power LED dimmed and went out once it started sending data, which points at the bank's output protection. The ESP32 restarts seen at the same time were mostly the antenna problem in §5.5 (the brownout counter stayed at 0).
 - **SIM board:** powered from its own **micro-USB** from the power bank. **Never** feed USB and the V pin at the same time. **Cable quality matters:** a thin USB cable stopped it registering on the network.
 - **Prototype:** USB power bank outside the box. **Vehicle target (report only):** 12/24 V → LM2596 buck to 5 V + fuse + TVS + BMS-protected battery backup.
 
@@ -186,6 +185,7 @@ Parallel tracks: hardware (`firmware/`) and software (everything else) progress 
   - ping to 8.8.8.8: **236–449 ms**, about 1 in 3 lost (normal on 2G)
 - **Module configuration** (set over its USB AT port, persists): `AT+IPR=9600`, `AT+CNMP=13` (GSM only; registers in seconds). APN `web.gprs.mtnnigeria.net` (set at each data session). `AT&W` isn't needed on this module.
 - **MQTT end to end:** the reader published to a **public test broker** (`test.mosquitto.org`, topic `movio/futa-tt7k3q/reader1`) over MTN 2G: **32 of 32 records delivered**, each sent about 1 s after creation.
+- **RF interference, found and fixed (1 Dec 2026):** with the LTE antenna **inside** the box (~10 cm from the jumpers), the ESP32 had bursts of `POWERON_RESET` starting exactly at "opening data session", plus `PN532 not answering`; brownouts: 0. The 900 MHz bursts are picked up by the jumper wires and the EN-capacitor wire. With the antenna **outside**, registration and the data session opened twice with no resets. Still to confirm during sustained publishing. Next safety fix: **10 kΩ base–emitter on the PWRKEY transistor** (now required, not optional).
 - **Known electrical issue:** current bursts when the module transmits disturb the shared ground (`����` garbage on the ESP32's USB serial). The data link survived. Fix when convenient: a **second GND wire** SIM G ↔ − rail, and shorter T/R wires.
 
 ### 5.6 Module diagnostics over USB (Linux)
@@ -210,7 +210,7 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
   | `07_reader_core` | Offline reader: NFC + GPS + LEDs + button, CSV on serial |
   | `09_sim_bridge` | Plain serial↔modem bridge |
   | `09b_sim_probe` | Bridge at **9600** + `?` (baud × polarity probe), `!` (invert TX), `#` (next baud), `~` (PWRKEY pulse); special keys only **alone at the start of a line** |
-  | `10_reader_online` | **Current main firmware.** Reader core + FreeRTOS **modem task** on core 0 (PWRKEY on, register, data, MQTT, publish queue of 40, auto-reconnect) |
+  | `10_reader_online` | **Current main firmware.** Reader core + FreeRTOS **modem task** on core 0 (PWRKEY on, register, data, MQTT, publish queue of 40, auto-reconnect). At start-up prints `[BOOT] last restart: … \| starts \| brownouts` (kept in flash; 3 slow red flashes if the last restart was a brownout; hold the trip button at power-on to clear). Waits up to 12 s for `AT` before pulsing PWRKEY (PWRKEY toggles). Todo for v11: registration wait 60 s → ~120 s (a freshly powered module once needed longer) |
   | `08_battery_monitor` | Vehicle-version placeholder |
 - **Record format today** (CSV, `10_reader_online`): `EVENT,uid,allowed,lat,lng,sats,uptime_ms` with `BOARDING`, `TAP_NO_TRIP`, `TRIP_START`, `LOCATION` (every 5 s, fixed schedule), `TRIP_END`; `NOFIX` when no position. The **allowed list is hard-coded** (`C137606A`, `61F3FFB0`) until the backend decides (§9).
 - **Bench card UIDs** (uppercase hex, no separators, the exact format the backend must store): `C137606A`, `61F3FFB0`, `42C7D605` (4-byte MIFARE Classic), `0E7B322318FE24` (7-byte).
@@ -220,7 +220,7 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
   - Never rest boards on metal.
   - Switch the SIM module on (green LED blinking) before any UART test.
   - SIM network LED: ~1 blink/s = searching; 1 per 3 s = registered; fast = data session open.
-- **Secrets:** when the reader's flespi token is added to the firmware, put it in `firmware/include/secrets.h` (gitignored) with a committed `secrets.example.h`. Never hard-code passwords in `src/`.
+- **Secrets:** when the flespi token is added, put them in `firmware/include/secrets.h` (gitignored) with a committed `secrets.example.h`. Never hard-code passwords in `src/`.
 - **Architecture going forward:** keep the two-task split. NFC + lights + buzzer + button stay on core 1 and must never wait on the network; the modem task owns UART1.
 
 ---
@@ -233,17 +233,16 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
 - `src/config/` (env, db pool with a 5 s connect timeout, security)
 - `src/shared/` (middlewares, errors, sockets, utils: jwt, logger, paystack, health)
 - `src/features/<feature>/` with `*.routes.ts → *.controller.ts → *.service.ts → *.model.ts` (+ `*.types.ts`, `*.socket.ts`)
-- Features: `auth, boarding, complaints, reports, routes, taptrace, tracking, trips, users, vehicles, wallet`
-- `taptrace` holds unit registration (`devices.*`); the MQTT bridge in it is still planned (§9)
+- Features: `auth, boarding, complaints, reports, routes, tracking, trips, users, vehicles, wallet`
+- **Planned:** `taptrace` (§9)
 
 ### 7.2 Endpoints (prefix `/api/v1`)
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
 | GET | `/health` (no prefix) | — | DB `SELECT 1`, latency, uptime; 503 if the DB is down |
-| POST | `/auth/register`, `/auth/login` | — | Register takes `username`, `email`, `password` only (every account gets a wallet); login by email |
-| GET/PATCH | `/users/me` | JWT | Own profile; PATCH sets `full_name`, `matric_no`, `phone` (all optional, `""` clears) |
+| POST | `/auth/register`, `/auth/login` | — | Students self-register; any role logs in |
 | POST | `/boarding/authenticate` | **open (TODO: device auth)** | `{uid, trip_id, latitude?, longitude?}` → **tap-in** (−1 credit, transaction) / **tap-out** (toggle) / refused (`unrecognized_or_inactive_card`, `insufficient_credits`) |
-| GET | `/boarding/my-trips` | JWT | Own boarding history |
+| GET | `/boarding/my-trips` | student | Own boarding history |
 | POST | `/tracking/update` | **open (TODO: device auth)** | GPS point for a trip |
 | GET | `/tracking/active` | any JWT | Active trips + last position + occupancy |
 | GET | `/tracking/public/active` | — | Same, without driver names (website) |
@@ -251,16 +250,12 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
 | GET | `/wallet`, `/wallet/transactions` | JWT | Own wallet |
 | POST | `/wallet/topup-cash` | transport_personnel | Cash top-up |
 | POST | `/wallet/topup-app/initiate`, `/verify` | — | Paystack top-up by matric/email (returns only a first name) |
-| POST | `/complaints`, `/complaints/public` | JWT / — | Complaints; guest complaints and account-deletion requests |
+| POST | `/complaints`, `/complaints/public` | student / — | Complaints; guest complaints and account-deletion requests |
 | GET/PATCH | `/admin/complaints[/:id]` | admin | |
 | GET | `/admin/reports/ridership?groupBy=route\|vehicle\|day` | admin | |
 | GET/POST/PATCH | `/admin/vehicles[/:id]`, `/admin/vehicles/:id/assign-driver` | admin | Vehicle CRUD (deactivate, no delete), assigned driver |
 | GET/POST/PATCH | `/admin/routes[/:id]`; GET `/routes` | admin / JWT | Routes with JSONB stops |
 | GET | `/admin/users?role=`, `/admin/trips` | admin | |
-| GET/POST/PATCH | `/admin/devices[/:id]` | admin | TapTrace units: register, assign to a vehicle, deactivate (no delete). `device_code` can't be edited; one active unit per vehicle |
-| POST | `/admin/devices/:id/accept-hardware` | admin | Accept a changed board, modem or SIM |
-
-In this table `admin` means an account with `is_admin`.
 
 **There is no endpoint to link an NFC card to a student yet.** Credentials are only created by the simulator scripts and `db/seed.sql` (§10 Phase 4).
 
@@ -273,10 +268,9 @@ In this table `admin` means an account with `is_admin`.
 Sockets are **not** required to authenticate yet (known limitation).
 
 ### 7.4 Data model highlights (`db/schema.sql` is the source of truth, applied by hand)
-- `users(username UNIQUE, email UNIQUE, password_hash, full_name?, matric_no? UNIQUE, phone?, role, is_admin)`; names lowercased, `matric_no` free-format, uppercased, **not verified**
-- `nfc_credentials(nfc_uid UNIQUE, credential_type mifare_card|hce_phone, is_active)`
+- `users`, `nfc_credentials(nfc_uid UNIQUE, credential_type mifare_card|hce_phone, is_active)`
 - `vehicles(assigned_driver_id)`, `routes(stops JSONB)`
-- `taptrace_devices(device_id, device_code UNIQUE, vehicle_id, sim_number, firmware_version, last_seen, hardware_mac, modem_imei, sim_iccid, pending_hardware JSONB, is_active, registered_at)`; at most one **active** unit per vehicle
+- `taptrace_devices(device_id, vehicle_id, sim_number, firmware_version, last_seen)`
 - `trips(device_id, status)`, `location_updates`
 - `transit_wallets`, `credit_transactions`
 - `boarding_events(alighted_at NULL while aboard)`
@@ -292,14 +286,14 @@ Sockets are **not** required to authenticate yet (known limitation).
 ### 7.6 Env (`backend/.env.example`)
 - `PORT`, `DATABASE_URL`, `PGSSL`
 - `JWT_SECRET`, `JWT_EXPIRES_IN`
-- `MQTT_BROKER_URL` (`mqtts://mqtt.flespi.io:8883`), `MQTT_USERNAME` (the backend's flespi token), `MQTT_PASSWORD` (empty with flespi)
+- `MQTT_BROKER_URL` (`mqtts://mqtt.flespi.io:8883`; empty = bridge off), `MQTT_USERNAME` (the `movio-backend` flespi token), `MQTT_PASSWORD` (empty)
 - `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `FARE_NAIRA` (default 200, still to be confirmed with the SUG)
 - `CORS_ORIGINS` (comma-separated; required in production)
 
 ---
 
 ## 8. Clients (status as of July 2026; see the development log for details)
-- **Dashboard** (`dashboard/src/pages`): Login, Overview (Fleet Map: polling + `location:update` socket), TripMonitoring (`count/capacity`), Vehicles, Devices ("TapTrace Units"), Routes, DriverAssignment, Complaints, RidershipReport, Sustainability (fuel per trip is an **admin-entered estimate**, labelled as such, until a real figure arrives).
+- **Dashboard** (`dashboard/src/pages`): Login, Overview (Fleet Map: polling + `location:update` socket), TripMonitoring (`count/capacity`), Vehicles, Routes, DriverAssignment, Complaints, RidershipReport, Sustainability (fuel per trip is an **admin-entered estimate**, labelled as such, until a real figure arrives).
 - **Website:** landing (honest Live/Coming badges, SDG section), survey, waitlist, live map, `/topup` (Paystack), `/complaint`, `/delete-account`, privacy, terms.
 - **Mobile** (`mobile/lib/features`): splash, onboarding, auth (secure storage, session-expiry handling), home, live map (sockets), wallet + credit history, my trips, complaints, routes, profile, legal, help, connectivity banner, NFC/HCE capability check (`nfc_setup_screen.dart`).
   - The NFC screen **only detects** capability. Tapping happens on TapTrace.
@@ -309,16 +303,13 @@ Sockets are **not** required to authenticate yet (known limitation).
 
 ## 9. TapTrace ↔ backend integration (PLANNED, the next big piece)
 
-**Status:** unit registration is built (1 Dec 2026); **the bridge is not**. The backend has the `mqtt` dependency and `MQTT_*` env vars but **no MQTT client yet**. The firmware publishes CSV to a public test broker.
+**Status:** not built. The backend has the `mqtt` dependency and `MQTT_*` env vars but **no MQTT client yet**. The firmware publishes CSV to a public test broker.
 
 ### 9.1 Decisions agreed
 - **The backend decides green/red**, using the existing `authenticateBoarding()` (credits, tap-in/out). The reader shows the result.
 - **Local fallback:** if no reply arrives within **~3 s**, the reader decides from a cached allowed list and marks the record `offline:true`. The backend processes it when it arrives (Chapter 3's "degraded offline mode").
 - **Trip start/stop** comes from the reader's button. The backend maps **device → vehicle → that vehicle's `assigned_driver_id`** and calls the existing trip service. No driver JWT is involved. The report's "driver taps a personal card to start a shift" is a possible later enhancement.
-- **Device identity = MQTT credentials** (one flespi ACL token per reader, sent as the MQTT username) **+ the topic**. This closes the "device endpoints are open" TODO for the MQTT path.
-  - Token ACLs (created 1 Dec 2026, 1-year TTL): `movio-backend` publishes `movio/taptrace/+/reply`, subscribes `movio/taptrace/+/+`; `taptrace-01` publishes `movio/taptrace/taptrace-01/+`, subscribes `movio/taptrace/taptrace-01/reply`.
-  - **Unit identity (agreed 1 Dec 2026):** `device_code` (`taptrace-01`; 3–32 of `a-z 0-9 -`) names the unit in topics and the token ACL and is written on the box. `device_id` (UUID) stays the database key. To rename a unit, deactivate it and register a new one.
-  - **Hardware IDs** (ESP32 MAC, modem IMEI, SIM ICCID) only **identify** the parts; the token is what authenticates. The first report is saved; a different value is held in `pending_hardware` until an admin accepts it. It warns and never blocks. Keep real IMEI and ICCID values out of the repo.
+- **Device identity = one flespi ACL token per reader** (sent as the MQTT username), allowed only on its own topics **+ the topic**. This closes the "device endpoints are open" TODO for the MQTT path.
 - **Timestamps:** the reader stamps records with **network time** (the module receives it, `*PSUTTZ` / `AT+CCLK?`). The backend uses the device time when sane, so queued offline records keep their real time.
 - Keep the **HTTP device endpoints** for the simulators, but plan to require a device API key there before production.
 
@@ -327,26 +318,39 @@ Sockets are **not** required to authenticate yet (known limitation).
 - `boarding`: `{"uid":"C137606A","lat":7.2884,"lng":5.1505,"ts":1796070000,"seq":42,"offline":false}`
 - `location`: `{"lat":…,"lng":…,"sats":10,"hdop":0.9,"ts":…}`
 - `trip`: `{"action":"start"|"end","ts":…}`
-- `status` (on each connect): `{"mac":"AA:BB:CC:DD:EE:FF","imei":"…","iccid":"…","fw":"11.0"}`
 - `reply`: `{"seq":42,"result":"tap_in"|"tap_out"|"refused","reason":"insufficient_credits","name":"Ada O."}`
-- QoS 1 (flespi supports QoS 0 and 1). The backend subscribes with a **persistent session** (`clean: false`, fixed client ID) so messages wait at the broker while it restarts; flespi keeps persistent sessions up to 10 days, with 100 MiB session storage on the free plan.
+- QoS 1 (flespi supports QoS 0 and 1 only, so never use QoS 2). The backend subscribes with a **persistent session** (`clean: false`, fixed client ID) so messages wait at the broker while it restarts; flespi keeps a persistent session's messages for up to 10 days (100 MB on the free plan).
 
 ### 9.3 Backend bridge (planned `backend/src/features/taptrace/`)
 - Connect with `mqtt` (`mqtts`, username/password from env), subscribe to `movio/taptrace/+/+`, and validate payloads.
-- Look up `taptrace_devices` by `device_code` (ignore unknown or deactivated units) and the active trip for the device's vehicle; update `last_seen`.
-- On `status`, check lengths (MAC ≤17, IMEI ≤20, ICCID ≤22, firmware ≤20), then call `recordHardwareReport()` in `devices.service.ts` (written and tested, not yet called).
+- Look up `taptrace_devices` and the active trip for the device's vehicle; update `last_seen`.
 - Call the boarding, tracking and trip services, **reuse the existing socket emitters**, and publish replies.
 - Degrade gracefully if the `MQTT_*` vars are unset (log a warning; REST keeps working).
 
 ### 9.4 Latency budget (target: tap → result in under 2 s)
 2G round trips measured 236–449 ms. Broker ↔ backend ↔ database in Frankfurt should take tens of milliseconds. **Measure end to end** (Phase 5). If it's over 2 s, collapse the boarding queries into one SQL call.
 
-### 9.5 flespi + SIM7070G TLS (risk to retire first, Phase 1)
-- **Verified 1 Dec 2026:** from the laptop, `scripts/mqtt-check.sh` passed both directions and the topic limit. The module's `AT+SMCONF=?` allows USERNAME 256, PASSWORD 512, CLIENTID 128, TOPIC 128, MESSAGE 1024 characters.
-- **Not yet verified:** the module's TLS connection. flespi's certificate chains to **GlobalSign Root CA - R6** (checked with `openssl`).
-- Settings: `AT+CSSLCFG="SSLVERSION",1,3`, `AT+CSSLCFG="SNI",1,"mqtt.flespi.io"`, `AT+SMCONF="URL","mqtt.flespi.io",8883`, `AT+SMCONF="USERNAME","<reader token>"`, `AT+SMSSL=…`, `AT+SMCONN` (from SIMCom's SIM7070/7080/7090 MQTT(S) and SSL application notes).
-- **Test by hand first** with the `09b_sim_probe` bridge: first without server-certificate validation (`AT+SMSSL=1,"",""`), then with the root certificate uploaded. If only the unverified form works, record it as a limitation.
-- **Fallback if it fails:** a public broker plus HMAC-signed payloads for the demo, recorded honestly. The backend code stays broker-agnostic.
+### 9.5 flespi broker + SIM7070G TLS (Phase 1: retire this risk first)
+**Broker:** `mqtt.flespi.io`, port **8883 (TLS)** or **1883 (plain)**. Login = a flespi **token as the MQTT username**, empty password. Free plan: 50 active MQTT sessions, 20,000 messages/min, 100 MB persistent-session storage, max 100 tokens. **Free accounts are deleted after 60 days of inactivity** (the always-on backend connection prevents this; don't let the project sit unused for two months).
+
+**Tokens** (flespi panel → Tokens; type **ACL**; everything not listed is denied). Every token must have an expiry. Use a **TTL counted from last use** (e.g. 1 year), so a token in daily use never expires:
+| Token | Publish | Subscribe |
+| --- | --- | --- |
+| `movio-backend` | `movio/taptrace/+/reply` | `movio/taptrace/+/boarding`, `…/location`, `…/trip`, `…/status` |
+| `taptrace-<n>` (one per reader) | `movio/taptrace/<device_id>/boarding,location,trip,status` | `movio/taptrace/<device_id>/reply` |
+Topics under `flespi/` are reserved. `<device_id>` = the reader's `taptrace_devices.device_id` (UUID).
+
+**Hand test** (procedure in `.plan/phase1-flespi.md`; record the results in the report log):
+- **A:** port 1883 with the token (proves the account, token and ACL).
+- **B:** port 8883 TLS 1.2 + SNI `mqtt.flespi.io`, **no certificate check**.
+- **C:** 8883 with the CA certificate checked (needs the module clock set).
+
+**Decision rule:**
+- C passes: TLS with verification.
+- Only B passes: TLS without verification, recorded as a limitation.
+- Only A passes: port 1883 with **HMAC-signed payloads** for the demo, recorded honestly as a limitation (the token crosses MTN in plain text).
+
+Whatever the result, the backend always uses **8883 TLS** (Node handles it without trouble).
 
 ---
 
@@ -354,8 +358,8 @@ Sockets are **not** required to authenticate yet (known limitation).
 | Phase | Work | Proves |
 | --- | --- | --- |
 | 0 | Fresh repo push (with `firmware/`); this `CLAUDE.md`; deployment prep (CORS env, Node pin, migration) | Clean base |
-| 1 | flespi broker + 2 tokens (backend, `taptrace-01`); SIM7070G TLS test by hand | Go or no-go on flespi |
-| 2 | Register `taptrace-01` on the dashboard + backend MQTT bridge + deploy to Render | Reader → backend → dashboard |
+| 1 | flespi account + 2 ACL tokens (`movio-backend`, `taptrace-01`); SIM7070G hand test A/B/C (§9.5) | Which port and security level TapTrace uses |
+| 2 | Backend `taptrace` bridge + register device row + deploy to Render + keep-alive ping | Reader → backend → dashboard |
 | 3 | Firmware v11: JSON + reply topic + backend-decided feedback + 3 s fallback + network time + TLS + `secrets.h` | The real tap flow |
 | 4 | Card enrolment: admin/transport-desk endpoint + dashboard page; reader "enrol mode" that publishes a tapped UID for the form | Real students, real cards |
 | 5 | Measure tap latency, location latency and data usage; tune; fill in Chapter 4 | Report numbers |
@@ -392,10 +396,7 @@ cd backend && yarn install && cp .env.example .env && yarn dev     # http://loca
 cd dashboard && yarn install && yarn dev
 cd website && yarn install && cp .env.example .env.local && yarn dev
 # mobile
-cd mobile && flutter pub get && ./run.sh                          # dev run against the laptop's backend
-mobile/release.sh [build|install|phone]                            # release APK (deployed backend) → phone
-# MQTT broker + logins check (asks for the two tokens)
-scripts/mqtt-check.sh
+cd mobile && flutter pub get && flutter run --dart-define=API_BASE_URL=http://<LAN-IP>:4000/api/v1
 # firmware (Linux; user in dialout group; PATH includes ~/.platformio/penv/bin)
 cd firmware && pio run -e 10_reader_online -t upload && pio device monitor -e 10_reader_online
 ```
@@ -412,12 +413,10 @@ The running list of report changes lives in the claude.ai project as `claude/Tap
 - Pin table.
 - Light meanings.
 - Boarding only during an active trip.
-- TapTrace unit registration: dashboard page, unit code, one active unit per vehicle, hardware-change warning (a scope addition to the report).
-- MQTT via the flespi broker with per-device access tokens (not self-hosted Mosquitto, and not HiveMQ, whose free Serverless plan retires 31 Dec 2026). Chapter 5: a production deployment needs a paid or institution-run broker.
+- MQTT via the flespi cloud broker (not self-hosted Mosquitto); why HiveMQ was dropped; the TLS result from Phase 1.
 - Carrier NAT, which justifies MQTT.
 - Each reader needs a **registered, NIN-linked** SIM with a data plan (NCC rule; a dedicated MTN line was registered 28 Nov 2026).
 - Sealing the enclosure (ants got in during field tests).
-- Accounts (1 Dec 2026): sign-up is username, email, password; name and matric number are optional profile fields, so MovIO serves non-students too and "student" is unverified. Admin is a flag on a normal account. The `users` table and registration use cases need updating.
 - EN capacitor.
 - Two-task firmware.
 - Measured results in §5.5.
@@ -426,18 +425,15 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 
 ---
 
-## 15. Where things stand (1 Dec 2026)
+## 15. Where things stand (30 Nov 2026)
 - [x] Backend REST + Socket.io + Paystack (see the development log for each feature's verification)
 - [x] Dashboard, website, mobile (status as in §8; several July branches were noted "not committed". Confirm they're merged before the fresh push)
 - [x] **TapTrace hardware bring-up complete:** NFC, GPS (field fix), LEDs/buzzer/button, SIM7070G on MTN 2G, PWRKEY control, EN capacitor, boxed with glands
 - [x] Firmware `10_reader_online`: publishes every record over MTN 2G by MQTT (public test broker)
 - [x] Phase 0: fresh repo push (30 Nov); deployment prep in code (CORS allow-list, Node 22 pin, graceful shutdown, log fix, CI, Blueprint)
-- [x] Deployed (1 Dec): backend on Render (`https://movio-backend-o9ls.onrender.com`; `/health` and database ok, CORS allow-list active), dashboard and website on Vercel and cron-job.org keep-alive (both confirmed by the engineer)
-- [x] Android release APK installed on the test phone against the deployed backend (engineer confirmed it worked); helper `mobile/release.sh`
-- [ ] Phase 1: flespi. **Done:** broker and two ACL tokens pass `scripts/mqtt-check.sh`; module field limits read. **Pending:** TLS connection test on the SIM7070G (§9.5)
-- [ ] TapTrace unit registration (database, `/admin/devices`, dashboard page): committed (`40d901d`), **tested locally on 1 Dec** (throwaway Postgres: schema upgrade run twice, 33 API and rule checks, 13 page checks in headless Firefox; backend and dashboard build and lint). Its tables are now part of `db/schema.sql`; database and deploy not confirmed
-- [ ] New account model + profile completion, tap-outside-to-blur, double-back-to-exit fix: committed (`1775fed`; `main` level with `origin/main`), **tested locally on 1 Dec** (throwaway Postgres: reset on the old schema, 79 API checks; backend and website build and lint; dashboard only partly type-checked, never built). Confirm password added afterwards (not committed; mobile analyze + 20 tests). **Database reset and deploy not confirmed; not tried on the phone** (test plan §22)
-- [ ] Phase 2: backend MQTT bridge + set `MQTT_*` on Render
+- [ ] First Render deploy + Vercel projects + keep-alive (follow `docs/DEPLOYMENT.md` §4)
+- [ ] Phase 1: flespi account + tokens + SIM7070G hand test (A/B/C)
+- [ ] Phase 2: backend MQTT bridge + Render deployment + keep-alive
 - [ ] Phase 3: firmware v11 (backend-decided feedback, fallback, network time, TLS)
 - [ ] Phase 4: card enrolment
 - [ ] Phase 5: measurements + Chapter 4
@@ -448,15 +444,7 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - **Supervisor confirmations:** that a bench/desk-level prototype (not an in-vehicle pilot) is acceptable; whether FUTAJEET submission is expected; any report template.
 - **Fare:** ₦200 per credit, to be confirmed with the SUG transport desk.
 - **Sustainability panel fuel figure:** needs a real number from FUTA's Transport Unit or the driver contact.
-- **Database reset + deploy** (`docs/DEPLOYMENT.md` §4.2): confirm `reset.sql` + `schema.sql` were run on Supabase, `JWT_SECRET` rotated, the Render and Vercel deploys of `1775fed` succeeded, a new APK installed and admin re-granted. On the old tables the new backend can't register accounts; while the old backend is still live, anyone can register with `role: "admin"`.
-- **flespi TLS on the SIM7070G:** unproven (Phase 1), including server-certificate verification.
-- **flespi expiry:** tokens have a 1-year TTL; inactive free accounts are removed after two months. Check both before the defence.
-- **Android app ID and signing:** still `com.example.mobile`, release signed with the debug key. Decide both before giving the APK to anyone.
-- **Database credentials:** confirm the Supabase password was rotated (advised 1 Dec) and that Render uses the **session pooler (port 5432)**.
-- **Post-deploy check:** run `docs/DEPLOYMENT.md` §6, including the dashboard's Fleet Map without CORS errors.
-- **Student verification** (later): matric number + FUTA student email. Until then anyone can claim an unused matric number, which website top-up accepts as an identifier.
-- **Admin privileges** (later): one `is_admin` flag for now; no screen to grant it.
-- **No password reset** exists.
+- **TLS on the SIM7070G against flespi:** unproven (Phase 1). Also unknown: whether `AT+SMCONF="USERNAME"` accepts the 64-character token.
 - **HCE phone boarding:** decide whether to drop it from the demo (recommended) or implement the ISO-DEP exchange.
 - **Signal survey at the main FUTA bus stops** (MTN 2G, and other networks).
 - Whether the GPS kit patch is passive or active (check the underside: flat = passive).
