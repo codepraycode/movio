@@ -8,11 +8,11 @@ import '../../../core/theme/app_system_ui.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_background.dart';
 import '../../../shared/widgets/entrance.dart';
-import '../../../shared/widgets/movio_mark.dart';
+import '../../../shared/widgets/app_logo.dart';
 
-/// Shared shell for the login and register screens: an edge-to-edge brand-green
-/// header (the live [MovioMark] + a welcome message, drawn under a light status
-/// bar) above a textured form area. The whole thing scrolls so the keyboard
+/// Shared shell for the login and register screens: an edge-to-edge deep-green
+/// header (the MovIO logo + a welcome message, drawn under a light status bar)
+/// above the form. The whole thing scrolls so the keyboard
 /// never covers a field.
 class AuthScaffold extends StatelessWidget {
   const AuthScaffold({
@@ -89,7 +89,7 @@ class _Header extends StatelessWidget {
         AppSpacing.xxxl,
       ),
       decoration: const BoxDecoration(
-        gradient: AppColors.brandGradient,
+        color: AppColors.deep,
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(AppRadius.xl)),
       ),
       child: Column(
@@ -100,8 +100,8 @@ class _Header extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: AppSpacing.md),
               child: _CircleBackButton(onTap: onBack!),
             ),
-          Entrance(
-            child: const MovioMark(size: 52),
+          const Entrance(
+            child: MovioWordmark(height: 40, onDark: true),
           ),
           const SizedBox(height: AppSpacing.xl),
           Entrance(

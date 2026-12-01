@@ -14,27 +14,10 @@ import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_system_ui.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../shared/widgets/vehicle_marker.dart';
 import '../../auth/state/auth_provider.dart';
+import '../data/freshness.dart';
 import '../data/tracking_repository.dart';
-
-// Per-kind accents. Distinct so 20 pins read at a glance; still palette-friendly
-// (green shuttle, amber cab, teal keke — no dashboard blue).
-const Color _shuttleColor = AppColors.brand600;
-const Color _cabColor = AppColors.warning;
-const Color _kekeColor = Color(0xFF0F766E);
-
-/// (icon, colour, label) for a vehicle_type. Backend enum: bus | cab | tricycle.
-(IconData, Color, String) _styleFor(String type) {
-  switch (type) {
-    case 'cab':
-      return (Icons.local_taxi_rounded, _cabColor, 'Cab');
-    case 'tricycle':
-      return (Icons.electric_rickshaw, _kekeColor, 'Keke');
-    case 'bus':
-    default:
-      return (Icons.directions_bus_rounded, _shuttleColor, 'Shuttle');
-  }
-}
 
 /// Socket payload from the backend `location:update` event.
 class LocationUpdate {
@@ -144,6 +127,12 @@ class _LiveMapScreenState extends State<LiveMapScreen>
   // Drives both marker interpolation and the selected-pin pulse.
   late final AnimationController _ticker;
 
+  // Zoom limits. Any zoom used to frame vehicles must sit between min and max:
+  // asking for a fit with a maximum below the minimum throws.
+  static const double _minZoom = 17.0;
+  static const double _maxZoom = 19.0;
+  static const double _focusZoom = 18.0;
+
   // Southgate — where the camera starts.
   static const LatLng _southgateCenter = LatLng(7.303739, 5.138726);
 
@@ -163,7 +152,8 @@ class _LiveMapScreenState extends State<LiveMapScreen>
     )..repeat();
 
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!_disposed && mounted && _selectedTripId != null) setState(() {});
+      // Re-render so ages, states and the "reporting now" count keep moving.
+      if (!_disposed && mounted && _tracks.isNotEmpty) setState(() {});
     });
 
     _loadRoster();
@@ -222,6 +212,12 @@ class _LiveMapScreenState extends State<LiveMapScreen>
             );
           } else {
             existing.meta = t; // refresh capacity / passenger count / status
+            // If the socket missed pings, the roster has a newer position.
+            final fixAt = t.lastLocationAt;
+            if (fixAt != null && fixAt.isAfter(existing.lastUpdateAt)) {
+              existing.moveTo(pos, now);
+              existing.lastUpdateAt = fixAt;
+            }
           }
         }
         _tracks.removeWhere((id, _) => !activeIds.contains(id));
@@ -370,13 +366,13 @@ class _LiveMapScreenState extends State<LiveMapScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (points.length == 1) {
-        _mapController.move(points.first, 15.5);
+        _mapController.move(points.first, _focusZoom);
       } else {
         _mapController.fitCamera(
           CameraFit.coordinates(
             coordinates: points,
             padding: const EdgeInsets.all(64),
-            maxZoom: 16,
+            maxZoom: _focusZoom,
           ),
         );
       }
@@ -388,13 +384,13 @@ class _LiveMapScreenState extends State<LiveMapScreen>
     final points = _tracks.values.map((t) => t.target).toList();
     if (points.isEmpty) return;
     if (points.length == 1) {
-      _mapController.move(points.first, 15.5);
+      _mapController.move(points.first, _focusZoom);
     } else {
       _mapController.fitCamera(
         CameraFit.coordinates(
           coordinates: points,
           padding: const EdgeInsets.all(64),
-          maxZoom: 16,
+          maxZoom: _focusZoom,
         ),
       );
     }
@@ -425,7 +421,6 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         body: Stack(
           children: [
             Positioned.fill(child: _buildMap()),
-            _buildTopScrim(),
             _buildBackButton(),
             _buildFitButton(),
             if (_loading) _buildLoadingPill(),
@@ -440,7 +435,11 @@ class _LiveMapScreenState extends State<LiveMapScreen>
                     )
                   : _SummaryBar(
                       count: _tracks.length,
-                      connected: _connected,
+                      reporting: _tracks.values
+                          .where((t) =>
+                              freshnessOf(t.lastUpdateAt, DateTime.now()) ==
+                              Freshness.live)
+                          .length,
                       loading: _loading,
                       error: _error,
                     ),
@@ -464,8 +463,8 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         // flutter_map's "MapCamera is no longer within the cameraConstraint"
         // assertion. If that assertion ever fires, raise minZoom slightly —
         // don't loosen the constraint.
-        minZoom: 17.0,
-        maxZoom: 19.0,
+        minZoom: _minZoom,
+        maxZoom: _maxZoom,
         // Hard fence: the entire visible area is kept inside FUTA — this is a
         // campus map, not a world map, so Akure/Ondo beyond it is unreachable.
         cameraConstraint: CameraConstraint.contain(bounds: _futaBounds),
@@ -474,7 +473,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         interactionOptions: const InteractionOptions(
           flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
         ),
-        backgroundColor: const Color(0xFFEAE7E1),
+        backgroundColor: AppColors.lineSoft,
         onTap: (_, _) => _deselect(),
       ),
       children: [
@@ -510,8 +509,8 @@ class _LiveMapScreenState extends State<LiveMapScreen>
                   height: 78,
                   child: _VehiclePin(
                     type: track.meta.vehicleType,
+                    freshness: freshnessOf(track.lastUpdateAt, now),
                     selected: track.meta.tripId == _selectedTripId,
-                    pulse: _ticker,
                     onTap: () => _select(track.meta.tripId),
                   ),
                 );
@@ -520,24 +519,6 @@ class _LiveMapScreenState extends State<LiveMapScreen>
           },
         ),
       ],
-    );
-  }
-
-  Widget _buildTopScrim() {
-    return IgnorePointer(
-      child: Container(
-        height: MediaQuery.of(context).padding.top + 64,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              AppColors.ink.withValues(alpha: 0.16),
-              AppColors.ink.withValues(alpha: 0.0),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
@@ -612,76 +593,45 @@ class _LiveMapScreenState extends State<LiveMapScreen>
 class _VehiclePin extends StatelessWidget {
   const _VehiclePin({
     required this.type,
+    required this.freshness,
     required this.selected,
-    required this.pulse,
     required this.onTap,
   });
 
   final String type;
+  final Freshness freshness;
   final bool selected;
-  final Animation<double> pulse;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final (icon, color, _) = _styleFor(type);
-    final size = selected ? 50.0 : 40.0;
+    final size = selected ? 44.0 : 38.0;
+    // 0 → 1 every two seconds. The marker layer is rebuilt every frame.
+    final pulse = (DateTime.now().millisecondsSinceEpoch % 2000) / 2000;
 
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: AnimatedBuilder(
-        animation: pulse,
-        builder: (context, child) {
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              if (selected) ...[
-                _ring(color, phase: 0.0),
-                _ring(color, phase: 0.5),
-              ],
-              child!,
-            ],
-          );
-        },
-        child: Container(
-          height: size,
-          width: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: selected ? color : AppColors.surface,
-            border: Border.all(
-              color: selected ? AppColors.onBrand : color,
-              width: selected ? 3 : 2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: (selected ? color : AppColors.ink)
-                    .withValues(alpha: selected ? 0.45 : 0.22),
-                blurRadius: selected ? 14 : 7,
-                offset: const Offset(0, 3),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // The only looping motion on the map: "this position is current".
+          if (freshness == Freshness.live)
+            Container(
+              width: size * (1 + pulse),
+              height: size * (1 + pulse),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.live.withValues(alpha: (1 - pulse) * 0.35),
               ),
-            ],
+            ),
+          VehicleMarker(
+            freshness: freshness,
+            type: type,
+            size: size,
+            selected: selected,
           ),
-          child: Icon(
-            icon,
-            size: selected ? 24 : 20,
-            color: selected ? AppColors.onBrand : color,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _ring(Color color, {required double phase}) {
-    final t = (pulse.value + phase) % 1.0;
-    final size = 44 + 30 * t;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color.withValues(alpha: (1 - t) * 0.3),
+        ],
       ),
     );
   }
@@ -701,7 +651,7 @@ class _VehicleInfoSheet extends StatelessWidget {
 
   String get _lastSeen {
     final s = DateTime.now().difference(track.lastUpdateAt).inSeconds;
-    if (s <= 1) return 'moving now';
+    if (s <= 1) return 'just now';
     if (s < 60) return '${s}s ago';
     return '${s ~/ 60}m ago';
   }
@@ -709,7 +659,7 @@ class _VehicleInfoSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meta = track.meta;
-    final (icon, color, label) = _styleFor(meta.vehicleType);
+    final freshness = freshnessOf(track.lastUpdateAt, DateTime.now());
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final occupancy =
         meta.capacity > 0 ? (meta.passengerCount / meta.capacity).clamp(0.0, 1.0) : 0.0;
@@ -735,14 +685,11 @@ class _VehicleInfoSheet extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                height: 42,
-                width: 42,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: AppRadius.brMd,
-                ),
-                child: Icon(icon, color: color, size: 24),
+              VehicleMarker(
+                freshness: freshness,
+                type: meta.vehicleType,
+                size: 42,
+                shadow: false,
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -754,15 +701,8 @@ class _VehicleInfoSheet extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.titleMd),
                     const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Text(label,
-                            style: AppTypography.caption
-                                .copyWith(color: color, fontWeight: FontWeight.w600)),
-                        const SizedBox(width: AppSpacing.sm),
-                        const _StatusPill(),
-                      ],
-                    ),
+                    Text(vehicleLabel(meta.vehicleType),
+                        style: AppTypography.caption),
                   ],
                 ),
               ),
@@ -809,16 +749,20 @@ class _VehicleInfoSheet extends StatelessWidget {
               value: occupancy,
               minHeight: 7,
               backgroundColor: AppColors.lineSoft,
-              valueColor: AlwaysStoppedAnimation(color),
+              valueColor: const AlwaysStoppedAnimation(AppColors.brand600),
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
           Row(
             children: [
-              const _LiveDot(),
+              VehicleMarker(freshness: freshness, size: 12, shadow: false),
               const SizedBox(width: AppSpacing.sm),
-              Text('Position updated $_lastSeen',
-                  style: AppTypography.caption),
+              Expanded(
+                child: Text(
+                  '${freshness.label} · position updated $_lastSeen',
+                  style: AppTypography.caption,
+                ),
+              ),
             ],
           ),
         ],
@@ -849,13 +793,7 @@ class _InfoCell extends StatelessWidget {
           children: [
             Icon(icon, size: 14, color: AppColors.inkMuted),
             const SizedBox(width: 5),
-            Text(label.toUpperCase(),
-                style: AppTypography.caption.copyWith(
-                  fontSize: 10,
-                  letterSpacing: 0.6,
-                  color: AppColors.inkMuted,
-                  fontWeight: FontWeight.w600,
-                )),
+            Text(label, style: AppTypography.caption),
           ],
         ),
         const SizedBox(height: 4),
@@ -877,13 +815,13 @@ class _InfoCell extends StatelessWidget {
 class _SummaryBar extends StatelessWidget {
   const _SummaryBar({
     required this.count,
-    required this.connected,
+    required this.reporting,
     required this.loading,
     required this.error,
   });
 
   final int count;
-  final bool connected;
+  final int reporting;
   final bool loading;
   final String? error;
 
@@ -899,7 +837,7 @@ class _SummaryBar extends StatelessWidget {
     } else if (count == 0) {
       headline = 'No vehicle active on campus';
     } else {
-      headline = '$count vehicle${count == 1 ? '' : 's'} moving on campus';
+      headline = '$count vehicle${count == 1 ? '' : 's'} on a trip';
     }
 
     return Container(
@@ -924,8 +862,6 @@ class _SummaryBar extends StatelessWidget {
         children: [
           Row(
             children: [
-              _LiveDot(muted: count == 0 || !connected),
-              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(headline,
                     maxLines: 1,
@@ -933,9 +869,7 @@ class _SummaryBar extends StatelessWidget {
                     style: AppTypography.label),
               ),
               if (count > 0)
-                Text('Tap a vehicle',
-                    style: AppTypography.caption
-                        .copyWith(color: AppColors.inkFaint)),
+                Text('$reporting reporting now', style: AppTypography.caption),
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -945,9 +879,9 @@ class _SummaryBar extends StatelessWidget {
             spacing: AppSpacing.lg,
             runSpacing: 6,
             children: [
-              _LegendChip(type: 'bus'),
-              _LegendChip(type: 'cab'),
-              _LegendChip(type: 'tricycle'),
+              _LegendChip(Freshness.live),
+              _LegendChip(Freshness.delayed),
+              _LegendChip(Freshness.offline),
             ],
           ),
         ],
@@ -957,19 +891,18 @@ class _SummaryBar extends StatelessWidget {
 }
 
 class _LegendChip extends StatelessWidget {
-  const _LegendChip({required this.type});
+  const _LegendChip(this.state);
 
-  final String type;
+  final Freshness state;
 
   @override
   Widget build(BuildContext context) {
-    final (icon, color, label) = _styleFor(type);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 15, color: color),
-        const SizedBox(width: 5),
-        Text(label, style: AppTypography.caption),
+        VehicleMarker(freshness: state, size: 12, shadow: false),
+        const SizedBox(width: 6),
+        Text(state.label, style: AppTypography.caption),
       ],
     );
   }
@@ -1035,49 +968,6 @@ class _CloseButton extends StatelessWidget {
   }
 }
 
-class _StatusPill extends StatelessWidget {
-  const _StatusPill();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: AppColors.brand50,
-        borderRadius: AppRadius.brSm,
-      ),
-      child: Text('Active',
-          style: AppTypography.caption.copyWith(
-            color: AppColors.brand700,
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-          )),
-    );
-  }
-}
-
-class _LiveDot extends StatelessWidget {
-  const _LiveDot({this.muted = false});
-
-  final bool muted;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = muted ? AppColors.inkFaint : AppColors.success;
-    return Container(
-      height: 9,
-      width: 9,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color,
-        boxShadow: muted
-            ? null
-            : [BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 6)],
-      ),
-    );
-  }
-}
-
 /// Amber connectivity warning pill, optionally tappable to retry.
 class _WarningPill extends StatelessWidget {
   const _WarningPill({required this.text, this.onRetry});
@@ -1112,7 +1002,7 @@ class _WarningPill extends StatelessWidget {
               Icon(
                 onRetry != null ? Icons.wifi_off_rounded : Icons.sync_rounded,
                 size: 14,
-                color: AppColors.warning,
+                color: AppColors.warningContainer,
               ),
               const SizedBox(width: AppSpacing.sm),
               Flexible(

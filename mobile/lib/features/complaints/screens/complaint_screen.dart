@@ -97,10 +97,6 @@ class _ComplaintScreenState extends State<ComplaintScreen> {
     HapticFeedback.selectionClick();
     final picked = await showModalBottomSheet<BoardedTrip>(
       context: context,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
       builder: (_) => _TripPickerSheet(trips: _recentTrips),
     );
     if (picked != null && mounted) setState(() => _linkedTrip = picked);

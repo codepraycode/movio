@@ -317,7 +317,7 @@ class _ScanStage extends StatelessWidget {
                     Transform.scale(
                       scale: breath,
                       child: const _Disc(
-                        gradient: AppColors.brandGradient,
+                        color: AppColors.brand600,
                         icon: Icons.contactless_rounded,
                       ),
                     ),
@@ -393,7 +393,7 @@ class _ResultBadge extends StatelessWidget {
               color: style.accent.withValues(alpha: 0.16),
             ),
           ),
-          _Disc(gradient: style.gradient, color: style.accent, icon: style.icon),
+          _Disc(color: style.accent, icon: style.icon),
         ],
       ),
     );
@@ -402,29 +402,17 @@ class _ResultBadge extends StatelessWidget {
 
 /// The 110px centre disc used by both the scanning and revealed states.
 class _Disc extends StatelessWidget {
-  const _Disc({required this.icon, this.gradient, this.color});
+  const _Disc({required this.icon, required this.color});
 
   final IconData icon;
-  final Gradient? gradient;
-  final Color? color;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       height: 110,
       width: 110,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: gradient,
-        color: gradient == null ? color : null,
-        boxShadow: [
-          BoxShadow(
-            color: (color ?? AppColors.brand700).withValues(alpha: 0.35),
-            blurRadius: 26,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
       child: Icon(icon, color: AppColors.onBrand, size: 46),
     );
   }
@@ -591,8 +579,8 @@ class _Chip extends StatelessWidget {
         icon = Icons.check_rounded;
 
   const _Chip.fixable(this.text)
-      : bg = const Color(0x1FF59E0B), // warning @ 12%
-        fg = const Color(0xFFB45309), // darkened amber for contrast on light
+      : bg = AppColors.warningContainer,
+        fg = AppColors.onWarningContainer,
         icon = Icons.priority_high_rounded;
 
   const _Chip.absent(this.text)
@@ -609,7 +597,7 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: AppRadius.brSm),
+      decoration: ShapeDecoration(color: bg, shape: const StadiumBorder()),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -638,11 +626,9 @@ class _ReadinessStyle {
     required this.headline,
     required this.diagnostic,
     required this.explanation,
-    this.gradient,
   });
 
   final Color accent;
-  final Gradient? gradient;
   final IconData icon;
   final String headline;
 
@@ -656,7 +642,6 @@ _ReadinessStyle _readinessStyle(NfcReadiness readiness) {
     case NfcReadiness.hceReady:
       return const _ReadinessStyle(
         accent: AppColors.brand600,
-        gradient: AppColors.brandGradient,
         icon: Icons.check_rounded,
         headline: 'Your phone can tap to board',
         diagnostic: 'NFC available — HCE mode supported',

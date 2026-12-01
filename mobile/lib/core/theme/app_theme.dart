@@ -20,13 +20,27 @@ class AppTheme {
       seedColor: AppColors.brand600,
       brightness: Brightness.light,
     ).copyWith(
-      primary: AppColors.brand700,
+      // The same Material 3 roles the web surfaces use.
+      primary: AppColors.brand600,
       onPrimary: AppColors.onBrand,
-      secondary: AppColors.brand500,
+      primaryContainer: AppColors.brand100,
+      onPrimaryContainer: AppColors.brand900,
+      secondary: AppColors.brand800,
+      onSecondary: AppColors.onBrand,
+      secondaryContainer: const Color(0xFFDDE9E2),
+      onSecondaryContainer: const Color(0xFF12261B),
       surface: AppColors.surface,
       onSurface: AppColors.ink,
+      onSurfaceVariant: AppColors.inkMuted,
+      surfaceContainerLowest: AppColors.surface,
+      surfaceContainerLow: const Color(0xFFF0F4F2),
+      surfaceContainer: AppColors.lineSoft,
+      surfaceContainerHigh: const Color(0xFFE1E8E4),
+      surfaceTint: Colors.transparent,
       error: AppColors.error,
-      outline: AppColors.line,
+      errorContainer: AppColors.errorContainer,
+      outline: AppColors.inkFaint,
+      outlineVariant: AppColors.line,
     );
 
     return ThemeData(
@@ -77,19 +91,19 @@ class AppTheme {
         floatingLabelStyle: AppTypography.label.copyWith(color: AppColors.brand700),
         errorStyle: AppTypography.caption.copyWith(color: AppColors.error),
         enabledBorder: OutlineInputBorder(
-          borderRadius: AppRadius.brMd,
+          borderRadius: AppRadius.brSm,
           borderSide: const BorderSide(color: AppColors.line),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: AppRadius.brMd,
+          borderRadius: AppRadius.brSm,
           borderSide: const BorderSide(color: AppColors.brand600, width: 1.6),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: AppRadius.brMd,
+          borderRadius: AppRadius.brSm,
           borderSide: const BorderSide(color: AppColors.error),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: AppRadius.brMd,
+          borderRadius: AppRadius.brSm,
           borderSide: const BorderSide(color: AppColors.error, width: 1.6),
         ),
       ),
@@ -102,10 +116,44 @@ class AppTheme {
           disabledBackgroundColor: AppColors.brand200,
           disabledForegroundColor: AppColors.onBrand,
           elevation: 0,
-          minimumSize: const Size.fromHeight(54),
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.brMd),
+          minimumSize: const Size.fromHeight(52),
+          shape: const StadiumBorder(),
           textStyle: AppTypography.button,
         ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: const StadiumBorder(),
+          textStyle: AppTypography.button.copyWith(fontSize: 14),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.brand700,
+          side: const BorderSide(color: AppColors.line),
+          shape: const StadiumBorder(),
+          textStyle: AppTypography.button.copyWith(fontSize: 14),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sheet),
+        ),
+        titleTextStyle: AppTypography.headingMd,
+        contentTextStyle: AppTypography.bodyMd,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.sheet),
+          ),
+        ),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: AppColors.brand600,
+        linearTrackColor: AppColors.lineSoft,
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(

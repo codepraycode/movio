@@ -53,8 +53,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: const RoundedRectangleBorder(borderRadius: AppRadius.brLg),
         title: Text('Log out?', style: AppTypography.headingMd),
         content: Text(
           'You’ll need your email and password to sign back in.',
@@ -117,7 +115,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Entrance(
                         delay: const Duration(milliseconds: 60),
                         child: _Section(
-                          title: 'ACCOUNT',
+                          title: 'Account',
                           children: [
                             _InfoRow(
                               icon: Icons.mail_outline_rounded,
@@ -153,7 +151,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Entrance(
                         delay: const Duration(milliseconds: 120),
                         child: _Section(
-                          title: 'TRANSIT',
+                          title: 'Transit',
                           children: [
                             _LinkRow(
                               icon: Icons.contactless_rounded,
@@ -184,7 +182,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Entrance(
                         delay: const Duration(milliseconds: 160),
                         child: _Section(
-                          title: 'LEGAL & SUPPORT',
+                          title: 'Legal & support',
                           children: [
                             _LinkRow(
                               icon: Icons.help_outline_rounded,
@@ -210,7 +208,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Entrance(
                         delay: const Duration(milliseconds: 200),
                         child: _Section(
-                          title: 'ABOUT',
+                          title: 'About',
                           children: [
                             _InfoRow(
                               icon: Icons.info_outline_rounded,
@@ -261,15 +259,8 @@ class _IdentityCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
-        gradient: AppColors.brandGradient,
+        color: AppColors.deep,
         borderRadius: AppRadius.brXl,
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x2E0F7A52),
-            blurRadius: 28,
-            offset: Offset(0, 12),
-          ),
-        ],
       ),
       child: Row(
         children: [
@@ -285,10 +276,8 @@ class _IdentityCard extends StatelessWidget {
             alignment: Alignment.center,
             child: Text(
               initials.isEmpty ? '?' : initials,
-              style: AppTypography.headingMd.copyWith(
-                color: AppColors.onBrand,
-                fontWeight: FontWeight.w700,
-              ),
+              style:
+                  AppTypography.headingMd.copyWith(color: AppColors.onBrand),
             ),
           ),
           const SizedBox(width: AppSpacing.lg),
@@ -398,11 +387,7 @@ class _Section extends StatelessWidget {
               left: AppSpacing.xs, bottom: AppSpacing.sm),
           child: Text(
             title,
-            style: AppTypography.caption.copyWith(
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.8,
-              color: AppColors.inkFaint,
-            ),
+            style: AppTypography.label.copyWith(color: AppColors.inkMuted),
           ),
         ),
         Container(
@@ -516,16 +501,17 @@ class _LogoutButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.surface,
-      borderRadius: AppRadius.brMd,
+      shape: const StadiumBorder(),
       child: InkWell(
-        borderRadius: AppRadius.brMd,
+        customBorder: const StadiumBorder(),
         // Disabled while logging out so it can't be double-tapped.
         onTap: loading ? null : onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-          decoration: BoxDecoration(
-            borderRadius: AppRadius.brMd,
-            border: Border.all(color: AppColors.error.withValues(alpha: 0.35)),
+          decoration: ShapeDecoration(
+            shape: StadiumBorder(
+              side: BorderSide(color: AppColors.error.withValues(alpha: 0.35)),
+            ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,

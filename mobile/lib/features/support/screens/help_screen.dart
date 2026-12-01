@@ -144,9 +144,9 @@ class _ReportButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.brand600,
-      borderRadius: AppRadius.brMd,
+      shape: const StadiumBorder(),
       child: InkWell(
-        borderRadius: AppRadius.brMd,
+        customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),

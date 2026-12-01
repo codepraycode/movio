@@ -152,7 +152,7 @@ class _BalanceHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
-        gradient: AppColors.brandGradient,
+        color: AppColors.deep,
         borderRadius: AppRadius.brXl,
       ),
       child: Row(
@@ -163,12 +163,9 @@ class _BalanceHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'CURRENT BALANCE',
-                  style: AppTypography.caption.copyWith(
-                    color: AppColors.brand100,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.8,
-                  ),
+                  'Current balance',
+                  style:
+                      AppTypography.label.copyWith(color: AppColors.brand100),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 if (balance != null)

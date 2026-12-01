@@ -8,8 +8,9 @@ import '../../../shared/widgets/pulse_ring.dart';
 
 enum OnboardingIllustration { tracking, tapToPay, smartCampus }
 
-/// Renders the illustration for an onboarding slide. Built from shapes, icons
-/// and gradients (no image assets) so it stays crisp and light.
+/// Renders the illustration for an onboarding slide. Built from shapes and icons
+/// (no image assets) so it stays crisp and light. These are drawings, so they
+/// carry no figures that could be read as real balances or arrival times.
 class OnboardingArt extends StatelessWidget {
   const OnboardingArt({super.key, required this.kind});
   final OnboardingIllustration kind;
@@ -25,18 +26,12 @@ class OnboardingArt extends StatelessWidget {
   }
 }
 
-BoxDecoration _cardDeco({Gradient? gradient, Color? color}) => BoxDecoration(
+BoxDecoration _cardDeco(Color color) => BoxDecoration(
       color: color,
-      gradient: gradient,
       borderRadius: AppRadius.brXl,
-      border: color != null ? Border.all(color: AppColors.line) : null,
-      boxShadow: [
-        BoxShadow(
-          color: AppColors.ink.withValues(alpha: 0.08),
-          blurRadius: 24,
-          offset: const Offset(0, 12),
-        ),
-      ],
+      border: color == AppColors.surface
+          ? Border.all(color: AppColors.line)
+          : null,
     );
 
 // --- 1. Live tracking: a mini map card with a route + pulsing pin -----------
@@ -48,7 +43,7 @@ class _TrackingArt extends StatelessWidget {
     return Container(
       width: 280,
       height: 200,
-      decoration: _cardDeco(color: AppColors.surface),
+      decoration: _cardDeco(AppColors.surface),
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
@@ -71,12 +66,6 @@ class _TrackingArt extends StatelessWidget {
                 child: const Icon(Icons.location_on, color: AppColors.onBrand, size: 20),
               ),
             ),
-          ),
-          Positioned(
-            left: 16,
-            top: 14,
-            child: Text('ETA 4 min',
-                style: AppTypography.dataMd.copyWith(color: AppColors.brand700)),
           ),
         ],
       ),
@@ -131,14 +120,14 @@ class _TapArt extends StatelessWidget {
             child: Container(
               width: 250,
               height: 158,
-              decoration: _cardDeco(color: AppColors.brand100),
+              decoration: _cardDeco(AppColors.brand100),
             ),
           ),
           Container(
             width: 262,
             height: 168,
             padding: const EdgeInsets.all(AppSpacing.xl),
-            decoration: _cardDeco(gradient: AppColors.brandGradient),
+            decoration: _cardDeco(AppColors.deep),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -151,11 +140,13 @@ class _TapArt extends StatelessWidget {
                   ],
                 ),
                 const Spacer(),
-                Text('₦ 1,500',
-                    style: AppTypography.dataXl.copyWith(color: AppColors.onBrand, fontSize: 30)),
+                Text('1 credit = 1 boarding',
+                    style: AppTypography.headingMd
+                        .copyWith(color: AppColors.onBrand)),
                 const SizedBox(height: AppSpacing.sm),
-                Text('Tap to board  ····  8842',
-                    style: AppTypography.dataMd.copyWith(color: AppColors.brand100)),
+                Text('Tap to board',
+                    style: AppTypography.bodyMd
+                        .copyWith(color: AppColors.brand100)),
               ],
             ),
           ),
@@ -174,20 +165,11 @@ class _CampusArt extends StatelessWidget {
     return Container(
       width: 280,
       height: 200,
-      decoration: _cardDeco(color: AppColors.surface),
+      decoration: _cardDeco(AppColors.surface),
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
           Positioned.fill(child: CustomPaint(painter: _NetworkPainter())),
-          Positioned(
-            right: 16,
-            top: 14,
-            child: Container(
-              padding: const EdgeInsets.all(6),
-              decoration: const BoxDecoration(color: AppColors.brand600, shape: BoxShape.circle),
-              child: const Icon(Icons.verified, color: AppColors.onBrand, size: 22),
-            ),
-          ),
           Positioned(
             left: 16,
             bottom: 14,
@@ -253,9 +235,7 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(9),
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle, boxShadow: [
-        BoxShadow(color: color.withValues(alpha: 0.4), blurRadius: 12, offset: const Offset(0, 4)),
-      ]),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
       child: Icon(icon, color: AppColors.onBrand, size: 20),
     );
   }

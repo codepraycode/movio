@@ -1,5 +1,5 @@
 name: movio_mobile
-description: "MovIO — Mobility Optimization Via Intelligence Operations."
+description: "MovIO — Mobility Optimization Via Intelligent Operations."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -122,11 +122,11 @@ flutter:
 # The animated in-app splash (features/splash) plays *after* this, once Dart is
 # alive — the two together give a seamless brand-green launch with no white flash.
 flutter_native_splash:
-  color: "#0f7a52" # brand-700 — deep transport green
-  image: assets/images/movio-icon.png
+  color: "#0f7a52" # the primary green (docs/DESIGN_SYSTEM.md)
+  image: assets/images/movio-splash.png # the white "M" alone, matching features/splash
   android_12:
     color: "#0f7a52"
-    image: assets/images/movio-icon.png
+    image: assets/images/movio-splash.png
   android: true
   ios: false
   web: false

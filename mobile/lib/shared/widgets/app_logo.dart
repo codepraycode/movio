@@ -1,38 +1,50 @@
 import 'package:flutter/material.dart';
 
-/// The MovIO logo, in its two supplied forms. Centralised so asset paths and
-/// sizing live in one place.
-///
-///  • [AppLogo.mark]     — the square "M" icon (good on the brand-green surfaces
-///                         like the splash; the rounded square gives its own
-///                         contrast).
-///  • [AppLogo.wordmark] — the horizontal "Movio" lockup (for light headers such
-///                         as login/register).
-class AppLogo extends StatelessWidget {
-  const AppLogo._({required this.asset, this.size, this.height, this.semantic, super.key});
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_typography.dart';
+import 'movio_mark.dart';
 
-  final String asset;
-  final double? size;
-  final double? height;
-  final String? semantic;
+/// The MovIO lockup: the vector mark plus the "MovIO" wordmark. Drawn in code, so
+/// it matches the website and dashboard exactly and stays sharp at any size.
+class MovioWordmark extends StatelessWidget {
+  const MovioWordmark({super.key, this.height = 32, this.onDark = false});
 
-  static const _markAsset = 'assets/images/movio-icon.png';
-  static const _wordmarkAsset = 'assets/images/movio-logo.png';
+  /// Height of the mark; the text scales with it.
+  final double height;
 
-  const AppLogo.mark({Key? key, double size = 96})
-      : this._(asset: _markAsset, size: size, semantic: 'MovIO', key: key);
-
-  const AppLogo.wordmark({Key? key, double height = 40})
-      : this._(asset: _wordmarkAsset, height: height, semantic: 'MovIO', key: key);
+  /// True on the deep brand colour.
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) {
-    return Image.asset(
-      asset,
-      width: size,
-      height: size ?? height,
-      fit: BoxFit.contain,
-      semanticLabel: semantic,
+    final text = AppTypography.headingLg.copyWith(
+      fontSize: height * 0.7,
+      color: onDark ? AppColors.onBrand : AppColors.ink,
+    );
+    return Semantics(
+      label: 'MovIO',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MovioMark(size: height),
+          SizedBox(width: height * 0.28),
+          Text.rich(
+            TextSpan(
+              text: 'Mov',
+              children: [
+                TextSpan(
+                  text: 'IO',
+                  style: TextStyle(
+                    color: onDark ? AppColors.brand300 : AppColors.brand600,
+                  ),
+                ),
+              ],
+            ),
+            style: text,
+          ),
+        ],
+      ),
     );
   }
 }

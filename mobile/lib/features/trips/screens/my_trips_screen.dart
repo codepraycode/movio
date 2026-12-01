@@ -12,6 +12,7 @@ import '../../../shared/widgets/app_background.dart';
 import '../../../shared/widgets/entrance.dart';
 import '../../../shared/widgets/list_states.dart';
 import '../../../shared/widgets/screen_header.dart';
+import '../../../shared/widgets/vehicle_marker.dart';
 import '../../auth/state/auth_provider.dart';
 import '../data/trips_history_repository.dart';
 
@@ -117,19 +118,6 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
 
 // ─── Trip card ───────────────────────────────────────────────────────────────
 
-/// (icon, accent, label) per vehicle_type — same trio the live map uses.
-(IconData, Color, String) _vehicleStyle(String type) {
-  switch (type) {
-    case 'cab':
-      return (Icons.local_taxi_rounded, AppColors.warning, 'Cab');
-    case 'tricycle':
-      return (Icons.electric_rickshaw, const Color(0xFF0F766E), 'Keke');
-    case 'bus':
-    default:
-      return (Icons.directions_bus_rounded, AppColors.brand600, 'Shuttle');
-  }
-}
-
 class _TripCard extends StatelessWidget {
   const _TripCard({required this.trip});
 
@@ -137,7 +125,6 @@ class _TripCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, accent, kind) = _vehicleStyle(trip.vehicleType);
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
@@ -153,11 +140,12 @@ class _TripCard extends StatelessWidget {
               Container(
                 height: 42,
                 width: 42,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
+                decoration: const BoxDecoration(
+                  color: AppColors.brand100,
                   borderRadius: AppRadius.brMd,
                 ),
-                child: Icon(icon, size: 22, color: accent),
+                child: Icon(vehicleIcon(trip.vehicleType),
+                    size: 22, color: AppColors.brand900),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -165,7 +153,7 @@ class _TripCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      trip.routeName ?? '$kind ride',
+                      trip.routeName ?? '${vehicleLabel(trip.vehicleType)} ride',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.titleMd,
@@ -195,46 +183,41 @@ class _TripCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           const Divider(height: 1, color: AppColors.lineSoft),
           const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              _TimeCell(label: 'Tapped in', time: trip.boardedAt),
-              const SizedBox(width: AppSpacing.xl),
-              trip.alightedAt != null
-                  ? _TimeCell(label: 'Tapped out', time: trip.alightedAt!)
-                  : Expanded(
-                      child: Text(
-                        trip.isAboard
-                            ? 'Still aboard'
-                            : 'Trip ended before tap-out',
-                        style: AppTypography.caption,
-                      ),
-                    ),
-            ],
-          ),
+          _TimeRow(label: 'Tapped in', time: trip.boardedAt),
+          const SizedBox(height: AppSpacing.xs),
+          if (trip.alightedAt != null)
+            _TimeRow(label: 'Tapped out', time: trip.alightedAt!)
+          else
+            Text(
+              trip.isAboard ? 'Still aboard' : 'Trip ended before tap-out',
+              style: AppTypography.caption,
+            ),
         ],
       ),
     );
   }
 }
 
-class _TimeCell extends StatelessWidget {
-  const _TimeCell({required this.label, required this.time});
+class _TimeRow extends StatelessWidget {
+  const _TimeRow({required this.label, required this.time});
 
   final String label;
   final DateTime time;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
         Text(label, style: AppTypography.caption),
-        const SizedBox(height: 2),
-        Text(
-          formatDayTime(time),
-          style: AppTypography.caption.copyWith(
-            fontFamily: AppTypography.mono,
-            color: AppColors.ink,
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Text(
+            formatDayTime(time),
+            textAlign: TextAlign.end,
+            style: AppTypography.caption.copyWith(
+              fontFamily: AppTypography.mono,
+              color: AppColors.ink,
+            ),
           ),
         ),
       ],
@@ -250,18 +233,15 @@ class _AboardBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppColors.brand50,
-        borderRadius: AppRadius.brSm,
-        border: Border.all(color: AppColors.brand200),
+      decoration: const ShapeDecoration(
+        color: AppColors.brand100,
+        shape: StadiumBorder(),
       ),
       child: Text(
-        'ABOARD',
+        'Aboard',
         style: AppTypography.caption.copyWith(
-          color: AppColors.brand700,
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.8,
+          color: AppColors.brand900,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

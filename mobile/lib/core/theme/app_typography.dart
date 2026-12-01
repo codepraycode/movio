@@ -23,7 +23,7 @@ class AppTypography {
     fontFamily: sans,
     fontSize: 32,
     height: 1.15,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
     color: AppColors.ink,
     letterSpacing: -0.5,
   );
@@ -32,7 +32,7 @@ class AppTypography {
     fontFamily: sans,
     fontSize: 24,
     height: 1.2,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
     color: AppColors.ink,
     letterSpacing: -0.3,
   );

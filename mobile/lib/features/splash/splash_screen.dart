@@ -58,8 +58,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppSystemUi.light,
       child: Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+      body: ColoredBox(
+        color: AppColors.brand600,
         child: SafeArea(
           child: Center(
             child: AnimatedBuilder(
@@ -91,7 +91,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                             ),
                             const SizedBox(height: AppSpacing.xs),
                             Text(
-                              'Mobility Optimization Via Intelligence Operations',
+                              textAlign: TextAlign.center,
+                              'Mobility Optimization Via Intelligent Operations',
                               style: AppTypography.bodyMd.copyWith(color: AppColors.brand100),
                             ),
                           ],

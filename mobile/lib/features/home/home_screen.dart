@@ -166,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: _MiniTile(
                             icon: Icons.route_rounded,
                             title: 'Routes',
-                            subtitle: 'Lines & stops on campus',
+                            subtitle: 'Lines & stops',
                             screenBuilder: () => const RoutesScreen(),
                           ),
                         ),
@@ -204,13 +204,6 @@ class _HomeScreenState extends State<HomeScreen> {
                               color: AppColors.line.withValues(alpha: 0.7),
                             ),
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.ink.withValues(alpha: 0.05),
-                              blurRadius: 8,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
                         ),
                       ),
                     ),
@@ -304,15 +297,8 @@ class _TransitCreditCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
-        gradient: AppColors.brandGradient,
+        color: AppColors.deep,
         borderRadius: AppRadius.brXl,
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x2E0F7A52),
-            blurRadius: 28,
-            offset: Offset(0, 12),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -323,28 +309,14 @@ class _TransitCreditCard extends StatelessWidget {
                   color: AppColors.onBrand, size: 18),
               const SizedBox(width: AppSpacing.sm),
               Text(
-                'TRANSIT CREDIT',
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.brand100,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.8,
-                ),
+                'Transit Credit',
+                style: AppTypography.label.copyWith(color: AppColors.brand100),
               ),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.onBrand.withValues(alpha: 0.16),
-                  borderRadius: AppRadius.brSm,
-                ),
-                child: Text(
-                  '1 credit = 1 trip',
-                  style: AppTypography.caption.copyWith(
-                    color: AppColors.onBrand,
-                    fontSize: 11,
-                  ),
-                ),
+              Text(
+                '1 credit = 1 trip',
+                style:
+                    AppTypography.caption.copyWith(color: AppColors.brand100),
               ),
             ],
           ),
@@ -416,9 +388,9 @@ class _HeroButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.onBrand,
-      borderRadius: AppRadius.brMd,
+      shape: const StadiumBorder(),
       child: InkWell(
-        borderRadius: AppRadius.brMd,
+        customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
@@ -487,7 +459,7 @@ class _BoardTripCard extends StatelessWidget {
                 height: 48,
                 width: 48,
                 decoration: BoxDecoration(
-                  gradient: AppColors.brandGradient,
+                  color: AppColors.brand600,
                   borderRadius: AppRadius.brMd,
                 ),
                 child: const Icon(Icons.contactless_rounded,
@@ -518,199 +490,61 @@ class _BoardTripCard extends StatelessWidget {
   }
 }
 
-// ─── Live map CTA (activated) ────────────────────────────────────────────────
+// ─── Live map entry ──────────────────────────────────────────────────────────
 
-/// The app's signature "wow": a live look at shuttles moving across campus.
-/// Real — on tap it fetches active trips from the backend and opens the live map.
-class _LiveMapCta extends StatefulWidget {
+/// Opens the campus map, which loads every active vehicle itself and shows its
+/// own empty state.
+class _LiveMapCta extends StatelessWidget {
   const _LiveMapCta();
-
-  @override
-  State<_LiveMapCta> createState() => _LiveMapCtaState();
-}
-
-class _LiveMapCtaState extends State<_LiveMapCta>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1600),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  void _openMap() {
-    HapticFeedback.selectionClick();
-    // The campus map loads every active vehicle itself (and shows its own empty
-    // state), so we just open it.
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => LiveMapScreen()),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.transparent,
-      borderRadius: AppRadius.brLg,
+      color: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.brLg,
+        side: BorderSide(color: AppColors.line),
+      ),
       child: InkWell(
         borderRadius: AppRadius.brLg,
-        onTap: _openMap,
-        child: Container(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => LiveMapScreen()),
+          );
+        },
+        child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
-          decoration: BoxDecoration(
-            borderRadius: AppRadius.brLg,
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [AppColors.brand700, AppColors.brand900],
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x24134E35),
-                blurRadius: 20,
-                offset: Offset(0, 10),
-              ),
-            ],
-          ),
           child: Row(
             children: [
-              _LivePulse(pulse: _pulse),
+              Container(
+                height: 48,
+                width: 48,
+                decoration: const BoxDecoration(
+                  color: AppColors.brand100,
+                  borderRadius: AppRadius.brMd,
+                ),
+                child: const Icon(Icons.map_outlined,
+                    color: AppColors.brand900, size: 24),
+              ),
               const SizedBox(width: AppSpacing.lg),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            'See live movement',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.titleMd.copyWith(
-                                color: AppColors.onBrand),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        _LiveBadge(pulse: _pulse),
-                      ],
-                    ),
+                    Text('Live map', style: AppTypography.titleMd),
                     const SizedBox(height: 3),
-                    Text(
-                      'Watch shuttles move across campus in real time.',
-                      style: AppTypography.caption
-                          .copyWith(color: AppColors.brand200),
-                    ),
+                    Text('See where shuttles are on campus right now.',
+                        style: AppTypography.caption),
                   ],
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Container(
-                height: 32,
-                width: 32,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.onBrand.withValues(alpha: 0.16),
-                ),
-                child: const Icon(Icons.arrow_forward_rounded,
-                    size: 18, color: AppColors.onBrand),
-              ),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 22, color: AppColors.brand700),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// The radar-style pulsing map glyph on the live CTA.
-class _LivePulse extends StatelessWidget {
-  const _LivePulse({required this.pulse});
-
-  final Animation<double> pulse;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 52,
-      width: 52,
-      child: AnimatedBuilder(
-        animation: pulse,
-        builder: (context, _) {
-          final t = pulse.value;
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                width: 30 + 20 * t,
-                height: 30 + 20 * t,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.brand300.withValues(alpha: (1 - t) * 0.5),
-                ),
-              ),
-              Container(
-                height: 40,
-                width: 40,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.onBrand.withValues(alpha: 0.14),
-                ),
-                child: const Icon(Icons.map_rounded,
-                    color: AppColors.onBrand, size: 22),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// Tiny "● LIVE" badge with a breathing dot.
-class _LiveBadge extends StatelessWidget {
-  const _LiveBadge({required this.pulse});
-
-  final Animation<double> pulse;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppColors.onBrand.withValues(alpha: 0.14),
-        borderRadius: AppRadius.brSm,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedBuilder(
-            animation: pulse,
-            builder: (context, _) => Container(
-              height: 6,
-              width: 6,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.brand300
-                    .withValues(alpha: 0.5 + 0.5 * pulse.value),
-              ),
-            ),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            'LIVE',
-            style: AppTypography.caption.copyWith(
-              color: AppColors.onBrand,
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -770,10 +604,14 @@ class _MiniTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.titleMd),
               const SizedBox(height: 2),
-              Text(subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.caption),
+              // Two lines are reserved so neighbouring tiles stay level.
+              SizedBox(
+                height: MediaQuery.textScalerOf(context).scale(36),
+                child: Text(subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.caption),
+              ),
             ],
           ),
         ),
