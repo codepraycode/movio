@@ -19,7 +19,7 @@
 
 // ---------- settings ----------
 const char* APN         = "web.gprs.mtnnigeria.net";
-const char* BROKER      = "test.mosquitto.org";
+const char* BROKER      = "broker.emqx.io";
 const int   BROKER_PORT = 1883;
 const char* CLIENT_ID   = "movio-tt7k3q-r1";
 const char* TOPIC       = "movio/futa-tt7k3q/reader1";
@@ -311,12 +311,16 @@ void reportLastReset() {
 }
 
 void setup() {
+  // FIRST: hold PWRKEY's transistor off. Until this line runs, GPIO25 floats, and noise could
+  // switch the transistor on; the module toggles only if PWRKEY is held > ~1 s, so keeping this
+  // floating window short (no delay before it) means a restart can't switch the module off.
+  // (A 10 kOhm base-emitter resistor is the hardware fix, planned for the soldered build.)
+  pinMode(PWRKEY, OUTPUT); digitalWrite(PWRKEY, LOW);
   Serial.begin(115200);
   delay(1000);
   pinMode(LED_GREEN, OUTPUT); pinMode(LED_RED, OUTPUT); pinMode(LED_STATUS, OUTPUT);
   pinMode(BUZZER, OUTPUT); digitalWrite(BUZZER, HIGH);
   pinMode(BUTTON, INPUT_PULLUP);
-  pinMode(PWRKEY, OUTPUT); digitalWrite(PWRKEY, LOW);
   reportLastReset();
 
   GPS.setRxBufferSize(1024);
