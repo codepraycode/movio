@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { getMe, listUsers, updateMe } from './users.controller';
-import { requireAdmin, requireAuth } from '../../shared/middlewares/auth.middleware';
+import { changeRole, getMe, listUsers, updateMe } from './users.controller';
+import { requireAdmin, requireAuth, requireSuperAdmin } from '../../shared/middlewares/auth.middleware';
 import { validateDto } from '../../shared/middlewares/validate.middleware';
-import { UpdateProfileDto } from './users.types';
+import { ChangeRoleDto, UpdateProfileDto } from './users.types';
 
 // A user's own account, mounted at /api/v1/users in app.ts. The user id always
 // comes from the token, never from the request, so nobody can edit someone else.
@@ -14,3 +14,11 @@ export default router;
 // Admin-only, mounted at /api/v1/admin/users in app.ts
 export const adminUsersRouter = Router();
 adminUsersRouter.get('/', requireAuth, requireAdmin, listUsers);
+// A transport-desk role can add credit for cash, so only the super admin gives roles.
+adminUsersRouter.patch(
+    '/:id/role',
+    requireAuth,
+    requireSuperAdmin,
+    validateDto(ChangeRoleDto),
+    changeRole
+);

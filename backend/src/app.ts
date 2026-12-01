@@ -15,6 +15,7 @@ import usersRoutes, { adminUsersRouter } from './features/users/users.routes';
 import { adminRoutesRouter, routesRouter } from './features/routes/routes.routes';
 import { adminDevicesRouter } from './features/taptrace/devices.routes';
 import { adminAccessRouter } from './features/admins/admins.routes';
+import { adminSettingsRouter } from './features/settings/settings.routes';
 
 const app = express();
 
@@ -51,6 +52,7 @@ app.use('/api/v1/admin/routes', adminRoutesRouter);
 app.use('/api/v1/admin/trips', adminTripsRouter);
 app.use('/api/v1/admin/devices', adminDevicesRouter);
 app.use('/api/v1/admin/admins', adminAccessRouter);
+app.use('/api/v1/admin/settings', adminSettingsRouter);
 app.use('/api/v1/trips', tripsRoutes);
 logger.debug('Admin routes mounted');
 

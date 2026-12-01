@@ -23,6 +23,12 @@ function requireSecretKey(): string {
     return env.PAYSTACK_SECRET_KEY;
 }
 
+/** Whether payments are real. Reads only the key's public prefix. */
+export function paystackMode(): 'test' | 'live' | 'not_configured' {
+    if (!env.PAYSTACK_SECRET_KEY) return 'not_configured';
+    return env.PAYSTACK_SECRET_KEY.startsWith('sk_live_') ? 'live' : 'test';
+}
+
 export interface InitializeTransactionResult {
     authorization_url: string;
     access_code: string;

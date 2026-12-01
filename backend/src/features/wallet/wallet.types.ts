@@ -53,6 +53,7 @@ export interface InitiateAppTopupResult {
     reference: string;
     account_name: string; // shown back for confirmation — nothing else about the account is leaked
     credits: number; // how many Transit Credits this amount buys
+    amount_naira: number; // what will be charged: whole credits only
 }
 
 export interface VerifyAppTopupResult {

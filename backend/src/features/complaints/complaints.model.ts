@@ -36,16 +36,24 @@ export async function insertGuestComplaint(
     return result.rows[0];
 }
 
-export async function findComplaints(status?: ComplaintStatus): Promise<ComplaintWithStudent[]> {
+export async function findComplaints(filter: {
+    status?: ComplaintStatus;
+    tripId?: string;
+}): Promise<ComplaintWithStudent[]> {
     // LEFT JOIN, not INNER: guest complaints have student_id = NULL and would
-    // otherwise silently drop out of the admin list.
+    // otherwise silently drop out of the admin list. Not every complaint names a trip.
     const result = await query<ComplaintWithStudent>(
-        `SELECT c.*, COALESCE(u.full_name, u.username) AS student_name
+        `SELECT c.*, COALESCE(u.full_name, u.username) AS student_name,
+                v.plate_number, r.route_name, t.start_time AS trip_start_time
          FROM complaints c
          LEFT JOIN users u ON u.user_id = c.student_id
-         ${status ? 'WHERE c.status = $1' : ''}
+         LEFT JOIN trips t ON t.trip_id = c.trip_id
+         LEFT JOIN vehicles v ON v.vehicle_id = t.vehicle_id
+         LEFT JOIN routes r ON r.route_id = t.route_id
+         WHERE ($1::text IS NULL OR c.status = $1)
+           AND ($2::uuid IS NULL OR c.trip_id = $2)
          ORDER BY c.created_at DESC`,
-        status ? [status] : []
+        [filter.status ?? null, filter.tripId ?? null]
     );
     return result.rows;
 }

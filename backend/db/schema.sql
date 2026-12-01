@@ -47,6 +47,16 @@ CREATE TABLE IF NOT EXISTS nfc_credentials (
 CREATE INDEX IF NOT EXISTS idx_nfc_credentials_uid ON nfc_credentials(nfc_uid);
 
 -- ============================================================
+-- ROUTES
+-- ============================================================
+CREATE TABLE IF NOT EXISTS routes (
+    route_id   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    route_name VARCHAR(150) NOT NULL,
+    stops      JSONB NOT NULL DEFAULT '[]', -- [origin, ...stops, destination], each { "name", "lat", "lng" }
+    is_active  BOOLEAN NOT NULL DEFAULT true
+);
+
+-- ============================================================
 -- VEHICLES
 -- ============================================================
 CREATE TABLE IF NOT EXISTS vehicles (
@@ -55,17 +65,8 @@ CREATE TABLE IF NOT EXISTS vehicles (
     vehicle_type       VARCHAR(20) NOT NULL CHECK (vehicle_type IN ('bus', 'cab', 'tricycle')),
     capacity           INTEGER NOT NULL DEFAULT 0,
     is_active          BOOLEAN NOT NULL DEFAULT true,
-    assigned_driver_id UUID REFERENCES users(user_id) -- current driver assigned to this vehicle (FE-11), nullable
-);
-
--- ============================================================
--- ROUTES
--- ============================================================
-CREATE TABLE IF NOT EXISTS routes (
-    route_id   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    route_name VARCHAR(150) NOT NULL,
-    stops      JSONB NOT NULL DEFAULT '[]', -- [{ "name": "...", "lat": 0.0, "lng": 0.0 }, ...]
-    is_active  BOOLEAN NOT NULL DEFAULT true
+    assigned_driver_id UUID REFERENCES users(user_id), -- current driver assigned to this vehicle (FE-11), nullable
+    default_route_id   UUID REFERENCES routes(route_id) -- given to trips started from the reader's button
 );
 
 -- ============================================================
@@ -147,6 +148,9 @@ CREATE TABLE IF NOT EXISTS credit_transactions (
     amount         INTEGER NOT NULL, -- positive = credit added, negative = deduction
     type           VARCHAR(30) NOT NULL CHECK (type IN ('topup_app', 'topup_cash', 'boarding_deduction', 'redemption')),
     reference      VARCHAR(100),
+    -- Money received for a top-up (positive), or the fare value of a boarding
+    -- (negative), at the fare in force at that moment.
+    value_naira    INTEGER,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 -- Stops a repeated Paystack verify (page refresh, retry) from crediting one payment twice.
@@ -190,6 +194,19 @@ CREATE TABLE IF NOT EXISTS complaints (
 );
 
 -- ============================================================
+-- SYSTEM SETTINGS (one row only)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS system_settings (
+    id                 SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    fare_naira         INTEGER CHECK (fare_naira BETWEEN 1 AND 100000), -- NULL = FARE_NAIRA from env
+    repeat_tap_seconds INTEGER NOT NULL DEFAULT 30 CHECK (repeat_tap_seconds BETWEEN 5 AND 600),
+    sustainability     JSONB NOT NULL DEFAULT '{}', -- fuel assumptions typed in by an admin
+    updated_at         TIMESTAMPTZ,
+    updated_by         UUID REFERENCES users(user_id) ON DELETE SET NULL
+);
+INSERT INTO system_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- ============================================================
 -- ROW LEVEL SECURITY
 -- ============================================================
 -- Two things can reach these tables:
@@ -218,3 +235,4 @@ ALTER TABLE transit_wallets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE credit_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE boarding_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE complaints ENABLE ROW LEVEL SECURITY;
+ALTER TABLE system_settings ENABLE ROW LEVEL SECURITY;

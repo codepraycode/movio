@@ -1,6 +1,7 @@
 import { Transform, type TransformFnParams } from 'class-transformer';
-import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
-import type { User } from '../../types';
+import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { USER_ROLES } from '../../types';
+import type { User, UserRole } from '../../types';
 
 /** Trim; an empty string means "clear this field". */
 const emptyToNull = ({ value }: TransformFnParams): unknown =>
@@ -34,6 +35,12 @@ export class UpdateProfileDto {
     @IsString()
     @MaxLength(20)
     phone?: string | null;
+}
+
+/** PATCH /admin/users/:id/role */
+export class ChangeRoleDto {
+    @IsIn(USER_ROLES)
+    role!: UserRole;
 }
 
 export type Profile = Omit<User, 'password_hash'>;

@@ -1,58 +1,17 @@
-import {
-    BarChart3,
-    Bus,
-    Cpu,
-    Leaf,
-    Map,
-    MessageSquare,
-    Radio,
-    Route,
-    ShieldCheck,
-    Users,
-    type LucideIcon,
-} from 'lucide-react'
+import { BarChart3, Bus, Leaf, Map, Settings, type LucideIcon } from 'lucide-react'
 
 export interface NavItem {
     label: string
     to: string
     icon: LucideIcon
-    superAdminOnly?: boolean
-    badge?: 'openComplaints'
+    badge?: 'openComplaints' | 'deletionRequests'
 }
 
-// Grouped by what the admin is doing. Screen names match the report.
-export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
-    {
-        title: 'Operations',
-        items: [
-            { label: 'Fleet Map', to: '/', icon: Map },
-            { label: 'Trip Monitoring', to: '/trips', icon: Radio },
-            {
-                label: 'Complaints',
-                to: '/complaints',
-                icon: MessageSquare,
-                badge: 'openComplaints',
-            },
-        ],
-    },
-    {
-        title: 'Fleet',
-        items: [
-            { label: 'Vehicles', to: '/vehicles', icon: Bus },
-            { label: 'Driver Assignment', to: '/driver-assignment', icon: Users },
-            { label: 'Routes', to: '/routes', icon: Route },
-            { label: 'TapTrace Units', to: '/devices', icon: Cpu },
-        ],
-    },
-    {
-        title: 'Insights',
-        items: [
-            { label: 'Ridership', to: '/reports/ridership', icon: BarChart3 },
-            { label: 'Sustainability', to: '/sustainability', icon: Leaf },
-        ],
-    },
-    {
-        title: 'Access',
-        items: [{ label: 'Admins', to: '/admins', icon: ShieldCheck, superAdminOnly: true }],
-    },
+// One entry per module: what happens now, what it runs on, what it adds up to.
+export const NAV_ITEMS: NavItem[] = [
+    { label: 'Control Room', to: '/', icon: Map, badge: 'openComplaints' },
+    { label: 'Fleet', to: '/fleet', icon: Bus },
+    { label: 'Analytics', to: '/analytics', icon: BarChart3 },
+    { label: 'Sustainability', to: '/sustainability', icon: Leaf },
+    { label: 'Settings', to: '/settings', icon: Settings, badge: 'deletionRequests' },
 ]

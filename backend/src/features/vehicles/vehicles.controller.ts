@@ -56,7 +56,8 @@ export async function createVehicle(req: Request, res: Response, next: NextFunct
  * Admin JWT required. Also how a vehicle is deactivated - PATCH { is_active: false }, not deleted.
  */
 export async function updateVehicle(req: Request, res: Response, next: NextFunction): Promise<void> {
-    const { plate_number, vehicle_type, capacity, is_active } = req.body as UpdateVehicleDto;
+    const { plate_number, vehicle_type, capacity, is_active, default_route_id } =
+        req.body as UpdateVehicleDto;
 
     try {
         const vehicle = await vehiclesService.updateVehicle(req.params.id, {
@@ -64,6 +65,7 @@ export async function updateVehicle(req: Request, res: Response, next: NextFunct
             vehicle_type,
             capacity,
             is_active,
+            default_route_id,
         });
         sendSuccess(res, vehicle, 'Vehicle updated');
     } catch (err) {

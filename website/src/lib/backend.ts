@@ -28,21 +28,15 @@ export class ApiError extends Error {
 }
 
 /**
- * POST JSON to `/api/v1<path>` and unwrap the `{ success, message, data }`
- * envelope. Throws an ApiError carrying a message that's safe to show a user:
- * the first field-level validation constraint if present, else the envelope
- * message, else a generic fallback. Network failures surface a friendly line
- * rather than a raw TypeError.
+ * Call `/api/v1<path>` and unwrap the `{ success, message, data }` envelope. Throws
+ * an ApiError carrying a message that's safe to show a user: the first field-level
+ * validation constraint if present, else the envelope message, else a generic
+ * fallback. Network failures surface a friendly line rather than a raw TypeError.
  */
-export async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+async function request<T>(path: string, init: RequestInit): Promise<T> {
     let res: Response
     try {
-        res = await fetch(`${API_BASE}/api/v1${path}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-            signal,
-        })
+        res = await fetch(`${API_BASE}/api/v1${path}`, init)
     } catch {
         throw new ApiError(
             'We couldn’t reach MovIO. Check your connection and try again — the server may also be waking up.',
@@ -63,4 +57,17 @@ export async function postJson<T>(path: string, body: unknown, signal?: AbortSig
     }
 
     return json.data as T
+}
+
+export function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+    return request<T>(path, { signal })
+}
+
+export function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+    return request<T>(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal,
+    })
 }

@@ -53,13 +53,14 @@ export async function insertTopupTransaction(
     client: PoolClient,
     walletId: string,
     amount: number,
-    performedBy: string
+    performedBy: string,
+    valueNaira: number
 ): Promise<NewTopupTransaction> {
     const result = await client.query<NewTopupTransaction>(
-        `INSERT INTO credit_transactions (wallet_id, amount, type, reference)
-         VALUES ($1, $2, 'topup_cash', $3)
+        `INSERT INTO credit_transactions (wallet_id, amount, type, reference, value_naira)
+         VALUES ($1, $2, 'topup_cash', $3, $4)
          RETURNING transaction_id, created_at`,
-        [walletId, amount, performedBy]
+        [walletId, amount, performedBy, valueNaira]
     );
     return result.rows[0];
 }
@@ -117,13 +118,14 @@ export async function insertAppTopupTransaction(
     client: PoolClient,
     walletId: string,
     credits: number,
-    reference: string
+    reference: string,
+    paidNaira: number
 ): Promise<NewTopupTransaction> {
     const result = await client.query<NewTopupTransaction>(
-        `INSERT INTO credit_transactions (wallet_id, amount, type, reference)
-         VALUES ($1, $2, 'topup_app', $3)
+        `INSERT INTO credit_transactions (wallet_id, amount, type, reference, value_naira)
+         VALUES ($1, $2, 'topup_app', $3, $4)
          RETURNING transaction_id, created_at`,
-        [walletId, credits, reference]
+        [walletId, credits, reference, paidNaira]
     );
     return result.rows[0];
 }

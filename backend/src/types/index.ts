@@ -47,6 +47,7 @@ export interface Vehicle {
     capacity: number;
     is_active: boolean;
     assigned_driver_id: string | null;
+    default_route_id: string | null; // given to trips started from the reader's button
 }
 
 export interface RouteStop {
@@ -126,6 +127,8 @@ export interface CreditTransaction {
     amount: number;
     type: CreditTransactionType;
     reference: string | null;
+    // money received (top-up) or fare value (boarding, negative); null on old rows
+    value_naira: number | null;
     created_at: Date;
 }
 
@@ -161,4 +164,22 @@ export interface Complaint {
     contact_email: string | null;
     contact_phone: string | null;
     created_at: Date;
+}
+
+export const FUEL_TYPES = ['petrol', 'diesel'] as const;
+export type FuelType = (typeof FUEL_TYPES)[number];
+
+export interface VehicleFuel {
+    fuel?: FuelType | null;
+    litres_per_100km?: number | null;
+}
+
+// Typed in by an admin. A missing value means "not known yet": nothing is assumed.
+export interface SustainabilityAssumptions {
+    litres_saved_per_ride?: number | null;
+    saved_fuel?: FuelType | null; // the fuel those avoided trips would have burned
+    source_note?: string | null; // who gave the figures, and when
+    bus?: VehicleFuel | null;
+    cab?: VehicleFuel | null;
+    tricycle?: VehicleFuel | null;
 }

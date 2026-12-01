@@ -35,7 +35,8 @@ export const env = {
     // not a silent gap. Test-mode keys during development.
     PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY,
     PAYSTACK_PUBLIC_KEY: process.env.PAYSTACK_PUBLIC_KEY,
-    // ₦ per Transit Credit. Flat fare per Ch.1/3 and the conference paper is
+    // ₦ per Transit Credit, used until the super admin sets a fare on the
+    // dashboard (Settings). Flat fare per Ch.1/3 and the conference paper is
     // ₦200/trip = 1 credit. CONFIRM this is still current with the FUTA SUG
     // transport desk before relying on it — fares change (AGENTS.md open item).
     FARE_NAIRA: Number(process.env.FARE_NAIRA) || 200,

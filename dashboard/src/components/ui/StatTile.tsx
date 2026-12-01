@@ -17,7 +17,7 @@ export function StatTile({
             <p className="mt-1 text-2xl leading-tight font-semibold break-words sm:text-[28px]">
                 {value}
             </p>
-            {note && <p className="text-on-surface-variant mt-1 truncate text-xs">{note}</p>}
+            {note && <p className="text-on-surface-variant mt-1 text-xs break-words">{note}</p>}
         </div>
     )
 }

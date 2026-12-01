@@ -2,7 +2,7 @@
 -- DESTRUCTIVE: deletes ALL MovIO app data. There is no undo.
 -- ============================================================
 -- Drops every table this backend owns: users, wallets, cards, vehicles, routes,
--- devices, trips, locations, boardings and complaints.
+-- devices, trips, locations, boardings, complaints and settings.
 --
 -- It deliberately does NOT touch the website's `waitlist` and `survey_responses`
 -- tables (website/supabase/schema.sql). They live in the same Supabase project
@@ -15,6 +15,7 @@
 -- if something not listed here depends on these tables, this fails instead of
 -- silently deleting it too.
 DROP TABLE IF EXISTS
+    system_settings,
     complaints,
     boarding_events,
     credit_transactions,

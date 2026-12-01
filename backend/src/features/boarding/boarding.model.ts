@@ -41,12 +41,13 @@ export async function deductWalletCredit(client: PoolClient, walletId: string): 
 export async function insertCreditTransaction(
     client: PoolClient,
     walletId: string,
-    tripId: string
+    tripId: string,
+    fareNaira: number
 ): Promise<void> {
     await client.query(
-        `INSERT INTO credit_transactions (wallet_id, amount, type, reference)
-         VALUES ($1, -1, 'boarding_deduction', $2)`,
-        [walletId, tripId]
+        `INSERT INTO credit_transactions (wallet_id, amount, type, reference, value_naira)
+         VALUES ($1, -1, 'boarding_deduction', $2, $3)`,
+        [walletId, tripId, -fareNaira]
     );
 }
 

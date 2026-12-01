@@ -3,7 +3,7 @@ import * as tripsService from './trips.service';
 import { emitTripStarted, emitTripEnded } from './trips.socket';
 import { findActiveTripRowById } from '../tracking/tracking.model';
 import { sendSuccess } from '../../shared/utils/ApiResponse';
-import type { TripStartDto } from './trips.types';
+import type { SetTripRouteDto, TripStartDto } from './trips.types';
 
 /**
  * POST /api/v1/trips/start
@@ -49,6 +49,42 @@ export async function listTrips(_req: Request, res: Response, next: NextFunction
     try {
         const trips = await tripsService.listTrips();
         sendSuccess(res, trips, 'Trips retrieved');
+    } catch (err) {
+        next(err);
+    }
+}
+
+/** GET /api/v1/admin/trips/:id */
+export async function getTrip(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+        sendSuccess(res, await tripsService.getTripDetail(req.params.id), 'Trip retrieved');
+    } catch (err) {
+        next(err);
+    }
+}
+
+/** PATCH /api/v1/admin/trips/:id */
+export async function setTripRoute(req: Request, res: Response, next: NextFunction): Promise<void> {
+    const { route_id } = req.body as SetTripRouteDto;
+
+    try {
+        const trip = await tripsService.setTripRoute(req.params.id, route_id);
+        sendSuccess(res, trip, 'Route set');
+    } catch (err) {
+        next(err);
+    }
+}
+
+/** POST /api/v1/admin/trips/:id/end */
+export async function endTripAsAdmin(
+    req: Request,
+    res: Response,
+    next: NextFunction
+): Promise<void> {
+    try {
+        const trip = await tripsService.endTripAsAdmin(req.params.id);
+        emitTripEnded(req.app.get('io'), trip.trip_id);
+        sendSuccess(res, trip, 'Trip ended');
     } catch (err) {
         next(err);
     }

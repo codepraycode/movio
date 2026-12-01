@@ -1,8 +1,15 @@
 import { Router } from 'express';
-import { startTrip, endTrip, listTrips } from './trips.controller';
+import {
+    startTrip,
+    endTrip,
+    listTrips,
+    getTrip,
+    setTripRoute,
+    endTripAsAdmin,
+} from './trips.controller';
 import { requireAuth, requireRole, requireAdmin } from '../../shared/middlewares/auth.middleware';
 import { validateDto } from '../../shared/middlewares/validate.middleware';
-import { TripStartDto } from './trips.types';
+import { SetTripRouteDto, TripStartDto } from './trips.types';
 
 // Driver-facing router, mounted at /api/v1/trips in app.ts
 const router = Router();
@@ -17,3 +24,12 @@ export default router;
 // same pattern as adminComplaintsRouter/adminReportsRouter.
 export const adminTripsRouter = Router();
 adminTripsRouter.get('/', requireAuth, requireAdmin, listTrips);
+adminTripsRouter.get('/:id', requireAuth, requireAdmin, getTrip);
+adminTripsRouter.patch(
+    '/:id',
+    requireAuth,
+    requireAdmin,
+    validateDto(SetTripRouteDto),
+    setTripRoute
+);
+adminTripsRouter.post('/:id/end', requireAuth, requireAdmin, endTripAsAdmin);

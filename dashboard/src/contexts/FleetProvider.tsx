@@ -38,7 +38,10 @@ export function FleetProvider({ children }: { children: ReactNode }) {
     const [trips, setTrips] = useState<ActiveTrip[] | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [connected, setConnected] = useState(false)
-    const [openComplaints, setOpenComplaints] = useState<number | null>(null)
+    const [complaintCounts, setComplaintCounts] = useState<{
+        service: number
+        deletion: number
+    } | null>(null)
 
     const refreshTrips = useCallback(async () => {
         try {
@@ -52,9 +55,18 @@ export function FleetProvider({ children }: { children: ReactNode }) {
 
     const refreshComplaints = useCallback(async () => {
         try {
-            setOpenComplaints((await getComplaints('open')).length)
+            // Account-deletion requests share the table but are handled in Settings.
+            const [open, underReview] = await Promise.all([
+                getComplaints('open'),
+                getComplaints('under_review'),
+            ])
+            setComplaintCounts({
+                service: open.filter((c) => c.category === 'complaint').length,
+                deletion: [...open, ...underReview].filter((c) => c.category === 'account_deletion')
+                    .length,
+            })
         } catch {
-            setOpenComplaints(null) // show "unknown" rather than an old count
+            setComplaintCounts(null) // show "unknown" rather than an old count
         }
     }, [])
 
@@ -132,7 +144,15 @@ export function FleetProvider({ children }: { children: ReactNode }) {
 
     return (
         <FleetContext.Provider
-            value={{ trips, error, connected, openComplaints, refreshTrips, refreshComplaints }}
+            value={{
+                trips,
+                error,
+                connected,
+                openComplaints: complaintCounts?.service ?? null,
+                deletionRequests: complaintCounts?.deletion ?? null,
+                refreshTrips,
+                refreshComplaints,
+            }}
         >
             {children}
         </FleetContext.Provider>

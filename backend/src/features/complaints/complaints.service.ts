@@ -32,7 +32,7 @@ export async function listComplaints(status?: string): Promise<ComplaintWithStud
     if (status !== undefined && !COMPLAINT_STATUSES.includes(status as ComplaintStatus)) {
         throw new BadRequestError(`Invalid status filter. Must be one of: ${COMPLAINT_STATUSES.join(', ')}`);
     }
-    return complaintsModel.findComplaints(status as ComplaintStatus | undefined);
+    return complaintsModel.findComplaints({ status: status as ComplaintStatus | undefined });
 }
 
 export async function changeComplaintStatus(complaintId: string, status: ComplaintStatus): Promise<Complaint> {

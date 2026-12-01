@@ -5,6 +5,7 @@ import {
     getMyTransactions,
     initiateAppTopupController,
     verifyAppTopupController,
+    getFare,
 } from './wallet.controller';
 import { requireAuth, requireRole } from '../../shared/middlewares/auth.middleware';
 import { validateDto } from '../../shared/middlewares/validate.middleware';
@@ -20,6 +21,9 @@ router.get('/', requireAuth, getMyWallet);
 router.get('/transactions', requireAuth, getMyTransactions);
 
 router.post('/topup-cash', requireAuth, requireRole('transport_personnel'), validateDto(TopupCashDto), topupCash);
+
+// The price of one credit, so the website charges what the backend will credit.
+router.get('/fare', getFare);
 
 // Website (no login) Paystack top-up — deposit-only by design. Looking up by
 // username/matric/email has no verification step; the response only ever carries

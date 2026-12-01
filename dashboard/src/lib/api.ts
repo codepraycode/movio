@@ -59,7 +59,7 @@ async function apiGet<T>(path: string): Promise<T> {
 
 async function apiMutate<T>(
     path: string,
-    method: 'POST' | 'PATCH' | 'DELETE',
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     body?: unknown
 ): Promise<T> {
     const response = await apiFetch(path, { method, body: JSON.stringify(body) })
@@ -123,6 +123,10 @@ export interface Complaint {
     created_at: string
     // full name, or username until one is added; null for a guest submission.
     student_name: string | null
+    // the trip complained about; all null when none was named
+    plate_number: string | null
+    route_name: string | null
+    trip_start_time: string | null
 }
 
 export function getComplaints(status?: ComplaintStatus): Promise<Complaint[]> {
@@ -130,32 +134,11 @@ export function getComplaints(status?: ComplaintStatus): Promise<Complaint[]> {
     return apiGet<Complaint[]>(`/admin/complaints${query}`)
 }
 
-export async function updateComplaintStatus(
+export function updateComplaintStatus(
     complaintId: string,
     status: ComplaintStatus
 ): Promise<Complaint> {
-    const response = await apiFetch(`/admin/complaints/${complaintId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-    })
-    const body = (await response.json()) as ApiSuccessBody<Complaint> | ApiErrorBody
-    if (!response.ok || !body.success) {
-        throw new Error(body.message ?? 'Request failed')
-    }
-    return body.data
-}
-
-export type RidershipGroupBy = 'route' | 'vehicle' | 'day'
-
-export interface RidershipRow {
-    route_name?: string
-    plate_number?: string
-    day?: string
-    boarding_count: number
-}
-
-export function getRidershipReport(groupBy: RidershipGroupBy): Promise<RidershipRow[]> {
-    return apiGet<RidershipRow[]>(`/admin/reports/ridership?groupBy=${groupBy}`)
+    return apiMutate<Complaint>(`/admin/complaints/${complaintId}`, 'PATCH', { status })
 }
 
 export type VehicleType = 'bus' | 'cab' | 'tricycle'
@@ -168,6 +151,8 @@ export interface Vehicle {
     is_active: boolean
     assigned_driver_id: string | null
     driver_name: string | null
+    default_route_id: string | null // given to trips started from the reader
+    default_route_name: string | null
 }
 
 export function getVehicles(): Promise<Vehicle[]> {
@@ -197,6 +182,7 @@ export interface VehiclePatch {
     vehicle_type?: VehicleType
     capacity?: number
     is_active?: boolean
+    default_route_id?: string | null
 }
 
 export function updateVehicle(vehicleId: string, patch: VehiclePatch): Promise<Vehicle> {
@@ -251,16 +237,26 @@ export function acceptDeviceHardware(deviceId: string): Promise<TapTraceDevice> 
     return apiMutate<TapTraceDevice>(`/admin/devices/${deviceId}/accept-hardware`, 'POST', {})
 }
 
-export interface DriverUser {
+export type UserRole = 'user' | 'driver' | 'transport_personnel'
+
+export interface UserSummary {
     user_id: string
     username: string
     full_name: string | null
     email: string
-    role: string
+    role: UserRole
+    is_admin: boolean
 }
 
-export function getDrivers(): Promise<DriverUser[]> {
-    return apiGet<DriverUser[]>('/admin/users?role=driver')
+export function getUsers(filter: { role?: UserRole; search?: string }): Promise<UserSummary[]> {
+    const params = new URLSearchParams(filter)
+    return apiGet<UserSummary[]>(`/admin/users?${params}`)
+}
+
+export const getDrivers = () => getUsers({ role: 'driver' })
+
+export function setUserRole(userId: string, role: UserRole): Promise<UserSummary> {
+    return apiMutate<UserSummary>(`/admin/users/${userId}/role`, 'PATCH', { role })
 }
 
 export interface RouteStop {
@@ -294,23 +290,211 @@ export function updateRoute(routeId: string, patch: RoutePatch): Promise<RouteRe
     return apiMutate<RouteRecord>(`/admin/routes/${routeId}`, 'PATCH', patch)
 }
 
-export type TripMonitorStatus = 'active' | 'completed' | 'cancelled'
+export type TripStatus = 'active' | 'completed' | 'cancelled'
 
-export interface TripMonitorRow {
+export interface TripRow {
     trip_id: string
-    status: TripMonitorStatus
+    status: TripStatus
     start_time: string
     end_time: string | null
     plate_number: string
     vehicle_type: VehicleType
     capacity: number
+    route_id: string | null
     route_name: string | null
+    origin_name: string | null
+    destination_name: string | null
     driver_name: string
-    passenger_count: number
+    passenger_count: number // aboard now while active, riders carried once ended
+    total_boardings: number
+    unresolved_complaints: number
 }
 
-export function getTripsMonitor(): Promise<TripMonitorRow[]> {
-    return apiGet<TripMonitorRow[]>('/admin/trips')
+export function getTrips(): Promise<TripRow[]> {
+    return apiGet<TripRow[]>('/admin/trips')
+}
+
+export interface TripPassenger {
+    event_id: string
+    passenger_name: string
+    matric_no: string | null
+    boarded_at: string
+    alighted_at: string | null
+    aboard_until_end: boolean // never tapped out
+}
+
+export interface TripPosition {
+    latitude: number
+    longitude: number
+    recorded_at: string
+}
+
+export interface TripDetail {
+    trip_id: string
+    status: TripStatus
+    start_time: string
+    end_time: string | null
+    plate_number: string
+    vehicle_type: VehicleType
+    capacity: number
+    driver_name: string
+    driver_phone: string | null
+    device_code: string | null
+    route_id: string | null
+    route_name: string | null
+    route_stops: RouteStop[] | null
+    boardings: number
+    peak_aboard: number
+    positions: number
+    distance_km: number
+    passengers: TripPassenger[]
+    path: TripPosition[] // oldest first
+    complaints: Complaint[]
+}
+
+export function getTripDetail(tripId: string): Promise<TripDetail> {
+    return apiGet<TripDetail>(`/admin/trips/${tripId}`)
+}
+
+export function setTripRoute(tripId: string, routeId: string | null): Promise<TripDetail> {
+    return apiMutate<TripDetail>(`/admin/trips/${tripId}`, 'PATCH', { route_id: routeId })
+}
+
+export function endTrip(tripId: string): Promise<unknown> {
+    return apiMutate(`/admin/trips/${tripId}/end`, 'POST', {})
+}
+
+// ---- Reports ----
+
+export type PeriodDays = '7' | '30' | '90' | 'all'
+
+export interface TripTotals {
+    trips: number
+    trips_ongoing: number
+    ended_trips: number
+    empty_trips: number
+    avg_boardings_per_trip: number | null
+    avg_trip_minutes: number | null
+    avg_peak_seat_share: number | null // 0..1
+    trips_with_gps: number
+    positions: number
+    distance_km: number
+}
+
+export interface TripGroup {
+    trips: number
+    boardings: number
+    distance_km: number
+    hours: number
+}
+
+export interface OperationsReport {
+    totals: TripTotals & { boardings: number; riders: number }
+    daily: { day: string; trips: number; boardings: number }[]
+    hourly: { hour: number; boardings: number }[]
+    by_route: (TripGroup & { route_name: string })[]
+    by_vehicle: (TripGroup & { plate_number: string; vehicle_type: VehicleType })[]
+    complaints: { open: number; under_review: number; resolved: number; naming_a_trip: number }
+}
+
+export type PaystackMode = 'test' | 'live' | 'not_configured'
+
+export interface FinanceReport {
+    fare_naira: number
+    paystack_mode: PaystackMode
+    totals: {
+        received_naira: number
+        cash_naira: number
+        online_naira: number
+        credits_sold: number
+        top_ups: number
+        rides: number
+        ride_value_naira: number
+        outstanding_credits: number
+        outstanding_value_naira: number
+        wallets_with_credit: number
+        paying_accounts: number
+        valued_at_todays_fare: number
+    }
+    daily: { day: string; cash_naira: number; online_naira: number; ride_value_naira: number }[]
+    by_route: { route_name: string; rides: number; value_naira: number }[]
+    cash_by_staff: { staff_name: string; top_ups: number; credits: number; value_naira: number }[]
+}
+
+export type FuelType = 'petrol' | 'diesel'
+
+export interface VehicleFuel {
+    fuel?: FuelType | null
+    litres_per_100km?: number | null
+}
+
+export interface SustainabilityAssumptions {
+    litres_saved_per_ride?: number | null
+    saved_fuel?: FuelType | null
+    source_note?: string | null
+    bus?: VehicleFuel | null
+    cab?: VehicleFuel | null
+    tricycle?: VehicleFuel | null
+}
+
+export interface SustainabilityReport {
+    measured: TripTotals & { boardings: number; riders: number; units_registered: number }
+    saved: { litres: number | null; co2_kg: number | null }
+    fleet: {
+        vehicle_type: VehicleType
+        trips: number
+        boardings: number
+        distance_km: number
+        fuel: FuelType | null
+        litres_per_100km: number | null
+        litres: number | null
+        co2_kg: number | null
+    }[]
+    fleet_total: { litres: number; co2_kg: number } | null
+    daily: { day: string; boardings: number; distance_km: number }[]
+    assumptions: SustainabilityAssumptions
+    co2_factors: Record<FuelType, number> & { source: { name: string; url: string } }
+}
+
+export const getOperationsReport = (days: PeriodDays) =>
+    apiGet<OperationsReport>(`/admin/reports/operations?days=${days}`)
+export const getFinanceReport = (days: PeriodDays) =>
+    apiGet<FinanceReport>(`/admin/reports/finance?days=${days}`)
+export const getSustainabilityReport = (days: PeriodDays) =>
+    apiGet<SustainabilityReport>(`/admin/reports/sustainability?days=${days}`)
+
+// ---- Settings ----
+
+export interface Settings {
+    fare_naira: number
+    fare_source: 'settings' | 'server_default'
+    server_default_fare_naira: number
+    repeat_tap_seconds: number
+    sustainability: SustainabilityAssumptions
+    updated_at: string | null
+    updated_by_name: string | null
+    system: {
+        taptrace_bridge: {
+            state: 'connected' | 'disconnected' | 'off'
+            last_message_at: string | null
+        }
+        paystack: PaystackMode
+        super_admin_configured: boolean
+        cors_restricted: boolean
+    }
+}
+
+export const getSettings = () => apiGet<Settings>('/admin/settings')
+
+export function saveRules(patch: {
+    fare_naira?: number | null
+    repeat_tap_seconds?: number
+}): Promise<Settings> {
+    return apiMutate<Settings>('/admin/settings', 'PATCH', patch)
+}
+
+export function saveSustainability(assumptions: SustainabilityAssumptions): Promise<Settings> {
+    return apiMutate<Settings>('/admin/settings/sustainability', 'PUT', assumptions)
 }
 
 export interface AdminAccount {

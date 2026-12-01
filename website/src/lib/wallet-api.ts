@@ -3,20 +3,22 @@
  * endpoints. Deposit-only by design: we identify the account by username/matric/email
  * and only ever get a short account name back (never a balance or history).
  */
-import { postJson } from './backend'
+import { getJson, postJson } from './backend'
 
 export const PAYSTACK_PUBLIC_KEY = import.meta.env.VITE_PAYSTACK_PUBLIC_KEY as string | undefined
 
-/** ₦ per Transit Credit. Mirrors the backend's FARE_NAIRA — used only for the
- *  preset amount chips / credit preview in the UI; the backend is the source of
- *  truth and recomputes credits from the amount actually charged. */
-export const FARE_NAIRA = 200
+/** ₦ per Transit Credit, set on the admin dashboard. Asked for, never assumed:
+ *  the page must show the price the backend will actually charge. */
+export async function fetchFare(signal?: AbortSignal): Promise<number> {
+    return (await getJson<{ fare_naira: number }>('/wallet/fare', signal)).fare_naira
+}
 
 export interface InitiateTopupResult {
     access_code: string
     reference: string
     account_name: string
     credits: number
+    amount_naira: number // what Paystack will charge: whole credits only
 }
 
 export interface VerifyTopupResult {

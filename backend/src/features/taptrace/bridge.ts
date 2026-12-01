@@ -13,6 +13,8 @@ import { emitTripStarted, emitTripEnded } from '../trips/trips.socket';
 import { findVehicleWithDriverById } from '../vehicles/vehicles.model';
 import { findDeviceByCode, touchLastSeen } from './devices.model';
 import { recordStatus } from './devices.service';
+import { noteBridgeMessage, setBridgeState } from './bridge-status';
+import { getRepeatTapMs } from '../settings/settings.service';
 import {
     MAX_PAYLOAD_BYTES,
     parseRecord,
@@ -37,19 +39,18 @@ import type { DeviceStatus } from '../../types';
  * The reader is deliberately naive: it reports every physical tap. Everything a tap
  * MEANS is decided here:
  *   - which trip it belongs to (the active trip of the device's vehicle),
- *   - quick repeat taps of the same card count once (REPEAT_TAP_MS),
+ *   - quick repeat taps of the same card count once (Settings > repeat-tap window),
  *   - tap-in / tap-out / refused, via the existing authenticateBoarding().
  *
  * Trip start/end comes from the reader's button. The trip is opened for the
- * vehicle's assigned driver (no driver login on the bus).
+ * vehicle's assigned driver (no driver login on the bus), on its default route.
  */
 
 const TOPIC_FILTER = 'movio/taptrace/+/+';
-// A second tap of the same card on the same trip within this window is treated as the
+
+// A second tap of the same card on the same trip within the repeat-tap window is the
 // same tap (the reader re-sends a card left on the lid, and people tap twice by habit).
 // Without this, authenticateBoarding() would toggle the student straight back off.
-const REPEAT_TAP_MS = 30_000;
-
 const lastTapAt = new Map<string, number>(); // key: trip_id + uid
 // What the reader is told. 'pending' reads better to a person as "waiting".
 const REPLY_FOR: Record<DeviceStatus, 'waiting' | 'registered' | 'removed'> = {
@@ -96,7 +97,9 @@ export function startTaptraceBridge(io: Server): void {
         return;
     }
 
+    setBridgeState('disconnected'); // until the broker answers
     client.on('connect', () => {
+        setBridgeState('connected');
         logger.info('TapTrace bridge connected to the MQTT broker');
         client?.subscribe(TOPIC_FILTER, { qos: 1 }, (err, granted) => {
             // 128 = the broker refused the subscription (usually the token's ACL)
@@ -109,8 +112,10 @@ export function startTaptraceBridge(io: Server): void {
     });
     client.on('error', (err) => logger.error(`TapTrace bridge MQTT error: ${err.message}`));
     client.on('offline', () => logger.warn('TapTrace bridge offline - reconnecting'));
+    client.on('close', () => setBridgeState('disconnected'));
 
     client.on('message', (topic, payload) => {
+        if (parseTopic(topic)) noteBridgeMessage(); // from a unit, not our own reply
         chain = chain
             .then(() => handleMessage(io, topic, payload))
             .catch((err) => {
@@ -168,7 +173,7 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
     }
     if (!device.vehicle_id) {
         logger.warn(
-            `TapTrace ${deviceCode}: not assigned to a vehicle (Dashboard > TapTrace Units) - record ignored`
+            `TapTrace ${deviceCode}: not assigned to a vehicle (Dashboard > Fleet) - record ignored`
         );
         return;
     }
@@ -182,14 +187,14 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
             const vehicle = await findVehicleWithDriverById(device.vehicle_id);
             if (!vehicle?.assigned_driver_id) {
                 logger.warn(
-                    `TapTrace ${deviceCode}: vehicle has no assigned driver (Dashboard > Driver Assignment) - trip not started`
+                    `TapTrace ${deviceCode}: vehicle has no assigned driver (Dashboard > Fleet) - trip not started`
                 );
                 return;
             }
             const trip = await insertTrip(
                 vehicle.assigned_driver_id,
                 device.vehicle_id,
-                null,
+                vehicle.default_route_id,
                 deviceId
             );
             const row = await findActiveTripRowById(trip.trip_id);
@@ -233,11 +238,12 @@ async function handleTap(
     }
 
     const key = `${tripId}:${record.uid}`;
+    const repeatMs = await getRepeatTapMs();
     const now = Date.now();
     const last = lastTapAt.get(key);
-    if (last !== undefined && now - last < REPEAT_TAP_MS) {
+    if (last !== undefined && now - last < repeatMs) {
         logger.info(
-            `TapTrace ${deviceCode}: repeat tap ${record.uid} within ${REPEAT_TAP_MS / 1000} s - ignored`
+            `TapTrace ${deviceCode}: repeat tap ${record.uid} within ${repeatMs / 1000} s - ignored`
         );
         return;
     }
@@ -265,6 +271,6 @@ async function handleTap(
 
     // Keep the de-duplication map small: forget taps older than the window.
     if (lastTapAt.size > 500) {
-        for (const [k, t] of lastTapAt) if (now - t > REPEAT_TAP_MS) lastTapAt.delete(k);
+        for (const [k, t] of lastTapAt) if (now - t > repeatMs) lastTapAt.delete(k);
     }
 }

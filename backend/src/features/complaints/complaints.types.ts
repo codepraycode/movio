@@ -62,4 +62,8 @@ export interface ComplaintWithStudent {
     // null for a guest submission (student_id is null) — the admin UI shows
     // "Guest — <email/phone>" in that case.
     student_name: string | null;
+    // the trip complained about; all null when none was named
+    plate_number: string | null;
+    route_name: string | null;
+    trip_start_time: Date | null;
 }

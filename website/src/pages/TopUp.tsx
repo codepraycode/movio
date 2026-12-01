@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
     ArrowRight,
@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/Input'
 import { Label } from '@/components/ui/Label'
 import { useToast } from '@/components/ui/toast'
 import {
-    FARE_NAIRA,
+    fetchFare,
     initiateTopup,
     verifyTopup,
     type InitiateTopupResult,
@@ -47,6 +47,19 @@ export function TopUp() {
     const [customNaira, setCustomNaira] = useState('')
     const [customMode, setCustomMode] = useState(false)
 
+    // The fare comes from the backend. Nothing can be paid until it has arrived.
+    const [fare, setFare] = useState<number | null>(null)
+    const [fareFailed, setFareFailed] = useState(false)
+    const [fareAttempt, setFareAttempt] = useState(0)
+
+    useEffect(() => {
+        const controller = new AbortController()
+        fetchFare(controller.signal)
+            .then(setFare)
+            .catch(() => !controller.signal.aborted && setFareFailed(true))
+        return () => controller.abort()
+    }, [fareAttempt])
+
     // Flow state
     const [initiating, setInitiating] = useState(false)
     const [paying, setPaying] = useState(false)
@@ -59,15 +72,17 @@ export function TopUp() {
             const n = parseInt(customNaira, 10)
             return Number.isFinite(n) ? n : 0
         }
-        return credits * FARE_NAIRA
-    }, [customMode, customNaira, credits])
+        return credits * (fare ?? 0)
+    }, [customMode, customNaira, credits, fare])
 
-    const previewCredits = Math.floor(amountNaira / FARE_NAIRA)
-    const amountValid = amountNaira >= FARE_NAIRA
+    const previewCredits = fare ? Math.floor(amountNaira / fare) : 0
+    const amountValid = previewCredits >= 1
+    // Only whole credits are charged for.
+    const chargeNaira = previewCredits * (fare ?? 0)
 
     async function handleIdentify(e: FormEvent) {
         e.preventDefault()
-        if (initiating) return
+        if (initiating || fare === null) return
         setError(null)
 
         if (!identifier.trim()) {
@@ -75,7 +90,7 @@ export function TopUp() {
             return
         }
         if (!amountValid) {
-            setError(`The minimum top-up is ${naira(FARE_NAIRA)} (one Transit Credit).`)
+            setError(`The minimum top-up is ${naira(fare)} (one Transit Credit).`)
             return
         }
         if (!payerEmail.trim()) {
@@ -243,7 +258,7 @@ export function TopUp() {
                                         {c === 1 ? 'credit' : 'credits'}
                                     </span>
                                     <span className="mt-1 text-xs font-semibold text-neutral-700">
-                                        {naira(c * FARE_NAIRA)}
+                                        {fare === null ? '…' : naira(c * fare)}
                                     </span>
                                 </button>
                             ))}
@@ -269,19 +284,21 @@ export function TopUp() {
                                     <Input
                                         type="number"
                                         inputMode="numeric"
-                                        min={FARE_NAIRA}
-                                        step={FARE_NAIRA}
+                                        min={fare ?? undefined}
+                                        step={fare ?? undefined}
                                         value={customNaira}
                                         onChange={(e) => setCustomNaira(e.target.value)}
-                                        placeholder={String(FARE_NAIRA)}
+                                        placeholder={fare === null ? '' : String(fare)}
                                         className="pl-7"
                                         autoFocus
                                     />
                                 </div>
                                 <p className="mt-2 text-xs text-neutral-500">
-                                    {previewCredits >= 1
-                                        ? `That's ${previewCredits} ${previewCredits === 1 ? 'credit' : 'credits'} (₦${FARE_NAIRA} each). Any remainder isn't charged.`
-                                        : `Minimum ${naira(FARE_NAIRA)} — one Transit Credit.`}
+                                    {fare === null
+                                        ? 'Checking the current fare…'
+                                        : previewCredits >= 1
+                                          ? `That's ${previewCredits} ${previewCredits === 1 ? 'credit' : 'credits'} (${naira(fare)} each): you pay ${naira(chargeNaira)}.`
+                                          : `Minimum ${naira(fare)} — one Transit Credit.`}
                                 </p>
                             </div>
                         )}
@@ -305,9 +322,36 @@ export function TopUp() {
 
                     {error && <ErrorNote>{error}</ErrorNote>}
 
-                    <Button type="submit" size="lg" loading={initiating} className="w-full">
-                        {initiating ? 'Checking…' : `Continue — pay ${naira(amountNaira || 0)}`}
-                        {!initiating && <ArrowRight className="h-4 w-4" />}
+                    {fareFailed && (
+                        <ErrorNote>
+                            We couldn&rsquo;t get the current fare, so payment is paused. The server
+                            may be waking up.{' '}
+                            <button
+                                type="button"
+                                className="font-semibold underline"
+                                onClick={() => {
+                                    setFareFailed(false)
+                                    setFareAttempt((n) => n + 1)
+                                }}
+                            >
+                                Try again
+                            </button>
+                        </ErrorNote>
+                    )}
+
+                    <Button
+                        type="submit"
+                        size="lg"
+                        loading={initiating || (fare === null && !fareFailed)}
+                        disabled={fare === null}
+                        className="w-full"
+                    >
+                        {initiating
+                            ? 'Checking…'
+                            : fare === null
+                              ? 'Checking the current fare…'
+                              : `Continue — pay ${naira(chargeNaira)}`}
+                        {!initiating && fare !== null && <ArrowRight className="h-4 w-4" />}
                     </Button>
 
                     <TrustRow />
@@ -334,8 +378,8 @@ export function TopUp() {
                                     {session.credits} {session.credits === 1 ? 'credit' : 'credits'}
                                 </span>
                             } />
-                            <Row label="You pay" value={<span className="font-semibold text-neutral-900">{naira(amountNaira)}</span>} />
-                            <Row label="Rate" value={<span className="text-neutral-600">{naira(FARE_NAIRA)} per credit · one boarding each</span>} />
+                            <Row label="You pay" value={<span className="font-semibold text-neutral-900">{naira(session.amount_naira)}</span>} />
+                            <Row label="Rate" value={<span className="text-neutral-600">{naira(session.amount_naira / session.credits)} per credit · one boarding each</span>} />
                         </div>
                     </div>
 
@@ -347,7 +391,7 @@ export function TopUp() {
                         ) : (
                             <>
                                 <CreditCard className="h-4.5 w-4.5" />
-                                Pay {naira(amountNaira)} with Paystack
+                                Pay {naira(session.amount_naira)} with Paystack
                             </>
                         )}
                     </Button>

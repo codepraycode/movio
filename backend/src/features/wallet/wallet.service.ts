@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseError } from 'pg';
 import * as walletModel from './wallet.model';
 import { BadRequestError, ConflictError, NotFoundError } from '../../shared/errors';
-import { env } from '../../config/env.config';
+import { getFareNaira } from '../settings/settings.service';
 import { initializeTransaction, verifyTransaction } from '../../shared/utils/paystack';
 import type { WalletBalance, WalletTransaction } from './wallet.model';
 import type { InitiateAppTopupResult, TopupCashResult, VerifyAppTopupResult } from './wallet.types';
@@ -36,12 +36,19 @@ export async function topupCash(userId: string, amount: number, performedBy: str
         throw new NotFoundError('Wallet not found for this user');
     }
 
+    const cashNaira = amount * (await getFareNaira()); // the money the desk should hold
     const client = await walletModel.pool.connect();
     try {
         await client.query('BEGIN');
 
         const balance_credits = await walletModel.creditWallet(client, wallet.wallet_id, amount);
-        const transaction = await walletModel.insertTopupTransaction(client, wallet.wallet_id, amount, performedBy);
+        const transaction = await walletModel.insertTopupTransaction(
+            client,
+            wallet.wallet_id,
+            amount,
+            performedBy,
+            cashNaira
+        );
 
         await client.query('COMMIT');
 
@@ -91,10 +98,11 @@ export async function initiateAppTopup(
     amountNaira: number,
     payerEmail: string
 ): Promise<InitiateAppTopupResult> {
-    const credits = Math.floor(amountNaira / env.FARE_NAIRA);
+    const fare = await getFareNaira();
+    const credits = Math.floor(amountNaira / fare);
     if (credits < 1) {
         throw new BadRequestError(
-            `Amount too small — one Transit Credit costs ₦${env.FARE_NAIRA}, so the minimum top-up is ₦${env.FARE_NAIRA}.`
+            `Amount too small — one Transit Credit costs ₦${fare}, so the minimum top-up is ₦${fare}.`
         );
     }
 
@@ -110,15 +118,24 @@ export async function initiateAppTopup(
     }
     const [user] = matches;
 
+    // Charge for whole credits only: an amount that isn't a multiple of the fare must
+    // not take money that buys nothing.
+    const chargeNaira = credits * fare;
     const reference = `movio_topup_${randomUUID()}`;
     const { access_code } = await initializeTransaction({
         email: payerEmail,
-        amountKobo: amountNaira * 100,
+        amountKobo: chargeNaira * 100,
         reference,
         metadata: { user_id: user.user_id, credits },
     });
 
-    return { access_code, reference, account_name: user.account_name, credits };
+    return {
+        access_code,
+        reference,
+        account_name: user.account_name,
+        credits,
+        amount_naira: chargeNaira,
+    };
 }
 
 /**
@@ -137,7 +154,7 @@ export async function verifyAppTopup(reference: string): Promise<VerifyAppTopupR
     // credits) rather than trusting the client — the source of truth is what
     // Paystack says was paid, so a tampered client can't inflate the count.
     const amountNaira = payment.amount / 100;
-    const credits = Math.floor(amountNaira / env.FARE_NAIRA);
+    const credits = Math.floor(amountNaira / (await getFareNaira()));
     if (credits < 1) {
         throw new BadRequestError('Paid amount was too small to buy a Transit Credit.');
     }
@@ -174,7 +191,13 @@ export async function verifyAppTopup(reference: string): Promise<VerifyAppTopupR
     try {
         await client.query('BEGIN');
         const balance_credits = await walletModel.creditWallet(client, wallet.wallet_id, credits);
-        await walletModel.insertAppTopupTransaction(client, wallet.wallet_id, credits, reference);
+        await walletModel.insertAppTopupTransaction(
+            client,
+            wallet.wallet_id,
+            credits,
+            reference,
+            Math.round(amountNaira)
+        );
         await client.query('COMMIT');
         return { credits_added: credits, balance_credits, account_name: user.account_name };
     } catch (err) {

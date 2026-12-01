@@ -48,3 +48,17 @@ export function formatDateTime(iso: string | Date): string {
         minute: '2-digit',
     })
 }
+
+export const formatNumber = (value: number, digits = 0) =>
+    value.toLocaleString('en-NG', { maximumFractionDigits: digits })
+
+export const formatNaira = (value: number) => `₦${formatNumber(value)}`
+
+// Reports send Nigerian calendar days as "2026-11-12": show them as written.
+export const formatDay = (day: string) =>
+    new Date(day).toLocaleDateString([], { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
+export const formatMinutes = (minutes: number) =>
+    minutes < 60
+        ? `${Math.round(minutes)}m`
+        : `${Math.floor(minutes / 60)}h ${Math.round(minutes % 60)}m`

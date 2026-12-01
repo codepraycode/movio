@@ -1,7 +1,9 @@
 import { DatabaseError } from 'pg';
 import * as usersModel from './users.model';
-import { ConflictError, UnauthorizedError } from '../../shared/errors';
-import type { Profile, UpdateProfileDto } from './users.types';
+import { ConflictError, NotFoundError, UnauthorizedError } from '../../shared/errors';
+import { assertUuid } from '../../shared/utils/ids';
+import type { UserRole } from '../../types';
+import type { Profile, UpdateProfileDto, UserSummary } from './users.types';
 
 // A valid token for an account that no longer exists (deleted, or the database
 // was reset) is a dead session: 401 makes the app sign out.
@@ -40,4 +42,26 @@ export async function updateProfile(userId: string, changes: UpdateProfileDto): 
         }
         throw err;
     }
+}
+
+/**
+ * What an account does in the transport service. The new role is written into the
+ * login token, so it applies from the person's next sign-in (an old token keeps the
+ * old role until it expires, JWT_EXPIRES_IN).
+ */
+export async function changeRole(userId: string, role: UserRole): Promise<UserSummary> {
+    assertUuid(userId, 'Account');
+    if (role !== 'driver') {
+        const plates = await usersModel.findPlatesDrivenBy(userId);
+        if (plates.length > 0) {
+            throw new ConflictError(
+                `This account is the driver of ${plates.join(', ')}. Choose another driver first.`
+            );
+        }
+    }
+    const updated = await usersModel.updateRole(userId, role);
+    if (!updated) {
+        throw new NotFoundError('Account not found');
+    }
+    return updated;
 }

@@ -58,6 +58,9 @@ export async function updateVehicle(vehicleId: string, patch: VehiclePatch): Pro
         if (err instanceof DatabaseError && err.code === '23505') {
             throw new ConflictError('A vehicle with this plate number already exists');
         }
+        if (err instanceof DatabaseError && err.code === '23503') {
+            throw new BadRequestError('default_route_id does not reference an existing route');
+        }
         throw err;
     }
 

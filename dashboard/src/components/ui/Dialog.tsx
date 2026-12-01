@@ -52,11 +52,15 @@ export function Dialog({
                 if (!busy) onClose()
             }}
             className={cn(
-                'bg-surface-lowest text-on-surface shadow-float animate-enter m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] rounded-[28px] p-0',
+                'bg-surface-lowest text-on-surface shadow-float animate-enter m-auto w-[calc(100vw-2rem)] overflow-hidden rounded-[28px] p-0',
                 wide ? 'max-w-2xl' : 'max-w-md'
             )}
         >
-            <form onSubmit={handleSubmit} noValidate className="p-6">
+            <form
+                onSubmit={handleSubmit}
+                noValidate
+                className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6"
+            >
                 <h2 id={titleId} className="text-lg font-semibold">
                     {title}
                 </h2>

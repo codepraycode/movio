@@ -2,15 +2,37 @@ import { query } from '../../config/db';
 import type { UserRole } from '../../types';
 import type { Profile, UpdateProfileDto, UserSummary } from './users.types';
 
-export async function listUsersByRole(role?: UserRole): Promise<UserSummary[]> {
+/** All users, or those with a role. With `search`, the first 20 matches. */
+export async function listUsersByRole(role?: UserRole, search?: string): Promise<UserSummary[]> {
     const result = await query<UserSummary>(
         `SELECT user_id, username, full_name, email, role, is_admin
          FROM users
-         WHERE $1::text IS NULL OR role = $1
-         ORDER BY COALESCE(full_name, username)`,
-        [role ?? null]
+         WHERE ($1::text IS NULL OR role = $1)
+           AND ($2::text IS NULL
+                OR username ILIKE $2 OR email ILIKE $2
+                OR full_name ILIKE $2 OR matric_no ILIKE $2)
+         ORDER BY COALESCE(full_name, username)
+         LIMIT CASE WHEN $2::text IS NULL THEN NULL ELSE 20 END`,
+        [role ?? null, search ? `%${search}%` : null]
     );
     return result.rows;
+}
+
+export async function findPlatesDrivenBy(userId: string): Promise<string[]> {
+    const result = await query<{ plate_number: string }>(
+        'SELECT plate_number FROM vehicles WHERE assigned_driver_id = $1 ORDER BY plate_number',
+        [userId]
+    );
+    return result.rows.map((row) => row.plate_number);
+}
+
+export async function updateRole(userId: string, role: UserRole): Promise<UserSummary | undefined> {
+    const result = await query<UserSummary>(
+        `UPDATE users SET role = $2 WHERE user_id = $1
+         RETURNING user_id, username, full_name, email, role, is_admin`,
+        [userId, role]
+    );
+    return result.rows[0];
 }
 
 export async function findProfileById(userId: string): Promise<Profile | undefined> {

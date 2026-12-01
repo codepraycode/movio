@@ -15,10 +15,3 @@ export function ProtectedRoute() {
 
     return <Outlet />
 }
-
-// For the Admins page, inside ProtectedRoute. Other admins are sent to the start page.
-export function SuperAdminRoute() {
-    const { user } = useAuth()
-
-    return user?.is_super_admin ? <Outlet /> : <Navigate to="/" replace />
-}

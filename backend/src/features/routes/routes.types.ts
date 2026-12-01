@@ -1,16 +1,30 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsBoolean, IsNotEmpty, IsNumber, IsOptional, IsString, ValidateNested } from 'class-validator';
+import {
+    ArrayMinSize,
+    IsArray,
+    IsBoolean,
+    IsLatitude,
+    IsLongitude,
+    IsNotEmpty,
+    IsNumber,
+    IsOptional,
+    IsString,
+    ValidateNested,
+} from 'class-validator';
 import type { Route, RouteStop } from '../../types';
 
+// A route's stops in travel order: the first is the origin, the last the destination.
 export class RouteStopDto implements RouteStop {
     @IsString()
     @IsNotEmpty()
     name!: string;
 
     @IsNumber()
+    @IsLatitude()
     lat!: number;
 
     @IsNumber()
+    @IsLongitude()
     lng!: number;
 }
 

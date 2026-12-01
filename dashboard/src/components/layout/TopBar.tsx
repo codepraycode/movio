@@ -73,14 +73,14 @@ function LiveStrip() {
                 </span>
                 {connected ? 'Live feed' : 'Reconnecting'}
             </span>
-            <Metric label="Active trips" value={trips?.length} />
+            <Metric label="Ongoing trips" value={trips?.length} />
             <Metric label="On board" value={onBoard} />
             <Metric
                 label="Reporting now"
                 value={trips && `${reporting}/${trips.length}`}
                 className="hidden sm:flex"
             />
-            <Link to="/complaints" className="hidden rounded hover:underline sm:block">
+            <Link to="/?view=complaints" className="hidden rounded hover:underline sm:block">
                 <Metric label="Open complaints" value={openComplaints ?? undefined} />
             </Link>
         </div>

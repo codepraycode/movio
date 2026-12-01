@@ -1,4 +1,5 @@
 import * as boardingModel from './boarding.model';
+import { getFareNaira } from '../settings/settings.service';
 import type { BoardingResult } from './boarding.types';
 
 /**
@@ -43,12 +44,13 @@ export async function authenticateBoarding(
     }
 
     // 4. Deduct one credit, log the transaction, record the boarding event - as one transaction
+    const fare = await getFareNaira(); // recorded with the ride, for the finance report
     const client = await boardingModel.pool.connect();
     try {
         await client.query('BEGIN');
 
         await boardingModel.deductWalletCredit(client, wallet.wallet_id);
-        await boardingModel.insertCreditTransaction(client, wallet.wallet_id, tripId);
+        await boardingModel.insertCreditTransaction(client, wallet.wallet_id, tripId, fare);
         const event = await boardingModel.insertBoardingEvent(
             client,
             tripId,

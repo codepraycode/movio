@@ -71,6 +71,8 @@ Supabase → SQL Editor.
 
 When a reset ships with new code (a changed schema), do steps 2–4 and push straight away: between the two, the deployed backend doesn't match the database. Then check the Render deploy succeeded, let Vercel rebuild, and install a new APK (`mobile/release.sh`).
 
+**Existing database, admin modules (1 Dec 2026):** run `backend/db/migrations/2026-12-01_admin_modules.sql` in the Supabase SQL Editor **before** pushing the code that needs it. It only adds columns and a table (the old backend keeps working) and is safe to run twice. `FARE_NAIRA` is now only the fallback: a fare set under Dashboard > Settings overrides it, and changing settings needs `SUPER_ADMIN_*` set. The website asks the backend for the fare (`GET /api/v1/wallet/fare`), so the backend must be live before the new website is.
+
 ### 4.3 Create the backend on Render
 1. Render dashboard → **New → Blueprint** → connect GitHub → pick `codepraycode/movio`, branch `main`.
 2. Render reads `render.yaml` and asks for each `sync: false` value:

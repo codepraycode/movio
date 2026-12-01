@@ -6,6 +6,7 @@ import {
     initiateAppTopup,
     verifyAppTopup,
 } from './wallet.service';
+import { getFareNaira } from '../settings/settings.service';
 import { sendSuccess } from '../../shared/utils/ApiResponse';
 import type { InitiateAppTopupDto, TopupCashDto, VerifyAppTopupDto } from './wallet.types';
 
@@ -49,6 +50,15 @@ export async function topupCash(req: Request, res: Response, next: NextFunction)
     try {
         const result = await runTopupCash(user_id, amount, req.user!.user_id);
         sendSuccess(res, result, 'Wallet topped up');
+    } catch (err) {
+        next(err);
+    }
+}
+
+/** GET /api/v1/wallet/fare  (public — the fare is printed on the website anyway) */
+export async function getFare(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+        sendSuccess(res, { fare_naira: await getFareNaira() }, 'Fare retrieved');
     } catch (err) {
         next(err);
     }

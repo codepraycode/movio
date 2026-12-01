@@ -1,17 +1,24 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { ProtectedRoute, SuperAdminRoute } from './routes/ProtectedRoute'
+import { ProtectedRoute } from './routes/ProtectedRoute'
 import { DashboardLayout } from './components/layout/DashboardLayout'
 import Login from './pages/Login'
-import Overview from './pages/Overview'
-import Complaints from './pages/Complaints'
-import RidershipReport from './pages/RidershipReport'
+import ControlRoom from './pages/ControlRoom'
+import Fleet from './pages/Fleet'
+import Analytics from './pages/Analytics'
 import Sustainability from './pages/Sustainability'
-import RoutesPage from './pages/Routes'
-import TripMonitoring from './pages/TripMonitoring'
-import DriverAssignment from './pages/DriverAssignment'
-import Vehicles from './pages/Vehicles'
-import Devices from './pages/Devices'
-import Admins from './pages/Admins'
+import Settings from './pages/Settings'
+
+// Addresses from before the screens were combined into modules, kept for bookmarks.
+const MOVED: [from: string, to: string][] = [
+    ['/trips', '/?view=trips'],
+    ['/complaints', '/?view=complaints'],
+    ['/routes', '/?view=routes'],
+    ['/vehicles', '/fleet'],
+    ['/devices', '/fleet'],
+    ['/driver-assignment', '/fleet'],
+    ['/reports/ridership', '/analytics'],
+    ['/admins', '/settings?tab=access'],
+]
 
 function App() {
     return (
@@ -19,18 +26,14 @@ function App() {
             <Route path="/login" element={<Login />} />
             <Route element={<ProtectedRoute />}>
                 <Route element={<DashboardLayout />}>
-                    <Route path="/" element={<Overview />} />
-                    <Route path="/complaints" element={<Complaints />} />
-                    <Route path="/reports/ridership" element={<RidershipReport />} />
+                    <Route path="/" element={<ControlRoom />} />
+                    <Route path="/fleet" element={<Fleet />} />
+                    <Route path="/analytics" element={<Analytics />} />
                     <Route path="/sustainability" element={<Sustainability />} />
-                    <Route path="/routes" element={<RoutesPage />} />
-                    <Route path="/trips" element={<TripMonitoring />} />
-                    <Route path="/driver-assignment" element={<DriverAssignment />} />
-                    <Route path="/vehicles" element={<Vehicles />} />
-                    <Route path="/devices" element={<Devices />} />
-                    <Route element={<SuperAdminRoute />}>
-                        <Route path="/admins" element={<Admins />} />
-                    </Route>
+                    <Route path="/settings" element={<Settings />} />
+                    {MOVED.map(([from, to]) => (
+                        <Route key={from} path={from} element={<Navigate to={to} replace />} />
+                    ))}
                 </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
