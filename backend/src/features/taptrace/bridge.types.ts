@@ -1,4 +1,23 @@
-import type { HardwareReport } from './devices.types';
+import { DEVICE_CODE_PATTERN, type HardwareReport } from './devices.types';
+
+// What arrives from a reader is untrusted input: everything is checked here before it
+// gets near the database. No database or network code, so it is easy to test.
+
+const TOPIC = /^movio\/taptrace\/([^/]+)\/(status|events)$/;
+const PRINTABLE = /^[\x20-\x7e]+$/;
+export const MAX_PAYLOAD_BYTES = 512;
+
+export interface ReaderTopic {
+    deviceCode: string;
+    kind: 'status' | 'events';
+}
+
+/** The unit and message kind from a topic a reader publishes to, otherwise null. */
+export function parseTopic(topic: string): ReaderTopic | null {
+    const match = TOPIC.exec(topic);
+    if (!match || !DEVICE_CODE_PATTERN.test(match[1])) return null;
+    return { deviceCode: match[1], kind: match[2] as ReaderTopic['kind'] };
+}
 
 /**
  * One reader record, as sent by firmware 11_reader_queue:
@@ -41,26 +60,41 @@ export function parseRecord(text: string): ReaderRecord | null {
     };
 }
 
+export interface StatusMessage {
+    id?: string; // echoed in the reply so the reader can match it
+    report: HardwareReport;
+}
+
+/** A text value that fits its database column, otherwise undefined. */
+function text(value: unknown, maxLength: number): string | undefined {
+    return typeof value === 'string' && value.length <= maxLength && PRINTABLE.test(value)
+        ? value
+        : undefined;
+}
+
 /**
  * Hardware report a reader sends on .../status when it connects:
- *   {"mac":"AA:BB:CC:DD:EE:FF","imei":"…","iccid":"…","fw":"11.0"}
- * Lengths are checked against the column sizes; anything else is dropped.
+ *   {"mac":"AA:BB:CC:DD:EE:FF","imei":"…","iccid":"…","fw":"11.1"}
+ * Every field is optional (plus an optional "id"), and a bad one is dropped.
+ * Returns null if the payload isn't a JSON object.
  */
-export function parseStatus(text: string): HardwareReport | null {
-    let raw: unknown;
+export function parseStatus(payload: string): StatusMessage | null {
+    let data: unknown;
     try {
-        raw = JSON.parse(text);
+        data = JSON.parse(payload);
     } catch {
         return null;
     }
-    if (typeof raw !== 'object' || raw === null) return null;
-    const r = raw as Record<string, unknown>;
-    const pick = (v: unknown, max: number) =>
-        typeof v === 'string' && v.length > 0 && v.length <= max ? v : undefined;
+    if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
+
+    const fields = data as Record<string, unknown>;
     return {
-        hardware_mac: pick(r.mac, 17),
-        modem_imei: pick(r.imei, 20),
-        sim_iccid: pick(r.iccid, 22),
-        firmware_version: pick(r.fw, 20),
+        id: text(fields.id, 32),
+        report: {
+            hardware_mac: text(fields.mac, 17),
+            modem_imei: text(fields.imei, 20),
+            sim_iccid: text(fields.iccid, 22),
+            firmware_version: text(fields.fw, 20),
+        },
     };
 }

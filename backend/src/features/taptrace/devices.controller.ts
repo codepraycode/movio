@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import * as devicesService from './devices.service';
 import { sendSuccess } from '../../shared/utils/ApiResponse';
-import { notifyUnit } from './taptrace.bridge';
+import { notifyUnit } from './bridge';
 import type { DeviceDetailsDto } from './devices.types';
 
 /**

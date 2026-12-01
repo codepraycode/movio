@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 #
+# DEPRECATED (1 December 2026): a real TapTrace unit exists, so the simulators are no
+# longer used or maintained. Kept for reference.
+#
 # Plays TapTrace from the laptop: sends the same CSV records firmware 11 sends,
 # through flespi, logged in with the READER's token. Use it to test the deployed
 # backend bridge without the hardware.
@@ -15,6 +18,7 @@
 # Needs backend/node_modules (yarn install in backend/).
 set -euo pipefail
 cd "$(dirname "$0")/../backend"
+echo "DEPRECATED: the simulators are no longer maintained. Use a real TapTrace unit." >&2
 
 HOST="${MQTT_HOST:-mqtt.flespi.io}"
 PORT="${MQTT_PORT:-8883}" # TLS from the laptop; the reader itself uses 1883 for now
@@ -34,7 +38,7 @@ case "${1:-}" in
   location) LINE="LOCATION,,1,$LAT,$LNG,9,$UPTIME" ;;
   tap)      [ -n "${2:-}" ] || { echo "Usage: $0 tap <UID>" >&2; exit 1; }
             LINE="TAP,$(echo "$2" | tr 'a-f' 'A-F'),1,$LAT,$LNG,9,$UPTIME" ;;
-  *)        sed -n '9,13p' "$0" >&2; exit 1 ;;
+  *)        echo "Usage: $0 start | tap <UID> | location | end" >&2; exit 1 ;;
 esac
 
 TOPIC="movio/taptrace/$DEVICE/events"

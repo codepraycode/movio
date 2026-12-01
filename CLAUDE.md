@@ -260,12 +260,13 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
 | GET/POST/PATCH | `/admin/routes[/:id]`; GET `/routes` | admin / JWT | Routes with JSONB stops |
 | GET | `/admin/users?role=`, `/admin/trips` | admin | |
 | GET/POST/DELETE | `/admin/admins[/:id]` | **super admin** | List admins; `{email}` gives an existing account dashboard access; delete removes the right, not the account. Admin routes check the database as well as the token, so removal is immediate |
-| GET/POST/PATCH | `/admin/devices[/:id]` | admin | TapTrace units: register, assign to a vehicle, deactivate (no delete). `device_code` can't be edited; one active unit per vehicle |
-| POST | `/admin/devices/:id/accept-hardware` | admin | Accept a changed board, modem or SIM |
+| GET | `/admin/devices` | admin | TapTrace units: `pending`, `registered`, `removed`. No POST: a unit adds itself over MQTT (§9) |
+| POST / PATCH / DELETE | `/admin/devices/:id/register`, `/admin/devices/:id` | admin | Register `{vehicle_id?, sim_number?}`; edit a registered unit; remove (row kept for trip history) |
+| POST | `/admin/devices/:id/accept-hardware` | admin | Confirm a changed board, modem or SIM on a registered unit |
 
 In this table `admin` means an account with `is_admin`.
 
-**There is no endpoint to link an NFC card to a student yet.** Credentials are only created by the simulator scripts and `db/seed.sql` (§10 Phase 4).
+**There is no endpoint to link an NFC card to a student yet.** Credentials are only created by `db/seed.sql` and the deprecated simulator scripts (§10 Phase 4).
 
 ### 7.3 Socket.io events (server → clients)
 - `location:update` (a GPS row)
@@ -279,7 +280,7 @@ Sockets are **not** required to authenticate yet (known limitation).
 - `users(username UNIQUE, email UNIQUE, password_hash, full_name?, matric_no? UNIQUE, phone?, role, is_admin)`; names lowercased, `matric_no` free-format, uppercased, **not verified**
 - `nfc_credentials(nfc_uid UNIQUE, credential_type mifare_card|hce_phone, is_active)`
 - `vehicles(assigned_driver_id)`, `routes(stops JSONB)`
-- `taptrace_devices(device_id, device_code UNIQUE, vehicle_id, sim_number, firmware_version, last_seen, hardware_mac, modem_imei, sim_iccid, pending_hardware JSONB, is_active, registered_at)`; at most one **active** unit per vehicle
+- `taptrace_devices(device_id, device_code, status pending|registered|removed, vehicle_id, sim_number, firmware_version, last_seen, first_seen_at, registered_at, hardware IDs)`; one `registered` unit per vehicle. Databases older than 1 Dec 2026 need `db/migrations/2026-12-01_taptrace_registration.sql`
 - `trips(device_id, status)`, `location_updates`
 - `transit_wallets`, `credit_transactions`
 - `boarding_events(alighted_at NULL while aboard)`
@@ -287,13 +288,10 @@ Sockets are **not** required to authenticate yet (known limitation).
 - Enums are `VARCHAR` + `CHECK`, not native Postgres enums.
 
 ### 7.5 Dev scripts (from `backend/`)
-- `yarn simulate <trip_id> [nfc_uid]`
-- `yarn simulate:tap <trip_id> <n> [ms]`
 - `yarn trips list|vehicles|drivers|start|end|end-all` (operator backdoor)
 - `yarn admin list|add <email>|remove <email>|sync` (admins and the super admin, `docs/DEPLOYMENT.md` §4.8)
-- `yarn simulate:device` (interactive TapTrace stand-in over the real REST API)
-- `scripts/taptrace-fake.sh start | tap <UID> | location | end` (repo root): plays the reader **over flespi** with the `taptrace-01` token, to test the deployed bridge without hardware
 - `scripts/mqtt-check.sh`: checks the broker and both tokens
+- **Deprecated (1 Dec 2026):** `yarn simulate`, `yarn simulate:tap`, `yarn simulate:device`, `scripts/taptrace-fake.sh`. A real TapTrace unit exists, so **don't maintain them or write new simulators**.
 
 ### 7.6 Env (`backend/.env.example`)
 - `PORT`, `DATABASE_URL`, `PGSSL`
@@ -306,7 +304,7 @@ Sockets are **not** required to authenticate yet (known limitation).
 ---
 
 ## 8. Clients (status as of July 2026; see the development log for details)
-- **Dashboard** (`dashboard/src/pages`): Login, Overview (Fleet Map: polling + `location:update` socket), TripMonitoring (`count/capacity`), Vehicles, Devices ("TapTrace Units"), Routes, DriverAssignment, Complaints, RidershipReport, Sustainability (fuel per trip is an **admin-entered estimate**, labelled as such, until a real figure arrives).
+- **Dashboard** (`dashboard/src/pages`): Login, Overview (Fleet Map: polling + `location:update` socket), TripMonitoring (`count/capacity`), Vehicles, Devices (TapTrace Units: waiting / registered / removed), Routes, DriverAssignment, Complaints, RidershipReport, Sustainability (fuel per trip is an **admin-entered estimate**, labelled as such, until a real figure arrives).
 - **Website:** landing (honest Live/Coming badges, SDG section), survey, waitlist, live map, `/topup` (Paystack), `/complaint`, `/delete-account`, privacy, terms.
 - **Mobile** (`mobile/lib/features`): splash, onboarding, auth (secure storage, session-expiry handling), home, live map (sockets), wallet + credit history, my trips, complaints, routes, profile, legal, help, connectivity banner, NFC/HCE capability check (`nfc_setup_screen.dart`).
   - The NFC screen **only detects** capability. Tapping happens on TapTrace.
@@ -316,7 +314,7 @@ Sockets are **not** required to authenticate yet (known limitation).
 
 ## 9. TapTrace ↔ backend integration
 
-**Status (1 Dec 2026):** unit registration is built. **The bridge is built and tested locally** (throwaway Postgres + local broker, fake reader records: trip start, location, tap-in with credit deducted, quick repeat ignored, no-credit and unknown cards refused, unregistered unit ignored, trip end, all four socket events seen). **Not yet run against flespi or the real reader.** Firmware `11_reader_queue` v11.1 publishes to flespi on port 1883 (no TLS yet).
+**Status (1 Dec 2026):** one bridge (`bridge.ts`) handles unit registration and the reader's records. **Tested locally** (throwaway Postgres + Mosquitto, a throwaway script sending messages in firmware 11.1's format: 37 registration and 21 record checks). **Not yet run against flespi or the real reader.** Firmware `11_reader_queue` v11.1 publishes to flespi on port 1883 (no TLS yet). It sends `status` but **doesn't listen to `reply`**, so it can't tell whether it is registered.
 
 ### 9.1 Decisions agreed
 - **The backend decides green/red**, using the existing `authenticateBoarding()` (credits, tap-in/out). The reader shows the result.
@@ -326,19 +324,21 @@ Sockets are **not** required to authenticate yet (known limitation).
 - **Trip start/stop** comes from the reader's button. The backend maps **device → vehicle → that vehicle's `assigned_driver_id`** and calls the existing trip service. No driver JWT is involved. The report's "driver taps a personal card to start a shift" is a possible later enhancement.
 - **Device identity = MQTT credentials** (one flespi ACL token per reader, sent as the MQTT username) **+ the topic**. This closes the "device endpoints are open" TODO for the MQTT path.
   - Token ACLs (created 1 Dec 2026, 1-year TTL): `movio-backend` publishes `movio/taptrace/+/reply`, subscribes `movio/taptrace/+/+`; `taptrace-01` publishes `movio/taptrace/taptrace-01/+`, subscribes `movio/taptrace/taptrace-01/reply`.
-  - **Unit identity (agreed 1 Dec 2026):** `device_code` (`taptrace-01`; 3–32 of `a-z 0-9 -`) names the unit in topics and the token ACL and is written on the box. `device_id` (UUID) stays the database key. To rename a unit, deactivate it and register a new one.
+  - **Unit identity (agreed 1 Dec 2026):** `device_code` (`taptrace-01`; 3–32 of `a-z 0-9 -`) names the unit in topics and the token ACL and is written on the box. `device_id` (UUID) stays the database key. To rename a unit, remove it and give the new code its own token.
   - **Hardware IDs** (ESP32 MAC, modem IMEI, SIM ICCID) only **identify** the parts; the token is what authenticates. The first report is saved; a different value is held in `pending_hardware` until an admin accepts it. It warns and never blocks. Keep real IMEI and ICCID values out of the repo.
 - **Timestamps:** the reader stamps records with **network time** (the module receives it, `*PSUTTZ` / `AT+CCLK?`). The backend uses the device time when sane, so queued offline records keep their real time.
-- Keep the **HTTP device endpoints** for the simulators, but plan to require a device API key there before production.
+- **Registration (agreed 1 Dec 2026): the unit reaches us first.** Its first `status` creates a `pending` row; an admin **registers** it (optionally on a vehicle) or **removes** it. Only `registered` units may work, so every future bridge handler must check this. A removed unit stays removed when it calls again, until an admin registers it again. The code is read from the **topic** (which the token's ACL controls), never from the payload; so only units we gave a token can appear. Removing does not delete the flespi token (by hand).
+- **No simulators** (agreed 1 Dec 2026): test with the real unit. The HTTP device endpoints (`/boarding/authenticate`, `/tracking/update`) are open and only the deprecated simulators called them: close or remove them (security).
 
 ### 9.2 Contract
-**In use now (agreed 1 Dec 2026, naive reader):** two topics per unit, `<code>` = the registered `device_code` (e.g. `taptrace-01`). No reply topic: the reader gives no verdict (§9.1), so nothing is sent back.
+**In use now (agreed 1 Dec 2026, naive reader):** `<code>` = the unit's `device_code` (e.g. `taptrace-01`). QoS 1.
 - `movio/taptrace/<code>/events`: one CSV line per record, `EVENT,uid,trip,lat,lng,sats,uptime_ms`; `EVENT` = `TAP`, `TRIP_START`, `TRIP_END`, `LOCATION`; `NOFIX` for lat/lng without a position. CSV keeps each record small on 2G.
-- `movio/taptrace/<code>/status`: JSON hardware report on each connect, `{"mac":"AA:BB:CC:DD:EE:FF","imei":"…","iccid":"…","fw":"11.1"}`.
-- Both fit the existing token ACLs (reader publishes `movio/taptrace/taptrace-01/+`; backend subscribes `movio/taptrace/+/+`). QoS 1.
+- `movio/taptrace/<code>/status`: JSON hardware report on each connect, `{"mac":"AA:BB:CC:DD:EE:FF","imei":"…","iccid":"…","fw":"11.1"}`; every field optional, plus an optional `id`.
+- `movio/taptrace/<code>/reply` (backend → unit): `{"id":"…","result":"waiting"|"registered"|"removed"}` in answer to `status`, and without `id` when an admin registers or removes the unit. **Firmware 11.1 doesn't subscribe to it.** There is no per-tap reply: the reader gives no verdict (§9.1).
+- These fit the token ACLs (§9.5).
 
 **Earlier JSON proposal (kept for a later reply/fallback version, not in use):**
-- Topics: `movio/taptrace/<device_id>/boarding | location | trip | status`. The reply topic is `movio/taptrace/<device_id>/reply` (the device subscribes).
+- Topics: `movio/taptrace/<device_code>/boarding | location | trip | status`, with the same reply topic.
 - `boarding`: `{"uid":"C137606A","lat":7.2884,"lng":5.1505,"ts":1796070000,"seq":42,"offline":false}`
 - `location`: `{"lat":…,"lng":…,"sats":10,"hdop":0.9,"ts":…}`
 - `trip`: `{"action":"start"|"end","ts":…}`
@@ -347,16 +347,17 @@ Sockets are **not** required to authenticate yet (known limitation).
 - QoS 1 (flespi supports QoS 0 and 1 only, so never use QoS 2). The backend subscribes with a **persistent session** (`clean: false`, fixed client ID) so messages wait at the broker while it restarts; flespi keeps a persistent session's messages for up to 10 days (100 MB on the free plan).
 
 ### 9.3 Backend bridge (built: `backend/src/features/taptrace/bridge.ts`, started from `server.ts`)
-- Connects with `mqtt` (username/password from env, fixed client ID `movio-backend`, `clean: false`), subscribes to `movio/taptrace/+/+`, handles messages **one at a time in arrival order**.
-- `status`: lengths checked (MAC ≤17, IMEI ≤20, ICCID ≤22, firmware ≤20), then `recordHardwareReport()`.
-- `events`: unit looked up by `device_code` (unknown or deactivated = ignored, logged); `last_seen` updated; unit without a vehicle = ignored, logged.
+- Connects with `mqtt` (username/password from env, fixed client ID `movio-backend`, `clean: false`), subscribes to `movio/taptrace/+/+`, handles messages **one at a time in arrival order**. Incoming messages are parsed and size-checked in `bridge.types.ts`.
+- **Set `MQTT_*` on one running backend only** (shared client ID).
+- `status`: `recordStatus()` adds an unknown unit as `pending`, saves its hardware IDs, and publishes the reply.
+- `events`: an unknown unit is added as `pending` too; `last_seen` updated; **a unit that isn't `registered` = ignored, logged**; no vehicle = ignored, logged.
   - `TRIP_START`: opens a trip for the vehicle's `assigned_driver_id` (none = logged, not started); ignored if one is already active.
   - `TRIP_END`: ends the vehicle's active trip.
   - `LOCATION` with a fix: saved to the active trip.
   - `TAP`: no active trip = logged, not charged. **Same card on the same trip within 30 s = ignored** (`REPEAT_TAP_MS`). Otherwise `authenticateBoarding()` (tap-in / tap-out / refused).
   - Reuses the existing socket emitters (`trip:started`, `trip:ended`, `location:update`, `trip:passengers`).
 - Off with a warning if `MQTT_BROKER_URL` is empty (REST keeps working).
-- Limitation: the 30 s repeat window lives in memory (lost on restart).
+- Limitations: the 30 s repeat window lives in memory (lost on restart); records from an unregistered unit are dropped, not replayed; removing a unit leaves its running trip active (end it with `yarn trips end`).
 
 ### 9.4 Latency budget (target: tap → result in under 2 s)
 2G round trips measured 236–449 ms. Broker ↔ backend ↔ database in Frankfurt should take tens of milliseconds. **Measure end to end** (Phase 5). If it's over 2 s, collapse the boarding queries into one SQL call.
@@ -446,8 +447,8 @@ The running list of report changes lives in the claude.ai project as `claude/Tap
 - Pin table.
 - Light meanings.
 - Boarding only during an active trip.
-- TapTrace unit registration: dashboard page, unit code, one active unit per vehicle, hardware-change warning (a scope addition to the report).
-- MQTT via the flespi broker with per-device access tokens (not self-hosted Mosquitto, and not HiveMQ, whose free Serverless plan retires 31 Dec 2026). Chapter 5: a production deployment needs a paid or institution-run broker.
+- TapTrace unit registration: a unit announces itself and works only after an admin registers it; admins can remove it; one registered unit per vehicle; hardware-change warning (a scope addition to the report).
+- MQTT via the flespi broker with per-device access tokens (not self-hosted Mosquitto, and not HiveMQ, whose free Serverless plan retires 31 Dec 2026); the TLS result from Phase 1. Chapter 5: a production deployment needs a paid or institution-run broker.
 - Carrier NAT, which justifies MQTT.
 - Each reader needs a **registered, NIN-linked** SIM with a data plan (NCC rule; a dedicated MTN line was registered 28 Nov 2026).
 - Sealing the enclosure (ants got in during field tests).
@@ -460,7 +461,7 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 
 ---
 
-## 15. Where things stand (30 Nov 2026)
+## 15. Where things stand (1 Dec 2026)
 - [x] Backend REST + Socket.io + Paystack (see the development log for each feature's verification)
 - [x] Dashboard, website, mobile (status as in §8; several July branches were noted "not committed". Confirm they're merged before the fresh push)
 - [x] **TapTrace hardware bring-up complete:** NFC, GPS (field fix), LEDs/buzzer/button, SIM7070G on MTN 2G, PWRKEY control, EN capacitor, boxed with glands
@@ -469,16 +470,19 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - [x] Deployed (1 Dec): backend on Render (`https://movio-backend-o9ls.onrender.com`; `/health` and database ok, CORS allow-list active), dashboard and website on Vercel and cron-job.org keep-alive (both confirmed by the engineer)
 - [x] Android release APK installed on the test phone against the deployed backend (engineer confirmed it worked); helper `mobile/release.sh`
 - [ ] Phase 1: flespi. **Done:** broker and two ACL tokens pass `scripts/mqtt-check.sh`; module field limits read. **Pending:** TLS connection test on the SIM7070G (§9.5)
-- [ ] TapTrace unit registration (database, `/admin/devices`, dashboard page): committed (`40d901d`), **tested locally on 1 Dec** (throwaway Postgres: schema upgrade run twice, 33 API and rule checks, 13 page checks in headless Firefox; backend and dashboard build and lint). Its tables are now part of `db/schema.sql`; database and deploy not confirmed
-- [ ] New account model + profile completion, tap-outside-to-blur, double-back-to-exit fix: committed (`1775fed`; `main` level with `origin/main`), **tested locally on 1 Dec** (throwaway Postgres: reset on the old schema, 79 API checks; backend and website build and lint; dashboard only partly type-checked, never built). Confirm password added afterwards (not committed; mobile analyze + 20 tests). **Database reset and deploy not confirmed; not tried on the phone** (test plan §22)
-- [ ] Phase 2: backend MQTT bridge **built and tested locally (1 Dec)**; firmware 11.1 for flespi written (not compiled here). **Pending:** push, set `MQTT_*` on Render, `secrets.h` on the laptop, first real tap end to end
+- [ ] TapTrace unit registration: first version, added by hand on the dashboard (`40d901d`), replaced by **self-registration** (`1a6789d`): a unit announces itself, an admin registers or removes it. Pushed. Tested locally on 1 Dec (temporary Postgres + Mosquitto: 37 API and MQTT checks, re-runnable migration, 11 page checks in headless Chromium). **Supabase migration and deploy not confirmed**
+- [ ] New account model + profile completion, tap-outside-to-blur, double-back-to-exit fix: committed (`1775fed`; `main` level with `origin/main`), **tested locally on 1 Dec** (throwaway Postgres: reset on the old schema, 79 API checks; backend and website build and lint; dashboard only partly type-checked, never built). Confirm password added afterwards (`4c85497`; mobile analyze + 20 tests). **Database reset and deploy not confirmed; not tried on the phone** (test plan §22)
+- [ ] Phase 2: backend MQTT bridge. `87ad08f` was pushed with 5 type errors (it was built on older code and overwrote the registration files; backend-ci failed). **Fixed locally** by merging both into `bridge.ts`: type-check, lint, build, 37 registration + 21 record checks pass. **Pending:** commit and push the fix, `MQTT_*` on Render, `secrets.h` on the laptop, compile firmware 11.1, first real tap end to end
 - [ ] Phase 3: firmware v11 (backend-decided feedback, fallback, network time, TLS)
 - [ ] Phase 4: card enrolment
 - [ ] Phase 5: measurements + Chapter 4
 - [ ] Manual test plan execution; Chapter 4 write-up
-- [ ] Super admin from env + Admins page + `yarn admin` (1 Dec): tested locally (throwaway Postgres, headless browser); **not committed or deployed**. Needs `SUPER_ADMIN_*` set on Render
+- [ ] Super admin from env + Admins page + `yarn admin` (`249436a`, pushed): tested locally (throwaway Postgres, headless browser); deploy not confirmed. Needs `SUPER_ADMIN_*` set on Render
+- [x] Simulators marked deprecated (1 Dec), including `scripts/taptrace-fake.sh`
 
 ## 16. Open items (don't assume answers)
+- **Firmware and registration:** 11.1 sends `status` once per MQTT connect but doesn't subscribe to `reply`, so an unregistered or removed unit still beeps as if the tap was accepted while the backend drops the record. Not yet compiled or run against flespi.
+- **Registration migration on Supabase:** the backend from `1a6789d` on needs `taptrace_devices.status`. Run `backend/db/migrations/2026-12-01_taptrace_registration.sql` unless the database was created from the current `db/schema.sql`.
 - **Adoption path:** who could adopt or fund it (FUTA Transport Unit / Works, SUG, shuttle owners' association, alumni, grant programmes) — not yet approached. A pilot needs: one vehicle + owner/driver agreement, the transport desk for card issuing and cash top-up, and an operating budget (SIMs + data, cards, hosting beyond free tiers).
 - **Phone tapping (HCE):** decide whether to build it (firmware ISO-DEP exchange + Android HostApduService in Kotlin + backend phone tokens). More valuable now that real users are the goal, but only for phones that support card emulation.
 - **Fare:** ₦200 per credit, to be confirmed with the SUG transport desk.

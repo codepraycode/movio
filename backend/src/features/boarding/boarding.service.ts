@@ -4,8 +4,8 @@ import type { BoardingResult } from './boarding.types';
 /**
  * The boarding rules for a tap on a TapTrace unit.
  *
- * TODO: the MQTT bridge doesn't call this yet (CLAUDE.md §9). Until it does, the
- * only caller is the HTTP endpoint, which the deprecated simulators used.
+ * Called by the MQTT bridge (features/taptrace/bridge.ts) for the real reader, and by
+ * the HTTP endpoint that the deprecated simulators used.
  */
 export async function authenticateBoarding(
     uid: string,
