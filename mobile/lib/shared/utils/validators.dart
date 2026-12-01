@@ -29,6 +29,12 @@ class Validators {
     return null;
   }
 
+  static String? confirmPassword(String? value, String original) {
+    if (value == null || value.isEmpty) return 'Re-enter your password';
+    if (value != original) return 'Passwords do not match';
+    return null;
+  }
+
   static final _usernameRegex = RegExp(r'^[a-zA-Z0-9_.]+$');
 
   /// Same rule as the backend's RegisterDto (which also lowercases it).

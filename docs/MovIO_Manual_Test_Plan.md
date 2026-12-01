@@ -100,7 +100,7 @@ Contract rows were verified live via curl against the real backend + Supabase (r
 | MOB-2-03 | Logged in | Kill the app and relaunch | Still authenticated (JWT persisted in secure storage), goes straight to home — no re-login | Pending device run | |
 | MOB-2-04 | — | Register with an already-used email or username | Snackbar says which one is taken (409) | Re-test on device; backend verified locally (ACC-03) | |
 | MOB-2-05 | — | Login with a wrong password | Clean 401 "Invalid email or password" snackbar, no crash | 401 verified live via curl | Pass (contract) |
-| MOB-2-06 | — | Submit register with a bad username / bad email / short (<6) password | Inline field errors shown before any request is sent | Re-test on device; widget test covers the username | |
+| MOB-2-06 | — | Submit register with a bad username / bad email / short (<6) password / different confirm password | Inline field errors shown before any request is sent | Re-test on device; widget tests cover the username and confirm password | |
 | MOB-2-07 | Backend down / wrong IP | Attempt login | Friendly "Can't reach the MovIO server…" message, no crash | Network-failure path coded in ApiClient; on-device pending | |
 
 ## 7. Non-Functional / Performance (Ch.3 §3.3.5 targets)
@@ -382,7 +382,7 @@ SUS Score: ___ / 100 (n = ___)
 
 ## 22. Accounts, profile, input blur and back button (1 Dec 2026)
 
-Sign-up takes username, email and password; name, matric number and phone are added from Profile. Admin rights are the `is_admin` flag. Rows marked "local" were run against a throwaway Postgres or in Flutter widget tests, **not** on Supabase, Render or a phone. Older rows above that mention `first_name`/`last_name` or the `student`/`admin` roles record what was true when they were run.
+Sign-up takes username, email and password (typed twice); name, matric number and phone are added from Profile. Admin rights are the `is_admin` flag. Rows marked "local" were run against a throwaway Postgres or in Flutter widget tests, **not** on Supabase, Render or a phone. Older rows above that mention `first_name`/`last_name` or the `student`/`admin` roles record what was true when they were run.
 
 | ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
 |---|---|---|---|---|---|

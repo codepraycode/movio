@@ -26,10 +26,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _username = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirm = TextEditingController();
 
   @override
   void dispose() {
-    for (final c in [_username, _email, _password]) {
+    for (final c in [_username, _email, _password, _confirm]) {
       c.dispose();
     }
     super.dispose();
@@ -99,8 +100,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
               hint: 'At least 6 characters',
               prefixIcon: Icons.lock_outline,
               obscure: true,
-              textInputAction: TextInputAction.done,
+              textInputAction: TextInputAction.next,
               validator: Validators.password,
+            )),
+            const SizedBox(height: AppSpacing.xl),
+            // Checked here only, to catch typos; it isn't sent to the backend.
+            field(AppTextField(
+              label: 'Confirm password',
+              controller: _confirm,
+              hint: 'Re-enter your password',
+              prefixIcon: Icons.lock_outline,
+              obscure: true,
+              textInputAction: TextInputAction.done,
+              validator: (v) => Validators.confirmPassword(v, _password.text),
               onFieldSubmitted: (_) => _submit(),
             )),
             const SizedBox(height: AppSpacing.xl),

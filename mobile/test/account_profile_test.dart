@@ -81,7 +81,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('sign-up asks for and sends only username, email, password',
+  testWidgets('sign-up sends only username, email, password',
       (tester) async {
     final auth = AuthProvider(
       repository: repository((_) => ok({'user': _user(), 'token': 't'})),
@@ -90,10 +90,11 @@ void main() {
     await pumpScreen(tester, auth, const RegisterScreen());
 
     final fields = find.byType(TextFormField);
-    expect(fields, findsNWidgets(3));
+    expect(fields, findsNWidgets(4)); // the fourth is "confirm password"
     await tester.enterText(fields.at(0), 'Ada_Obi');
     await tester.enterText(fields.at(1), 'Ada@Example.com');
     await tester.enterText(fields.at(2), 'secret123');
+    await tester.enterText(fields.at(3), 'secret123');
     await tester.ensureVisible(find.text('Create account'));
     await tester.tap(find.text('Create account'));
     await tester.pump(const Duration(seconds: 1));
@@ -117,11 +118,37 @@ void main() {
     await tester.enterText(fields.at(0), 'ada obi');
     await tester.enterText(fields.at(1), 'ada@example.com');
     await tester.enterText(fields.at(2), 'secret123');
+    await tester.enterText(fields.at(3), 'secret123');
     await tester.ensureVisible(find.text('Create account'));
     await tester.tap(find.text('Create account'));
     await tester.pumpAndSettle();
 
     expect(find.text('Only letters, numbers, "_" and "."'), findsOneWidget);
+    expect(sent, isEmpty);
+  });
+
+  testWidgets('passwords that differ, or an empty confirmation, are stopped',
+      (tester) async {
+    final auth = AuthProvider(
+      repository: repository((_) => ok(const {})),
+      storage: _MemoryStorage(),
+    );
+    await pumpScreen(tester, auth, const RegisterScreen());
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'ada_obi');
+    await tester.enterText(fields.at(1), 'ada@example.com');
+    await tester.enterText(fields.at(2), 'secret123');
+    await tester.ensureVisible(find.text('Create account'));
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Re-enter your password'), findsWidgets);
+    expect(sent, isEmpty);
+
+    await tester.enterText(fields.at(3), 'secret124');
+    await tester.ensureVisible(find.text('Create account'));
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Passwords do not match'), findsOneWidget);
     expect(sent, isEmpty);
   });
 
