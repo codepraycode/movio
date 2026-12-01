@@ -17,13 +17,15 @@
 #include <Ticker.h>
 #include <Preferences.h>
 #include <esp_system.h>
+#include "secrets.h" // MQTT_HOST, MQTT_PORT, MQTT_USER (flespi token), MQTT_PASS, DEVICE_ID, APN - gitignored
 
 // ---------- settings ----------
-const char *APN = "web.gprs.mtnnigeria.net";
-const char *BROKER = "broker.emqx.io"; // temporary public test broker; flespi in Phase 1
-const int BROKER_PORT = 1883;
-const char *CLIENT_ID = "movio-tt7k3q-r1";
-const char *TOPIC = "movio/futa-tt7k3q/reader1";
+// Topics: movio/taptrace/<DEVICE_ID>/events (one CSV line per record) and .../status (hardware
+// report on each connect). DEVICE_ID is the unit's registered code, e.g. "taptrace-01"; the
+// flespi token only allows this unit's own topics. The backend bridge reads both (CLAUDE.md §9).
+const char *FW_VERSION = "11.1";
+const String TOPIC_EVENTS = String("movio/taptrace/") + DEVICE_ID + "/events";
+const String TOPIC_STATUS = String("movio/taptrace/") + DEVICE_ID + "/status";
 
 // ---------- pins ----------
 const int SDA_PIN = 21, SCL_PIN = 22;
@@ -503,9 +505,12 @@ bool modemAlive(unsigned long forMs = 3000)
     return false;
 }
 
+bool publishText(const char *topic, const char *text);
+void sendStatus();
+
 bool bringUp()
 {
-    char buf[128];
+    char buf[160]; // fits the 64-character flespi token
     logNet("checking modem...");
     if (!modemAlive(12000))
     { // 12 s: long enough for a module that is mid-boot to say OK
@@ -572,33 +577,71 @@ bool bringUp()
     }
 
     at("AT+SMDISC", "OK", 3000); // clear any old MQTT session
-    snprintf(buf, sizeof(buf), "AT+SMCONF=\"URL\",\"%s\",%d", BROKER, BROKER_PORT);
+    snprintf(buf, sizeof(buf), "AT+SMCONF=\"URL\",\"%s\",%d", MQTT_HOST, MQTT_PORT);
     at(buf);
-    snprintf(buf, sizeof(buf), "AT+SMCONF=\"CLIENTID\",\"%s\"", CLIENT_ID);
+    snprintf(buf, sizeof(buf), "AT+SMCONF=\"CLIENTID\",\"%s\"", DEVICE_ID);
+    at(buf);
+    // flespi login: the token is the username, the password is empty
+    snprintf(buf, sizeof(buf), "AT+SMCONF=\"USERNAME\",\"%s\"", MQTT_USER);
+    if (!at(buf))
+        logNet("module refused the USERNAME (token too long?)");
+    snprintf(buf, sizeof(buf), "AT+SMCONF=\"PASSWORD\",\"%s\"", MQTT_PASS);
     at(buf);
     at("AT+SMCONF=\"KEEPTIME\",60");
     at("AT+SMCONF=\"CLEANSS\",1");
-    logNet("connecting to MQTT broker...");
+    Serial.printf("[NET] connecting to MQTT %s:%d as %s...\n", MQTT_HOST, MQTT_PORT, DEVICE_ID);
     if (!at("AT+SMCONN", "OK", 30000))
     {
-        logNet("MQTT connect failed");
+        logNet("MQTT connect failed (token? ACL? port?)");
         return false;
     }
     netUp = true;
+    sendStatus();
     return true;
 }
 
-bool publish(const Msg &m)
+// Hardware report, once per connection: lets the dashboard show which board, modem and SIM
+// this unit is (and warn if one is swapped). Identification only - the token grants access.
+String atValue(const char *cmd)
 {
-    char cmd[100];
-    snprintf(cmd, sizeof(cmd), "AT+SMPUB=\"%s\",%d,1,0", TOPIC, (int)strlen(m.line));
+    String r, v;
+    at(cmd, "OK", 2000, &r);
+    r.replace("OK", "");
+    r.replace("+CCID:", "");
+    for (char c : r)
+        if (isalnum((unsigned char)c))
+            v += c; // keep the number only
+    return v.substring(0, 22);
+}
+
+void sendStatus()
+{
+    uint8_t b[6];
+    esp_read_mac(b, ESP_MAC_WIFI_STA); // factory MAC, no Wi-Fi needed
+    char mac[18];
+    snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X", b[0], b[1], b[2], b[3], b[4], b[5]);
+    String imei = atValue("AT+GSN");
+    String iccid = atValue("AT+CCID");
+    char json[160];
+    snprintf(json, sizeof(json), "{\"mac\":\"%s\",\"imei\":\"%s\",\"iccid\":\"%s\",\"fw\":\"%s\"}",
+             mac, imei.c_str(), iccid.c_str(), FW_VERSION);
+    if (publishText(TOPIC_STATUS.c_str(), json))
+        logNet("hardware report sent");
+}
+
+bool publishText(const char *topic, const char *text)
+{
+    char cmd[120];
+    snprintf(cmd, sizeof(cmd), "AT+SMPUB=\"%s\",%d,1,0", topic, (int)strlen(text));
     MODEM.print(cmd);
     MODEM.print("\r\n");
     if (!waitPrompt(5000))
         return false;
-    MODEM.print(m.line);
+    MODEM.print(text);
     return waitFor("OK", 15000);
 }
+
+bool publish(const Msg &m) { return publishText(TOPIC_EVENTS.c_str(), m.line); }
 
 void modemTask(void *)
 {

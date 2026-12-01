@@ -26,71 +26,43 @@ export async function findDeviceByCode(deviceCode: string): Promise<DeviceWithVe
     return result.rows[0];
 }
 
-/** Adds a unit as 'pending' if this code has never reached us. Otherwise does nothing. */
-export async function insertDeviceIfNew(deviceCode: string): Promise<boolean> {
-    const result = await query(
-        `INSERT INTO taptrace_devices (device_code)
-         VALUES ($1)
-         ON CONFLICT (device_code) DO NOTHING`,
-        [deviceCode]
+export async function insertDevice(
+    deviceCode: string,
+    vehicleId: string | null,
+    simNumber: string | null
+): Promise<string> {
+    const result = await query<{ device_id: string }>(
+        `INSERT INTO taptrace_devices (device_code, vehicle_id, sim_number)
+         VALUES ($1, $2, $3)
+         RETURNING device_id`,
+        [deviceCode, vehicleId, simNumber]
     );
-    return (result.rowCount ?? 0) > 0;
+    return result.rows[0].device_id;
 }
 
 export interface DevicePatch {
     vehicle_id?: string | null;
     sim_number?: string | null;
+    is_active?: boolean;
 }
 
-// vehicle_id and sim_number may be set to NULL on purpose, so COALESCE can't be
-// used for them: a flag says whether the caller sent the field at all.
-const SET_DETAILS = `
-    vehicle_id = CASE WHEN $2::boolean THEN $3::uuid ELSE vehicle_id END,
-    sim_number = CASE WHEN $4::boolean THEN $5::varchar ELSE sim_number END
-`;
-
-function detailParams(deviceId: string, patch: DevicePatch): unknown[] {
-    return [
-        deviceId,
-        patch.vehicle_id !== undefined,
-        patch.vehicle_id ?? null,
-        patch.sim_number !== undefined,
-        patch.sim_number ?? null,
-    ];
-}
-
-/** Lets a pending or removed unit in. False if it is already registered. */
-export async function registerDevice(deviceId: string, patch: DevicePatch): Promise<boolean> {
-    const result = await query(
-        `UPDATE taptrace_devices SET
-            status = 'registered',
-            registered_at = now(),
-            ${SET_DETAILS}
-         WHERE device_id = $1 AND status <> 'registered'`,
-        detailParams(deviceId, patch)
-    );
-    return (result.rowCount ?? 0) > 0;
-}
-
-/** Edits a registered unit. False if it isn't registered. */
 export async function updateDevice(deviceId: string, patch: DevicePatch): Promise<boolean> {
-    const result = await query(
-        `UPDATE taptrace_devices SET ${SET_DETAILS}
-         WHERE device_id = $1 AND status = 'registered'`,
-        detailParams(deviceId, patch)
-    );
-    return (result.rowCount ?? 0) > 0;
-}
-
-/** Shuts a unit out and frees its vehicle. False if it was already removed. */
-export async function removeDevice(deviceId: string): Promise<boolean> {
+    // vehicle_id and sim_number may be set to NULL on purpose, so COALESCE can't be
+    // used for them: a flag says whether the caller sent the field at all.
     const result = await query(
         `UPDATE taptrace_devices SET
-            status = 'removed',
-            vehicle_id = NULL,
-            pending_hardware = NULL
-         WHERE device_id = $1 AND status <> 'removed'`,
-        [deviceId]
+            vehicle_id = CASE WHEN $1::boolean THEN $2::uuid ELSE vehicle_id END,
+            sim_number = CASE WHEN $3::boolean THEN $4::varchar ELSE sim_number END,
+            is_active = COALESCE($5, is_active)
+         WHERE device_id = $6`,
+        [
+            patch.vehicle_id !== undefined,
+            patch.vehicle_id ?? null,
+            patch.sim_number !== undefined,
+            patch.sim_number ?? null,
+            patch.is_active ?? null,
+            deviceId,
+        ]
     );
     return (result.rowCount ?? 0) > 0;
 }
@@ -134,4 +106,9 @@ export async function acceptPendingHardware(deviceId: string): Promise<boolean> 
         [deviceId]
     );
     return (result.rowCount ?? 0) > 0;
+}
+
+/** Called for every message a unit sends, so the dashboard shows when it was last heard from. */
+export async function touchLastSeen(deviceId: string): Promise<void> {
+    await query(`UPDATE taptrace_devices SET last_seen = now() WHERE device_id = $1`, [deviceId]);
 }

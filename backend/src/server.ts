@@ -9,7 +9,7 @@ import { logger } from './shared/utils/logger';
 import { pool } from './config/db';
 import { corsOrigin } from './config/security.config';
 import { syncSuperAdmin } from './features/admins/admins.service';
-import { startTapTraceBridge, stopTapTraceBridge } from './features/taptrace/taptrace.bridge';
+import { startTaptraceBridge, stopTaptraceBridge } from './features/taptrace/bridge';
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -18,6 +18,7 @@ const io = new Server(server, {
 
 app.set('io', io);
 initSocketManager(io);
+startTaptraceBridge(io); // TapTrace readers over MQTT (off when MQTT_BROKER_URL is empty)
 
 server.listen(env.PORT, () => {
     const localhost = `http://localhost:${env.PORT}`;
@@ -39,8 +40,6 @@ server.listen(env.PORT, () => {
     syncSuperAdmin()
         .then((outcome) => outcome && logger.info(outcome))
         .catch((err: Error) => logger.error('Super admin not set up: %s', err.message));
-
-    startTapTraceBridge();
 });
 
 // Render sends SIGTERM before replacing the instance on every deploy (and when a
@@ -51,8 +50,8 @@ function shutdown(signal: string) {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info(`${signal} received - shutting down gracefully`);
-    stopTapTraceBridge();
     io.close();
+    void stopTaptraceBridge();
     server.close(() => {
         pool.end().finally(() => process.exit(0));
     });
