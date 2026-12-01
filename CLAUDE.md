@@ -29,7 +29,7 @@
 
 ## 1. The project
 
-**MovIO** (Mobility Optimization Via Intelligent Operations) is a smart campus transport system for the **Federal University of Technology, Akure (FUTA), Nigeria**. It is the engineer's final-year Software Engineering project, defended to human examiners. It replaces FUTA's manual, cash-only, untracked shuttle service with:
+**MovIO** (Mobility Optimization Via Intelligent Operations) is a smart campus transport system for the **Federal University of Technology, Akure (FUTA), Nigeria**. It began as the engineer's final-year Software Engineering project, **which has been defended and graded (done)**. The submitted report is being polished for the engineer's own final copy (content updates + photos) — `claude/TapTrace_Report_Update_Log.md` lists what to update; it also doubles as evidence for sponsors. **Current goal (from 1 Dec 2026): an investable proof of concept (PoC).** Show, convincingly and honestly, that the idea works end to end (tap on a real reader → cloud → dashboard map + student's phone) and that it is worth funding: a reliable live demo, real measured numbers (tap speed, delivery rate, data use, uptime), real costs per vehicle and per month, and a clear path from PoC to pilot to production. Decisions are judged by "does this make the PoC more convincing or more reliable?" — not production completeness (that is what the funding is for), and not defence deadlines. It replaces FUTA's manual, cash-only, untracked shuttle service with:
 
 - **NFC tap-to-board** on a vehicle-mounted reader called **TapTrace**. Always use this name in code, docs and the report; never "Reader Device".
 - **Real-time GPS tracking** of shuttles: a live map in the student app, the dashboard and the public website.
@@ -97,7 +97,7 @@ Parallel tracks: hardware (`firmware/`) and software (everything else) progress 
 - **Dashboard, website:** two Vercel projects from this repo (Root Directory `dashboard` / `website`). They rebuild only when their own folder changes.
 - **Database:** Supabase, connected through the **session pooler** (the direct host is IPv6-only and unreachable from Render). Schema changes are applied by hand in the SQL Editor **before** pushing code that needs them.
 - **Keep-alive:** cron-job.org → `GET /health` every 10 min (Render sleeps after 15 min idle; Supabase pauses after 7 days).
-- **Defence day:** use the deployed backend, kept warm; the local backend is the fallback.
+- **Demos (sponsors, FUTA):** use the deployed backend, kept warm; the local backend is the fallback.
 - **Rules for changes:**
   - Keep `buildCommand`'s `--production=false` (Render applies env vars to the build too).
   - New secrets go in `render.yaml` as `sync: false` **and** are entered in the Render dashboard by hand.
@@ -152,7 +152,7 @@ Parallel tracks: hardware (`firmware/`) and software (everything else) progress 
 | Green / red / white LED | **G26 / G27 / G14** | 100 Ω each (~13 mA); 330 Ω was too dim |
 | Buzzer module I/O | **G4** | VCC = **3.3 V** (on 5 V the ESP32 can't switch it off). Driven with `tone(2700 Hz)`; pin idles **HIGH** |
 | Trip button | **G13** | `INPUT_PULLUP`, to GND |
-| EN (reset) | **EN → 100 µF → GND** | Electrolytic, + leg to EN. Lets it start unattended on a power bank (0.1 µF wasn't enough). Uploads still work |
+| EN (reset) | **EN → 100 µF → GND** | Electrolytic, + leg to EN. Lets it start unattended on a power bank (0.1 µF wasn't enough). **Side effect:** EN now rises slowly (~1 s), so the default auto-reset misses programming mode ("Failed to connect to ESP32: No serial data received"). Fixed by `firmware/esptool.cfg` (`custom_reset_sequence = D0\|R1\|W0.3\|D1\|R0\|W2.0\|D0`, holds BOOT low for 2 s); keep it committed |
 
 ### 5.3 Power
 - **Breadboard rails:** left = **3.3 V** (ESP32 regulator) for the PN532 and buzzer; right = **5 V** (ESP32 V5 = USB 5 V) for the GPS. **The NEO-6M needs 5 V**: on 3.3 V its onboard regulator browned out and it rebooted in a loop.
@@ -202,6 +202,7 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
   | `01_board_check` | Chip info, serial sanity |
   | `02_i2c_scanner` | Finds the PN532 at 0x24 |
   | `03_pn532_uid` | Card UID reader with bus recovery; prints read-cycle time |
+  | `03n_nfc_lab` | NFC lab: PN532 alone. Prints each card ARRIVE (read time) and LEAVE (dwell, hit rate), poll speed every 10 s; green LED stays on while a card is in range (sweet-spot finder). Live tuning: `r` retries, `t` read timeout, `k` I2C kHz, `w` I2C timeout, `g` receiver gain 0-7 (CIU_RFCfg), `?` status |
   | `04_gps_raw` | Raw NMEA stream (checks GPS wiring and data) |
   | `05_gps_fix` | Fix + satellites in view / used / HDOP on serial |
   | `05q_gps_quiet` | ESP32 in deep sleep; watch the GPS's own LED (noise-free test) |
@@ -211,8 +212,9 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
   | `09_sim_bridge` | Plain serial↔modem bridge |
   | `09b_sim_probe` | Bridge at **9600** + `?` (baud × polarity probe), `!` (invert TX), `#` (next baud), `~` (PWRKEY pulse); special keys only **alone at the start of a line** |
   | `10_reader_online` | **Current main firmware.** Reader core + FreeRTOS **modem task** on core 0 (PWRKEY on, register, data, MQTT, publish queue of 40, auto-reconnect). At start-up prints `[BOOT] last restart: … \| starts \| brownouts` (kept in flash; 3 slow red flashes if the last restart was a brownout; hold the trip button at power-on to clear). Waits up to 12 s for `AT` before pulsing PWRKEY (PWRKEY toggles). Todo for v11: registration wait 60 s → ~120 s (a freshly powered module once needed longer) |
+  | `11_reader_queue` | **Naive reader (agreed 1 Dec 2026): "let the tap tap, let the trace trace".** No allowed list, no trip gating, no verdicts on the reader. Each card ARRIVAL (several cards tracked at once) goes into the send queue unless that UID is already waiting there. Feedback answers only "is this card in the queue?": **green + fast double beep = yes** (just added or already waiting), **red + long beep = could not be added** (queue full). Record `TAP,uid,trip(0/1),lat,lng,sats,uptime_ms`; the UID leaves the pending list when its record is actually sent. Trip button: 1 beep start, 3 beeps end. Broker: `broker.emqx.io` (temporary). **Never waits:** sounds are played by a 5 ms timer on the buzzer PWM (LEDC channel 2, 100 % duty = silent) and lights go off on a timer, so cards keep being read during feedback. NFC check ~17–21 ms (~59/s) after the PN532 I2C library fix (2 ms settle wait). A card counts as lifted after 3 missed checks and 150 ms |
   | `08_battery_monitor` | Vehicle-version placeholder |
-- **Record format today** (CSV, `10_reader_online`): `EVENT,uid,allowed,lat,lng,sats,uptime_ms` with `BOARDING`, `TAP_NO_TRIP`, `TRIP_START`, `LOCATION` (every 5 s, fixed schedule), `TRIP_END`; `NOFIX` when no position. The **allowed list is hard-coded** (`C137606A`, `61F3FFB0`) until the backend decides (§9).
+- **Record format today** (CSV, `10_reader_online`): `EVENT,uid,allowed,lat,lng,sats,uptime_ms` with `BOARDING`, `TAP_NO_TRIP`, `TRIP_START`, `LOCATION` (every 5 s, fixed schedule), `TRIP_END`; `NOFIX` when no position. **One event per physical tap:** a card is reported when it *arrives*, then treated as present until missed for 3 polls in a row (~0.3 s); any later arrival, even the same card, is a new event. The reader does **no** time-based de-duplication (decided 1 Dec 2026: what a re-tap means is the backend's job). The **allowed list is hard-coded** (`C137606A`, `61F3FFB0`) until the backend decides (§9).
 - **Bench card UIDs** (uppercase hex, no separators, the exact format the backend must store): `C137606A`, `61F3FFB0`, `42C7D605` (4-byte MIFARE Classic), `0E7B322318FE24` (7-byte).
 - **Bench rules:**
   - After uploading anything that uses the PN532, **unplug USB for 10 s** so the PN532 fully resets.
@@ -307,6 +309,8 @@ Sockets are **not** required to authenticate yet (known limitation).
 
 ### 9.1 Decisions agreed
 - **The backend decides green/red**, using the existing `authenticateBoarding()` (credits, tap-in/out). The reader shows the result.
+- **TapTrace never stops anyone (agreed 1 Dec 2026).** Its beep/light is only a signal for the person in charge (driver or conductor), who may choose to rely on it. Passengers with the app get their boarding result **on their phone, immediately**: the backend must push each tap's outcome to that student (e.g. a per-student Socket.io room / event such as `boarding:result`, plus the existing history endpoints). Phone users don't depend on the reader's feedback at all.
+- **Responsibility split (agreed 1 Dec 2026):** the reader reports every physical tap in real time (one event per card arrival); the **backend owns all tap semantics**: double-charge protection, what a quick re-tap of the same card on the same trip means (ignore vs tap-out), any minimum gap. Needed in the bridge because `authenticateBoarding()` toggles: an accidental quick re-tap would otherwise alight the student. Rule to decide in Phase 2 (e.g. a re-tap within N seconds of tap-in is ignored and answered with the same result). Note: a card left resting on the reader can be re-queued about once per send (~1 s) once the network is up; the bridge must treat repeat taps of the same card in quick succession as one (engineer's decision: resting cards are not a real-use case, so the reader is not changed for it).
 - **Local fallback:** if no reply arrives within **~3 s**, the reader decides from a cached allowed list and marks the record `offline:true`. The backend processes it when it arrives (Chapter 3's "degraded offline mode").
 - **Trip start/stop** comes from the reader's button. The backend maps **device → vehicle → that vehicle's `assigned_driver_id`** and calls the existing trip service. No driver JWT is involved. The report's "driver taps a personal card to start a shift" is a possible later enhancement.
 - **Device identity = one flespi ACL token per reader** (sent as the MQTT username), allowed only on its own topics **+ the topic**. This closes the "device endpoints are open" TODO for the MQTT path.
@@ -363,7 +367,9 @@ Whatever the result, the backend always uses **8883 TLS** (Node handles it witho
 | 3 | Firmware v11: JSON + reply topic + backend-decided feedback + 3 s fallback + network time + TLS + `secrets.h` | The real tap flow |
 | 4 | Card enrolment: admin/transport-desk endpoint + dashboard page; reader "enrol mode" that publishes a tapped UID for the form | Real students, real cards |
 | 5 | Measure tap latency, location latency and data usage; tune; fill in Chapter 4 | Report numbers |
-| Finishing | LEDs through the lid next to the tap spot; second GND wire; seal unused holes; soldered board later | Defence-ready box |
+| 6 | Per-student result push to the app (`boarding:result`); optional phone tapping (HCE) | Phone users see their status instantly |
+| 7 | Pilot package: hardware v2 (soldered board, LTE Cat-1 module, vehicle 12/24 V supply, antenna outside), cost per vehicle (BOM), operating cost per month, one-page proposal using the survey data and SDGs | Something a sponsor can say yes to |
+| Finishing | LEDs through the lid next to the tap spot; second GND wire; seal unused holes; soldered board | Pilot-ready box |
 
 ---
 
@@ -440,8 +446,8 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - [ ] Manual test plan execution; Chapter 4 write-up
 
 ## 16. Open items (don't assume answers)
-- **Defence date:** still unconfirmed. It decides how much of Phases 4–5 fits.
-- **Supervisor confirmations:** that a bench/desk-level prototype (not an in-vehicle pilot) is acceptable; whether FUTAJEET submission is expected; any report template.
+- **Adoption path:** who could adopt or fund it (FUTA Transport Unit / Works, SUG, shuttle owners' association, alumni, grant programmes) — not yet approached. A pilot needs: one vehicle + owner/driver agreement, the transport desk for card issuing and cash top-up, and an operating budget (SIMs + data, cards, hosting beyond free tiers).
+- **Phone tapping (HCE):** decide whether to build it (firmware ISO-DEP exchange + Android HostApduService in Kotlin + backend phone tokens). More valuable now that real users are the goal, but only for phones that support card emulation.
 - **Fare:** ₦200 per credit, to be confirmed with the SUG transport desk.
 - **Sustainability panel fuel figure:** needs a real number from FUTA's Transport Unit or the driver contact.
 - **TLS on the SIM7070G against flespi:** unproven (Phase 1). Also unknown: whether `AT+SMCONF="USERNAME"` accepts the 64-character token.

@@ -19,7 +19,7 @@
 
 // ---------- settings ----------
 const char* APN         = "web.gprs.mtnnigeria.net";
-const char* BROKER      = "broker.emqx.io";
+const char* BROKER      = "test.mosquitto.org";
 const int   BROKER_PORT = 1883;
 const char* CLIENT_ID   = "movio-tt7k3q-r1";
 const char* TOPIC       = "movio/futa-tt7k3q/reader1";
@@ -49,9 +49,30 @@ volatile bool whiteBlinking = false;
 volatile unsigned long whiteBackOnAt = 0;
 volatile unsigned long sentCount = 0, droppedCount = 0;
 bool lastBtn = HIGH;
-unsigned long nextLocAt = 0, lastTapMs = 0;
-int misses = 0;
-String lastUid = "";
+unsigned long nextLocAt = 0;
+int misses = 0;                 // polls without a card, for the PN532 health check
+
+// Card presence: a resting card is seen on EVERY poll (~10 per second). The reader turns one
+// physical tap into exactly ONE event: report when a card ARRIVES, then treat it as present
+// until it has been missing for ABSENT_POLLS polls in a row (~0.3 s). Any later arrival is a
+// new tap and is reported at once, even the same card. Deciding what a quick re-tap MEANS
+// (double charge, tap-out, ignore) is the backend's job, not the reader's.
+const int ABSENT_POLLS = 3;
+bool cardPresent = false;
+String presentUid = "";
+int absentPolls = 0;
+
+// NFC timing measurement (diagnostic): how long each poll takes, so slowness can be traced to
+// the I2C link (long polls) or to reading range (short polls, card simply not in range yet).
+uint32_t pollCount = 0, pollSumMs = 0, slowestEmptyMs = 0;
+unsigned long statsFrom = 0;
+void printNfcStats(const char* why) {
+  if (pollCount == 0) return;
+  Serial.printf("[NFC] %s | last %lu s: %u polls, avg %u ms, slowest empty poll %u ms\n", why,
+                (millis() - statsFrom) / 1000, (unsigned)pollCount, (unsigned)(pollSumMs / pollCount),
+                (unsigned)slowestEmptyMs);
+}
+void resetNfcStats() { pollCount = 0; pollSumMs = 0; slowestEmptyMs = 0; statsFrom = millis(); }
 
 // =====================================================================
 //                          READER SIDE (core 1)
@@ -351,30 +372,44 @@ void loop() {
         report(tripActive ? "TRIP_START" : "TRIP_END", "", false);
         nextLocAt = millis() + LOCATION_EVERY_MS;
         whiteBlinking = false;
-        lastUid = "";
         beep(tripActive ? 1 : 2);
       }
     }
   }
 
   uint8_t uid[7]; uint8_t len = 0;
-  if (nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, &len, 100)) {
+  unsigned long pollStart = millis();
+  bool gotCard = nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, &len, 100);
+  uint32_t pollMs = millis() - pollStart;
+  pollCount++; pollSumMs += pollMs;
+  if (!gotCard && pollMs > slowestEmptyMs) slowestEmptyMs = pollMs;
+  if (millis() - statsFrom >= 10000) { printNfcStats("polling"); resetNfcStats(); }
+
+  if (gotCard) {
     misses = 0;
+    absentPolls = 0;
     String id = uidToHex(uid, len);
-    if (id == lastUid && millis() - lastTapMs < 3000) {
+    if (cardPresent && id == presentUid) {
+      // same card still resting on the reader: already reported, nothing to do
     } else if (!tripActive) {
+      cardPresent = true; presentUid = id;
+      Serial.printf("[NFC] card read in %u ms\n", (unsigned)pollMs);
       report("TAP_NO_TRIP", id, false);
       digitalWrite(LED_RED, HIGH); beep(1, 600); digitalWrite(LED_RED, LOW);
     } else {
+      cardPresent = true; presentUid = id;
+      Serial.printf("[NFC] card read in %u ms\n", (unsigned)pollMs);
       bool ok = isAllowed(id);
       report("BOARDING", id, ok);
       int led = ok ? LED_GREEN : LED_RED;
       digitalWrite(led, HIGH); beep(ok ? 1 : 2); delay(300); digitalWrite(led, LOW);
     }
-    lastUid = id; lastTapMs = millis();
-  } else if (++misses >= 200) {
-    misses = 0;
-    if (!nfc.getFirmwareVersion()) { Serial.println("PN532 stopped answering - recovering"); startPn532(); }
+  } else {
+    if (cardPresent && ++absentPolls >= ABSENT_POLLS) { cardPresent = false; presentUid = ""; }
+    if (++misses >= 200) {            // ~20 s with no card: check the PN532 is still alive
+      misses = 0;
+      if (!nfc.getFirmwareVersion()) { Serial.println("PN532 stopped answering - recovering"); startPn532(); }
+    }
   }
 
   feedGps();

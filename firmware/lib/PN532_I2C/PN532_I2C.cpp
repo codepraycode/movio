@@ -70,6 +70,11 @@ int8_t PN532_I2C::writeCommand(const uint8_t *header, uint8_t hlen, const uint8_
     write(PN532_POSTAMBLE);
     
     _wire->endTransmission();
+
+    // MovIO fix: give the PN532 ~2 ms to digest the frame before asking "ready?". Asking at
+    // once fails while it is busy, and the ESP32 Arduino 2.x I2C driver turns every failed
+    // read into a ~1 s stall (arduino-esp32 issue #5934) -> every card check took ~1,030 ms.
+    delay(2);
     
     DMSG('\n');
 
@@ -110,6 +115,7 @@ int16_t PN532_I2C::getResponseLength(uint8_t buf[], uint8_t len, uint16_t timeou
       write(PN532_NACK[i]);
     }
     _wire->endTransmission();
+    delay(2);   // MovIO fix: same reason as in writeCommand() - don't ask while the PN532 is busy
 
     return length;
 }
