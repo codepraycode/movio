@@ -119,9 +119,9 @@ Parallel tracks: hardware (`firmware/`) and software (everything else) progress 
 | Logging | `winston` (+ `morgan`) | |
 | Payments | Paystack (test mode), dependency-free wrapper `shared/utils/paystack.ts` | Server-side verification, idempotent crediting |
 | Device ↔ backend | **MQTT** via **flespi** (free plan; `mqtt` npm package already in `backend/package.json`) | Chosen 1 Dec 2026. HiveMQ's free Serverless plan no longer appears for new sign-ups (Starter trial needs a card). EMQX Serverless is TLS-only. flespi offers **8883 TLS and 1883 plain on the same broker**, so the SIM7070G TLS test decides the port, not the provider. Self-hosted Mosquitto doesn't fit Render (HTTP only) |
-| Dashboard | React + Vite + Tailwind, Leaflet/OSM, `recharts`, `lucide-react`, IBM Plex fonts | Design brief: `docs/admin_design_brief.md` |
-| Website | React 19 + Vite (Rolldown, React Compiler) + Tailwind v4, Supabase-direct for survey/waitlist only | Same Supabase project as the backend |
-| Mobile | Flutter, Android only; `flutter_map`, `flutter_nfc_kit`, `geolocator`, `connectivity_plus`, `flutter_secure_storage` | Green MovIO brand (`#22c55e→#0f7a52`) |
+| Dashboard | React + Vite + Tailwind, Leaflet/OSM, `recharts`, `lucide-react`, IBM Plex fonts | Look: `docs/DESIGN_SYSTEM.md`; screen guidance: `docs/admin_design_brief.md` |
+| Website | React 19 + Vite (Rolldown, React Compiler) + Tailwind v4, Supabase-direct for survey/waitlist only | Same Supabase project as the backend. IBM Plex self-hosted; look: `docs/DESIGN_SYSTEM.md` |
+| Mobile | Flutter, Android only; `flutter_map`, `flutter_nfc_kit`, `geolocator`, `connectivity_plus`, `flutter_secure_storage` | Look: `docs/DESIGN_SYSTEM.md`, shared with the web apps (primary `#0F7A52`; the gradient only inside the mark) |
 | Firmware | **ESP32** + Arduino core via **PlatformIO** | Not Raspberry Pi: cost, power, boot time, no SD card |
 | Cellular | **SIM7070G** on **2G GPRS** (MTN) | MTN doesn't publicly offer LTE-M/NB-IoT; the module doesn't do ordinary 4G. Production recommendation: an LTE Cat-1 module (e.g. A7670) |
 | Package managers | **yarn** (backend, dashboard, website), `pub` (mobile), PlatformIO (firmware) | |
@@ -309,6 +309,7 @@ Sockets are **not** required to authenticate yet (known limitation).
 - **Mobile** (`mobile/lib/features`): splash, onboarding, auth (secure storage, session-expiry handling), home, live map (sockets), wallet + credit history, my trips, complaints, routes, profile, legal, help, connectivity banner, NFC/HCE capability check (`nfc_setup_screen.dart`).
   - The NFC screen **only detects** capability. Tapping happens on TapTrace.
   - **HCE phone boarding isn't supported by the firmware:** phones present a random UID, and reading their token needs an ISO-DEP exchange the firmware doesn't do. Cards are the defence path.
+- **One design system** (`docs/DESIGN_SYSTEM.md`) for all three. On every map, colour = position freshness (live ≤ 10 s, delayed ≤ 30 s, then offline) and the icon = vehicle type.
 
 ---
 
@@ -456,6 +457,7 @@ The running list of report changes lives in the claude.ai project as `claude/Tap
 - EN capacitor.
 - Two-task firmware.
 - Measured results in §5.5.
+- Screenshots: the three UIs were redesigned (1 Dec 2026). On the maps a "live" marker now means a position at most 10 s old (the dashboard used 5 s before), which matches the Chapter 3 requirement.
 
 Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, active roof antenna, IP54 enclosure, server-side double-tap protection, institution-owned SIMs.
 
@@ -479,6 +481,7 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - [ ] Manual test plan execution; Chapter 4 write-up
 - [ ] Super admin from env + Admins page + `yarn admin` (`249436a`, pushed): tested locally (throwaway Postgres, headless browser); deploy not confirmed. Needs `SUPER_ADMIN_*` set on Render
 - [x] Simulators marked deprecated (1 Dec), including `scripts/taptrace-fake.sh`
+- [ ] UI refresh (1 Dec): one design system across dashboard, website and app, plus new icons and share image. Merged into the `main` checkout on top of `cdb2434`, **not committed or deployed**. Checked locally (test plan §24). **Not checked:** a real phone (no APK built), website admin and top-up confirm screens
 
 ## 16. Open items (don't assume answers)
 - **Firmware and registration:** 11.1 sends `status` once per MQTT connect but doesn't subscribe to `reply`, so an unregistered or removed unit still beeps as if the tap was accepted while the backend drops the record. Not yet compiled or run against flespi.
@@ -486,6 +489,7 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - **Adoption path:** who could adopt or fund it (FUTA Transport Unit / Works, SUG, shuttle owners' association, alumni, grant programmes) — not yet approached. A pilot needs: one vehicle + owner/driver agreement, the transport desk for card issuing and cash top-up, and an operating budget (SIMs + data, cards, hosting beyond free tiers).
 - **Phone tapping (HCE):** decide whether to build it (firmware ISO-DEP exchange + Android HostApduService in Kotlin + backend phone tokens). More valuable now that real users are the goal, but only for phones that support card emulation.
 - **Fare:** ₦200 per credit, to be confirmed with the SUG transport desk.
+- **Wording the system doesn't back** (noticed in the UI refresh, left for the engineer to decide): app and website say a phone can tap to board (no HCE); app onboarding promises when the shuttle will reach your stop (no arrival times exist); app says adding credit is coming soon though website top-up exists; website lists ridership analytics as in progress though the dashboard has it; survey and final-year-project wording, including the website's share metadata.
 - **Sustainability panel fuel figure:** needs a real number from FUTA's Transport Unit or the driver contact.
 - **Database reset + deploy** (`docs/DEPLOYMENT.md` §4.2): confirm `reset.sql` + `schema.sql` were run on Supabase, `JWT_SECRET` rotated, the Render and Vercel deploys of `1775fed` succeeded, a new APK installed and admin re-granted. On the old tables the new backend can't register accounts; while the old backend is still live, anyone can register with `role: "admin"`.
 - **flespi TLS on the SIM7070G:** unproven (Phase 1), including server-certificate verification. Also unknown: whether `AT+SMCONF="USERNAME"` accepts the 64-character token (firmware 11.1 logs it if refused).

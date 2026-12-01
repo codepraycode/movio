@@ -62,9 +62,9 @@ Purpose: verify the system against the functional requirements (Ch.3 §3.3.4) an
 | DASH-01 | Admin account (§23) | Log into dashboard with correct email/password | Redirected to Fleet Map, JWT + admin name stored, topbar shows full name (or username) | | |
 | DASH-01b | Admin account exists | Log in with wrong password | Plain-language error banner shown, no redirect, no token stored | | |
 | DASH-01c | Account without `is_admin` | Log in with its correct credentials | Rejected with "This dashboard is for admin accounts only.", no token stored | | |
-| DASH-02 | Active trip with a location update in the last 5s | View Fleet Map | Marker shows the amber pulse-ring animation | | |
-| DASH-02b | Active trip, last location update 5-15s old | View Fleet Map | Marker shown static (no pulse), same amber dot | | |
-| DASH-02c | Active trip, last location update >15s old | View Fleet Map | Marker fades to a grey outline only | | |
+| DASH-02 | Active trip, last position at most 10 s old | View Fleet Map | Filled green marker with the vehicle's icon and a pulsing ring | | |
+| DASH-02b | Active trip, last position 11-30 s old | View Fleet Map, without reloading | The same marker turns white with a solid amber border (Delayed) | | |
+| DASH-02c | Active trip, last position over 30 s old, or none | View Fleet Map | White marker with a dashed grey border (Offline) | | |
 | DASH-02d | No active trips | View Fleet Map | Campus map still renders; "No active trips right now. Trips appear here once a driver starts one." shown | | |
 | DASH-03 | — | Create a new vehicle via the UI | Not built this pass — no backend vehicle-management endpoint exists; nav item shows "Soon" | | N/A |
 | DASH-04 | — | Create a new route with stops | Not built this pass — no backend route-management endpoint exists; nav item shows "Soon" | | N/A |
@@ -73,11 +73,11 @@ Purpose: verify the system against the functional requirements (Ch.3 §3.3.4) an
 | DASH-06b | Open complaint exists | Change its status via the row dropdown | `PATCH` succeeds, badge updates to new status without a full page reload | | |
 | DASH-06c | No complaints match the current filter | View Complaints screen | "No open complaints." shown (plain register, no celebratory copy) | | |
 | DASH-07 | — | Log out, try to access dashboard routes directly by URL | Redirected to login, no data leaks in network tab | | |
-| DASH-08 | Backend + Supabase both reachable | View the status bar in the dashboard footer | Shows "All systems normal", technical detail (DB status/latency/uptime) available via hover tooltip only | | |
-| DASH-09 | Backend running, Supabase connection broken/paused | View the status bar in the dashboard footer | Shows "Some features may be slower than usual", `GET /health` returns 503 | | |
-| DASH-10 | Backend not running / unreachable | View the status bar in the dashboard footer | Shows "Taking longer than usual to respond" then "System temporarily unavailable" after the 10s timeout, Refresh button still works | | |
+| DASH-08 | Backend + Supabase both reachable | View the server status card (bottom of the side menu) | "All systems normal", with database latency and the time of the check | | |
+| DASH-09 | Backend running, Supabase connection broken/paused | View the server status card | "Partly degraded"; `GET /health` returns 503 | | |
+| DASH-10 | Backend not running / unreachable | View the server status card | "Server unreachable" (or "Server is slow to answer" after the 10 s timeout); the check-now button still works | | |
 | DASH-11 | Ridership data exists, no fuel figure saved yet | View Sustainability screen | Prompts for a fuel estimate instead of showing a fabricated number; real trip count still shown | | |
-| DASH-11b | Admin enters and saves a fuel-per-trip figure | View Sustainability screen | Headline litres = trip count × saved figure, labeled "Estimated · pending confirmed fuel data"; persists after a page reload (same browser) | | |
+| DASH-11b | Admin enters and saves a fuel-per-ride figure | View Sustainability screen | Litres = boardings × saved figure, labelled "Estimate · pending confirmed fuel data"; persists after a page reload (same browser) | | |
 
 ## 6. Mobile App (`MOB-*`)
 
@@ -271,7 +271,7 @@ New student-facing reads: `GET /boarding/my-trips` (each boarding with vehicle, 
 |---|---|---|---|---|---|
 | MTRIP-01 | Student JWT with boardings | GET `/boarding/my-trips` | Rows newest-first with plate, vehicle_type, route_name, driver name, boarded_at/alighted_at | Verified live — 35 rows, shape confirmed | Pass |
 | MTRIP-02 | No token / admin token | GET `/boarding/my-trips` | 401 / 403 | Verified live — 401, 403 | Pass |
-| MTRIP-03 | App on device | Home → My trips | Trip cards match MTRIP-01 data; open boarding on an active trip shows ABOARD; others show −1 credit | | |
+| MTRIP-03 | App on device | Home → My trips | Trip cards match MTRIP-01 data; open boarding on an active trip shows "Aboard"; others show −1 credit | | |
 | MWALL-01 | Student JWT with activity | GET `/wallet/transactions` | Rows newest-first; top-ups positive, boarding deductions −1 | Verified live — 47 rows (+5 top-up, −1 fares) | Pass |
 | MWALL-02 | App on device | Home → Credit history | Balance header matches `GET /wallet`; list matches MWALL-01; credits green with +, fares neutral | | |
 | MPROF-01 | App on device | Home → profile icon | Profile shows name or username, @username, email, full name, matric, phone ("Not added" when empty); links open NFC status, My trips, Credit history, Routes | | |
@@ -424,3 +424,21 @@ The super admin is the account named by `SUPER_ADMIN_EMAIL`; only they add or re
 | ADM-09 | — | Try to remove the super admin (API, dashboard, `yarn admin remove`) | Impossible | Local, 1 Dec | Pass (local) |
 | ADM-10 | `backend/.env` set | `yarn admin list`, `add`, `remove`, `sync` | Work as described; database name shown without credentials | Local, 1 Dec | Pass (local) |
 | ADM-11 | Deployed, `SUPER_ADMIN_*` on Render | Sign in on the live dashboard, add and remove an admin | As ADM-05 and ADM-07 | | |
+
+---
+
+## 24. UI refresh (1 Dec 2026)
+
+One design system across dashboard, website and app (`docs/DESIGN_SYSTEM.md`). "Local" means a throwaway Postgres with headless Chromium, or Flutter widget tests: **not** a phone, Render or Vercel.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| UIR-01 | Local backend with test data | Dashboard: sign in; use the map, vehicles, drivers, routes, units, complaints, reports, sustainability, admins; sign out | Each action does what its button says and server refusals are shown | Local, 1 Dec: 34 browser checks | Pass (local) |
+| UIR-02 | 390 px wide window | Open every dashboard page and the menu | No sideways page scroll; menu opens and navigates | Local, 1 Dec | Pass (local) |
+| UIR-03 | — | Website pages at 1440 px and 390 px | Layout holds, fonts load, no sideways scroll | Local screenshots, 1 Dec | Pass (local) |
+| UIR-04 | Stand-in Supabase | Website survey questions, closed screen, waitlist sign-up | Behave as before | Local, 1 Dec | Pass (local) |
+| UIR-05 | Two vehicles on trips | App → Live map; press the frame-all button | Both framed, no error (this used to throw) | Widget test `live_map_test.dart` | Pass (local) |
+| UIR-06 | Real TapTrace unit on a trip; dashboard, website and app maps open | Switch the unit off and watch for 40 s | All three show Live, then Delayed after 10 s, then Offline after 30 s | | |
+| UIR-07 | New APK on the phone | Check the launcher icon, start-up screen, Home, My trips, Profile, Live map | New icon; white "M" on green at start; nothing clipped or overflowing | Rendered in widget tests only | |
+| UIR-08 | Website deployed | Share the site link (or check it at opengraph.xyz) | The new share card appears | | |
+| UIR-09 | Paystack test keys; website `/topup` | Go through confirm and success; open `/admin` signed in | Screens match the design and work as before | | |

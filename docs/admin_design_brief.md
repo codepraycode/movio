@@ -1,5 +1,9 @@
 # MovIO Admin Dashboard — Design Brief
 
+> **Partly superseded (1 Dec 2026).** Colour, type, shape, motion and the map's state language now
+> come from [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md), shared with the website and the app. The
+> screen-by-screen guidance below still applies.
+
 Grounded in Chapter 3 §3.4.1 (Administrative Dashboard scope) and §3.7.4 (UI design considerations: split-panel layout, live fleet map primary, summary stats secondary). This brief elevates that spec into a distinctive, professional-grade design system — not a generic admin template.
 
 ## Subject grounding
