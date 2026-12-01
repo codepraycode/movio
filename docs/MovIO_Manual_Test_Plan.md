@@ -4,6 +4,8 @@ Purpose: verify the system against the functional requirements (Ch.3 §3.3.4) an
 
 **How to use this:** work through each table top to bottom. For each case, record Pass/Fail and any actual measured number (don't estimate). Log any Fail as a bug issue in Linear (`BUG-` prefix) before moving on.
 
+**The simulators are deprecated (1 Dec 2026).** Run new cases with a real TapTrace unit. Rows that name a simulator record how they were run at the time.
+
 ---
 
 ## 1. Authentication (`BE-2`, `BE-3`)
@@ -49,7 +51,7 @@ Purpose: verify the system against the functional requirements (Ch.3 §3.3.4) an
 | TRACK-01 | Active trip exists | POST `/tracking/update` with valid lat/lng | 201, location_update row created | | |
 | TRACK-02 | Dashboard/mobile connected via WebSocket | Trigger TRACK-01 | Connected client receives `location:update` event within ~1s | | |
 | TRACK-03 | — | GET `/tracking/active` | Returns the trip with its most recent lat/lng, correct vehicle/route info | | |
-| TRACK-04 | Simulator running (`simulate-taptrace.js`) | Let it run for 2+ minutes | Location updates arrive every ~5s consistently, no crashes | | |
+| TRACK-04 | Real TapTrace unit on an active trip | Let it run for 2+ minutes | Location updates arrive every ~5s consistently, no crashes | | |
 | TRACK-05 | Real TapTrace device (once `HW-3`/`HW-4` ready) | Move the device physically (walk around with it) | Location updates reflect real movement on the dashboard map | | |
 | TRACK-06 | — | Time from a real GPS update to it appearing on a connected client's map | Record actual ms — target under 10 seconds (NFR, Ch.3 3.3.5) | | |
 
@@ -226,8 +228,8 @@ The same `POST /boarding/authenticate` endpoint now toggles: if the student has 
 | LIVE-05 | Socket client connected, trip active | Simulator streams GPS + taps | `location:update` every ~5s; `trip:passengers` with correct climbing/falling `passenger_count` + `action` + `student_name` on every tap | Captured: count 1→2 on tap-ins, →1 on tap-out, GPS steady at 5s intervals | Pass |
 | LIVE-06 | Socket client connected | Driver ends the trip via `POST /trips/:id/end` | `trip:ended` `{trip_id}` arrives instantly | Captured at t=41.0s in listener log | Pass |
 | LIVE-07 | Active trips: aboard-now count; completed: total carried | GET `/tracking/active` + `GET /admin/trips` after tap-outs | Active trip `passenger_count` = students aboard now (excludes alighted); completed trips still show total riders carried | Verified via occupancy subquery + FILTER clause; counts matched taps | Pass |
-| LIVE-08 | App on device, simulator running on LAN | Open the mobile live map, run `yarn simulate:device` | Marker appears when trip starts (no reload), glides with GPS, info-sheet count updates on each tap, marker disappears when trip ends | Pending device run (code analyze/test clean; listeners wired for all four events) | |
-| LIVE-09 | Simulator interactive mode | `yarn simulate:device`, use the `tap>` console: number keys tap students in/out, `a` adds a student, `s` shows status, `e` ends trip | Each command behaves as printed in `h`elp; backend decides tap-in vs tap-out automatically | Driven through a real pty (2026-07-05): `1`→tap-in (credit deducted), `s`→shows aboard, `1`→tap-out (no charge), `a`→Sim Student 2 ready, `2`→tap-in, `e`→trip ended via REST with broadcast | Pass |
+| LIVE-08 | App on device, real TapTrace unit | Open the mobile live map, start a trip on the unit | Marker appears when trip starts (no reload), glides with GPS, info-sheet count updates on each tap, marker disappears when trip ends | Pending device run (code analyze/test clean; listeners wired for all four events) | |
+| LIVE-09 | **Deprecated** (simulator) | `yarn simulate:device`, use the `tap>` console: number keys tap students in/out, `a` adds a student, `s` shows status, `e` ends trip | Each command behaves as printed in `h`elp; backend decides tap-in vs tap-out automatically | Driven through a real pty (2026-07-05): `1`→tap-in (credit deducted), `s`→shows aboard, `1`→tap-out (no charge), `a`→Sim Student 2 ready, `2`→tap-in, `e`→trip ended via REST with broadcast | Pass |
 
 ---
 
@@ -336,22 +338,24 @@ No-login public web features talking to the real backend. Backend migration in `
 
 ## 23. TapTrace Unit Registration
 
-Admin dashboard → **TapTrace Units**. The `MIGRATION (added 2026-12)` block in `backend/db/schema.sql` must be applied first.
+Admin dashboard → **TapTrace Units**. A database created before 1 Dec 2026 needs `backend/db/migrations/2026-12-01_taptrace_registration.sql` first. "Needs firmware" = the unit must publish `status` to flespi (CLAUDE.md §9.2), which the current firmware doesn't.
 
 | ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
 |---|---|---|---|---|---|
-| TT-01 | Logged in as admin; a vehicle exists with no unit | Register unit → keep the suggested code, pick the vehicle, enter the SIM number | Row shows the code, plate and "Active", "Not reported yet", "Never"; a box lists the two MQTT topics for the unit's token | | |
-| TT-02 | Register form open | Enter code `Bad Code` → submit | Blocked with the rule (lowercase letters, digits, hyphens); nothing saved | | |
-| TT-03 | `taptrace-01` registered | Register another unit with the code `taptrace-01` | "A TapTrace unit with this code already exists" | | |
-| TT-04 | A vehicle has an active unit | Open the register form → Vehicle list | That vehicle is disabled and shows which unit it has | | |
-| TT-05 | A unit on a vehicle | Edit → Vehicle "Not fitted yet" → save | Vehicle cleared; the unit code field cannot be changed | | |
-| TT-06 | A unit on a vehicle | Deactivate it → register a replacement on the same vehicle | Old unit shows "Deactivated"; replacement is accepted | | |
-| TT-07 | From TT-06 | Reactivate the old unit | Refused: "That vehicle already has an active TapTrace unit" | | |
-| TT-08 | Student JWT | `GET /api/v1/admin/devices` | 403 | | |
-| TT-09 | **Needs the MQTT bridge and firmware v11** | Power the registered reader | Last seen, firmware and the three hardware IDs appear | | |
-| TT-10 | **Needs TT-09** | Connect the unit with a different SIM, then press **Accept new hardware** | A warning shows saved and new ID; after confirming, the new ID is saved and the warning goes | | |
+| TT-01 | Admin; no unit has ever connected | Open the page | "No unit has reached the system yet" | | |
+| TT-02 | Needs firmware; unit has its code and token; page open | Switch on a new unit | It appears under "Waiting for registration" with its hardware IDs, without reloading | | |
+| TT-03 | A waiting unit; a free vehicle | Register → pick the vehicle, enter the SIM number → Register unit | Moves to "Registered"; the unit receives `registered` | | |
+| TT-04 | A vehicle has a registered unit | Open the register form for another unit | That vehicle is disabled and shows which unit it has | | |
+| TT-05 | A registered unit | Edit → Vehicle "Not fitted yet" → save | Vehicle cleared | | |
+| TT-06 | A registered unit | Remove → confirm | Moves to "Removed", vehicle freed; the unit receives `removed` | | |
+| TT-07 | From TT-06, needs firmware | Restart the removed unit | Stays under "Removed" (last seen updates); it is not listed as waiting | | |
+| TT-08 | From TT-06 | Register again | Back under "Registered" | | |
+| TT-09 | A waiting unit | Remove it | Moves to "Removed" | | |
+| TT-10 | Student JWT | `GET`, register and `DELETE` on `/api/v1/admin/devices` | 403 for each | | |
+| TT-11 | Needs firmware; a registered unit | Connect it with a different SIM, then **Accept new hardware** | Warning shows saved and new ID; after confirming, the new ID is saved and the warning goes | | |
+| TT-12 | Needs firmware; deployed | Restart the backend while a new unit connects | The unit appears once the backend is back | | |
 
-**Status:** manual cases not yet executed on the deployed system. On 1 Dec 2026 the same rules passed automated checks against a temporary local database (33 API and rule checks, 13 page checks in headless Firefox). TT-09 and TT-10 cannot run until the bridge and firmware exist; the rule behind them was checked by calling the service directly.
+**Status:** manual cases not yet executed on the deployed system or with the real unit. On 1 Dec 2026 the rules passed automated checks against a temporary local Postgres and Mosquitto broker, with a test script publishing the `status` messages (37 API and bridge checks; 11 page checks in headless Chromium).
 
 ---
 
@@ -373,8 +377,8 @@ Admin dashboard → **TapTrace Units**. The `MIGRATION (added 2026-12)` block in
 | Trip Monitoring | 5 | | | |
 | Driver Assignment | 8 | | | |
 | Vehicle CRUD | 8 | | | |
-| TapTrace Unit Registration | 10 | | | |
-| **Total** | **110** | | | |
+| TapTrace Unit Registration | 12 | | | |
+| **Total** | **112** | | | |
 
 SUS Score: ___ / 100 (n = ___)
 

@@ -1,6 +1,9 @@
 /**
  * simulate-taptrace.ts
  *
+ * @deprecated since 1 December 2026. A real TapTrace unit exists, so the simulators
+ * are no longer used or maintained. Kept for reference; don't build on this script.
+ *
  * Pretends to be a TapTrace device: posts GPS updates and occasional boarding
  * events to the backend, exactly like the real ESP32 unit will once HW-4 is
  * built. This lets you build and test the dashboard/mobile app against
@@ -12,6 +15,8 @@
  * Example:
  *   yarn simulate 3f2a1c... 04A1B2C3D4
  */
+
+console.warn('DEPRECATED: the simulators are no longer maintained. Use a real TapTrace unit.');
 
 const BASE_URL = process.env.API_BASE_URL || 'http://localhost:4000/api/v1';
 

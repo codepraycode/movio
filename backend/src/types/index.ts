@@ -62,6 +62,10 @@ export interface Route {
     is_active: boolean;
 }
 
+// 'pending' = reached us, waiting for an admin. Only 'registered' units may work.
+export const DEVICE_STATUSES = ['pending', 'registered', 'removed'] as const;
+export type DeviceStatus = (typeof DEVICE_STATUSES)[number];
+
 export interface TapTraceDevice {
     device_id: string;
     device_code: string; // "taptrace-01": MQTT topic name and the label on the box
@@ -74,8 +78,9 @@ export interface TapTraceDevice {
     sim_iccid: string | null;
     // reported IDs that differ from the saved ones, until an admin accepts them
     pending_hardware: { hardware_mac?: string; modem_imei?: string; sim_iccid?: string } | null;
-    is_active: boolean;
-    registered_at: Date;
+    status: DeviceStatus;
+    first_seen_at: Date;
+    registered_at: Date | null;
 }
 
 export const TRIP_STATUSES = ['active', 'completed', 'cancelled'] as const;

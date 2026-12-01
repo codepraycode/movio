@@ -10,8 +10,7 @@ import type { LocationUpdateDto } from './tracking.types';
 
 /**
  * POST /api/v1/tracking/update
- * Called by the TapTrace device (or the simulator) every ~5 seconds during an
- * active trip. Stores the reading and broadcasts it to connected clients.
+ * One GPS reading during an active trip (a reader sends one every ~5 s). Stores the reading and broadcasts it to connected clients.
  * req.body is a validated LocationUpdateDto by the time it gets here - see
  * tracking.routes.ts's validateDto(LocationUpdateDto) middleware.
  */

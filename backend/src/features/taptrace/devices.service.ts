@@ -11,10 +11,8 @@ function toAppError(err: unknown): unknown {
     if (!(err instanceof DatabaseError)) return err;
 
     if (err.code === '23505') {
-        // unique_violation
-        return err.constraint === 'taptrace_devices_one_active_per_vehicle'
-            ? new ConflictError('That vehicle already has an active TapTrace unit')
-            : new ConflictError('A TapTrace unit with this code already exists');
+        // unique_violation: the only unique value an admin can set is the vehicle
+        return new ConflictError('That vehicle already has a registered TapTrace unit');
     }
     if (err.code === '23503') {
         // foreign_key_violation
@@ -39,16 +37,20 @@ export async function listDevices(): Promise<DeviceWithVehicle[]> {
 }
 
 export async function registerDevice(
-    deviceCode: string,
-    vehicleId: string | null,
-    simNumber: string | null
+    deviceId: string,
+    patch: DevicePatch
 ): Promise<DeviceWithVehicle> {
+    await getDevice(deviceId);
+    let registered: boolean;
     try {
-        const deviceId = await devicesModel.insertDevice(deviceCode, vehicleId, simNumber);
-        return await getDevice(deviceId);
+        registered = await devicesModel.registerDevice(deviceId, patch);
     } catch (err) {
         throw toAppError(err);
     }
+    if (!registered) {
+        throw new ConflictError('This unit is already registered');
+    }
+    return getDevice(deviceId);
 }
 
 export async function updateDevice(
@@ -56,10 +58,23 @@ export async function updateDevice(
     patch: DevicePatch
 ): Promise<DeviceWithVehicle> {
     await getDevice(deviceId);
+    let updated: boolean;
     try {
-        await devicesModel.updateDevice(deviceId, patch);
+        updated = await devicesModel.updateDevice(deviceId, patch);
     } catch (err) {
         throw toAppError(err);
+    }
+    if (!updated) {
+        throw new ConflictError('Register this unit before editing it');
+    }
+    return getDevice(deviceId);
+}
+
+export async function removeDevice(deviceId: string): Promise<DeviceWithVehicle> {
+    await getDevice(deviceId);
+    const removed = await devicesModel.removeDevice(deviceId);
+    if (!removed) {
+        throw new ConflictError('This unit has already been removed');
     }
     return getDevice(deviceId);
 }
@@ -74,38 +89,45 @@ export async function acceptHardware(deviceId: string): Promise<DeviceWithVehicl
 }
 
 /**
- * Records what a reader reports about its own parts.
- *  - an ID we have never seen for this unit is saved (first connection);
+ * A reader has reached us and said what it is made of. The caller (the MQTT bridge)
+ * takes the code from the topic, which the broker token controls, never from the
+ * message body.
+ *
+ * A code never seen before is added as 'pending' for an admin to register.
+ *
+ * Hardware IDs of a REGISTERED unit are protected:
+ *  - an ID we have never seen for this unit is saved;
  *  - an ID that differs from the saved one is only held as "pending", so a
  *    swapped board or SIM is visible until an admin accepts it;
  *  - an ID that matches again clears its pending entry;
  *  - an ID left out of the report changes nothing.
- * Returns null for an unknown or deactivated unit.
- *
- * TODO: not called yet. The MQTT bridge will call this for `status` messages
- * (CLAUDE.md §9, Phase 2); until then no unit reports its hardware. The bridge must
- * check value lengths against the column sizes before calling this.
+ * A unit that isn't registered has nothing to protect yet: the latest IDs are saved,
+ * so the admin sees the current hardware when deciding.
  */
-export async function recordHardwareReport(
+export async function recordStatus(
     deviceCode: string,
     report: HardwareReport
-): Promise<DeviceWithVehicle | null> {
+): Promise<DeviceWithVehicle> {
+    const isNew = await devicesModel.insertDeviceIfNew(deviceCode);
+    if (isNew) {
+        logger.info('New TapTrace "%s" is waiting for registration', deviceCode);
+    }
     const device = await devicesModel.findDeviceByCode(deviceCode);
-    if (!device || !device.is_active) {
-        logger.warn('Hardware report ignored: unknown or inactive TapTrace "%s"', deviceCode);
-        return null;
+    if (!device) {
+        throw new NotFoundError('TapTrace unit not found');
     }
 
+    const isRegistered = device.status === 'registered';
     const saved: HardwareIds = {};
-    const pending: HardwareIds = { ...device.pending_hardware };
+    const pending: HardwareIds = isRegistered ? { ...device.pending_hardware } : {};
 
     for (const field of HARDWARE_FIELDS) {
         const known = device[field] ?? undefined;
         // Upper case so that "aa:bb" and "AA:BB" count as the same address.
         const reported = report[field]?.trim().toUpperCase() || undefined;
 
-        saved[field] = known ?? reported;
-        if (!reported) continue;
+        saved[field] = isRegistered ? (known ?? reported) : (reported ?? known);
+        if (!isRegistered || !reported) continue;
 
         if (known && known !== reported) {
             pending[field] = reported;

@@ -2,10 +2,10 @@ import * as boardingModel from './boarding.model';
 import type { BoardingResult } from './boarding.types';
 
 /**
- * This is the flow the physical TapTrace device (ESP32 + PN532 + GPS) drives
- * over MQTT->backend-bridge once HW-4 is built. Until then, it's what the
- * fake-payload simulator script calls so the dashboard/mobile app can be
- * built and tested against realistic data before hardware exists.
+ * The boarding rules for a tap on a TapTrace unit.
+ *
+ * TODO: the MQTT bridge doesn't call this yet (CLAUDE.md §9). Until it does, the
+ * only caller is the HTTP endpoint, which the deprecated simulators used.
  */
 export async function authenticateBoarding(
     uid: string,

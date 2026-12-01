@@ -11,7 +11,7 @@ Infrastructure as code: `render.yaml` (backend), `dashboard/vercel.json` and `we
  GitHub: codepraycode/movio (main)
    ├── backend/**   ──push──▶ GitHub Actions: backend-ci ──pass──▶ Render: movio-backend (Frankfurt, free)
    │                                                                  ├─▶ Supabase Postgres (eu-central-1, session pooler)
-   │                                                                  └─▶ flespi MQTT broker (Phase 2, MQTT bridge in-process)
+   │                                                                  └─▶ flespi MQTT broker (bridge runs in-process)
    ├── dashboard/** ──push──▶ Vercel: movio-dashboard
    ├── website/**   ──push──▶ Vercel: movio-website
    ├── mobile/      (not deployed; APK built locally)
@@ -22,7 +22,7 @@ Infrastructure as code: `render.yaml` (backend), `dashboard/vercel.json` and `we
 
 | Piece | Host | Deploys when | Config |
 | --- | --- | --- | --- |
-| Backend API + Socket.io (+ MQTT bridge later) | Render free web service | A push to `main` changes `backend/**` **and** `backend-ci` passes | `render.yaml` |
+| Backend API + Socket.io (+ MQTT bridge) | Render free web service | A push to `main` changes `backend/**` **and** `backend-ci` passes | `render.yaml` |
 | Admin dashboard | Vercel | A push changes `dashboard/**` | `dashboard/vercel.json` + Vercel project settings |
 | Public website | Vercel | A push changes `website/**` | `website/vercel.json` + Vercel project settings |
 | Database | Supabase free | Never automatic; schema changes are applied by hand (§4.2, §5) | `backend/db/schema.sql` |
@@ -32,7 +32,7 @@ Infrastructure as code: `render.yaml` (backend), `dashboard/vercel.json` and `we
 | Decision | Why | Revisit when |
 | --- | --- | --- |
 | **Render's native Node runtime, no Docker** | The backend is pure Node with no native modules (`bcryptjs`, not `bcrypt`), so Docker would add a Dockerfile to maintain and slower builds without fixing any real problem. Render builds straight from `package.json`; the Node version is pinned once in `engines`. | Moving to a host that needs a container, or adding a dependency with system libraries. A Dockerfile can be added then without touching the code. |
-| **One service; "workers" run inside it** | Render's free plan only offers free instances for web services, not background workers. The MQTT bridge will be its own module (`features/taptrace/`) started from `server.ts`. | Paying for Render, or traffic large enough to scale the API and bridge separately. |
+| **One service; "workers" run inside it** | Render's free plan only offers free instances for web services, not background workers. The MQTT bridge is its own module (`features/taptrace/`) started from `server.ts`. | Paying for Render, or traffic large enough to scale the API and bridge separately. |
 | **Deploy only after CI passes** (`autoDeployTrigger: checksPass`) | A push that fails to compile or lint never reaches production. The live version keeps running. | — |
 | **Frankfurt region** | Supabase and the flespi broker are in the EU, and one tap makes about 9 database round trips. Keeping them inside one region makes them fast. **Render can't change a service's region after creation.** | — |
 | **Supabase session pooler (port 5432)** | Supabase's direct address is IPv6-only and Render can't reach it. The session pooler is IPv4 and suits a long-running server with a connection pool. | — |
@@ -80,7 +80,7 @@ When a reset ships with new code (a changed schema), do steps 2–4 and push str
    | `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | Your email and a long password of its own (§4.8) |
    | `CORS_ORIGINS` | Leave empty for now. Fill it in at 4.5, once the Vercel URLs exist |
    | `PAYSTACK_SECRET_KEY` / `PAYSTACK_PUBLIC_KEY` | Your test keys (`sk_test_…` / `pk_test_…`) |
-   | `MQTT_BROKER_URL` / `MQTT_USERNAME` / `MQTT_PASSWORD` | Leave empty until the backend MQTT bridge exists. Then: `mqtts://mqtt.flespi.io:8883`, the backend's flespi token, and an empty password |
+   | `MQTT_BROKER_URL` / `MQTT_USERNAME` / `MQTT_PASSWORD` | `mqtts://mqtt.flespi.io:8883`, the backend's flespi token, and an empty password. Without them no TapTrace unit can reach the backend. Set them here only, not also on a laptop: the bridge allows one connection |
 
    `JWT_SECRET` is generated automatically.
 3. **Apply.** The first build takes a few minutes. Note the URL Render gives (e.g. `https://movio-backend.onrender.com`; Render adds a suffix if the name is taken).
@@ -163,7 +163,7 @@ yarn admin sync     # apply SUPER_ADMIN_* now, without restarting a server
 | Change an env var | Render → Environment → edit → Save (restarts the service; no rebuild) |
 | Redeploy without a code change | Render → **Manual Deploy → Deploy latest commit** |
 | Roll back | **Preferred:** `git revert <bad-commit> && git push`. It goes through CI like any change and history stays true. **Emergency:** Render → Events → an earlier deploy → **Rollback**, then fix forward with a revert, and check that Auto-Deploy is still enabled in Settings. |
-| Change the schema | Edit `backend/db/schema.sql` (it creates a fresh database). For a live database with data worth keeping, also write an idempotent `ALTER` script and run it in the Supabase SQL Editor **before** pushing code that needs it. |
+| Change the schema | Edit `backend/db/schema.sql` (it creates a fresh database). For a live database with data worth keeping, also write an idempotent `ALTER` script and run it in the Supabase SQL Editor **before** pushing code that needs it. Scripts are in `backend/db/migrations/` (latest: `2026-12-01_taptrace_registration.sql`). |
 | Add or remove an admin | Dashboard → **Admins** (super admin), or `yarn admin` (§4.8) |
 | Make someone a driver / transport desk | `backend/db/roles.sql` |
 

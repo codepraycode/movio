@@ -39,7 +39,7 @@ services:
         sync: false
       - key: CORS_ORIGINS        # comma-separated, no trailing slash: https://<dashboard>.vercel.app,https://<website>.vercel.app
         sync: false
-      - key: MQTT_BROKER_URL     # flespi; leave empty until the Phase 2 bridge; the backend runs without it
+      - key: MQTT_BROKER_URL     # mqtts://mqtt.flespi.io:8883; empty = no TapTrace unit can reach the backend
         sync: false
       - key: MQTT_USERNAME
         sync: false

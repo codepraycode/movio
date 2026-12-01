@@ -1,4 +1,4 @@
-import { IsBoolean, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import type { TapTraceDevice } from '../../types';
 
 export interface DeviceWithVehicle extends TapTraceDevice {
@@ -22,12 +22,11 @@ export const DEVICE_CODE_PATTERN = /^[a-z0-9-]{3,32}$/;
 export const ID_PATTERN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const VEHICLE_ID_MESSAGE = { message: 'vehicle_id must be a vehicle id' };
 
-export class RegisterDeviceDto {
-    @Matches(DEVICE_CODE_PATTERN, {
-        message: 'device_code must be 3-32 lowercase letters, digits or hyphens',
-    })
-    device_code!: string;
-
+// There is no "create" DTO: a unit creates its own row by reaching the backend.
+// Its code is never editable, because the broker token and the firmware are tied to it.
+// Used both to register a unit and to edit a registered one.
+export class DeviceDetailsDto {
+    // null means "not fitted to a vehicle"; leaving the field out keeps the current one
     @IsOptional()
     @Matches(ID_PATTERN, VEHICLE_ID_MESSAGE)
     vehicle_id?: string | null;
@@ -36,22 +35,4 @@ export class RegisterDeviceDto {
     @IsString()
     @MaxLength(20)
     sim_number?: string | null;
-}
-
-// device_code is deliberately not editable: the broker token and the reader's
-// firmware are tied to it. To rename a unit, deactivate it and register a new one.
-export class UpdateDeviceDto {
-    // null unassigns; leaving the field out keeps the current vehicle
-    @IsOptional()
-    @Matches(ID_PATTERN, VEHICLE_ID_MESSAGE)
-    vehicle_id?: string | null;
-
-    @IsOptional()
-    @IsString()
-    @MaxLength(20)
-    sim_number?: string | null;
-
-    @IsOptional()
-    @IsBoolean()
-    is_active?: boolean;
 }

@@ -211,29 +211,30 @@ export interface TapTraceDevice {
     modem_imei: string | null
     sim_iccid: string | null
     pending_hardware: HardwareIds | null
-    is_active: boolean
+    // 'pending' = reached the system, waiting for an admin
+    status: 'pending' | 'registered' | 'removed'
+    first_seen_at: string
 }
 
 export function getDevices(): Promise<TapTraceDevice[]> {
     return apiGet<TapTraceDevice[]>('/admin/devices')
 }
 
-export function registerDevice(device: {
-    device_code: string
+export interface DeviceDetails {
     vehicle_id: string | null
     sim_number: string | null
-}): Promise<TapTraceDevice> {
-    return apiMutate<TapTraceDevice>('/admin/devices', 'POST', device)
 }
 
-export interface DevicePatch {
-    vehicle_id?: string | null
-    sim_number?: string | null
-    is_active?: boolean
+export function registerDevice(deviceId: string, details: DeviceDetails): Promise<TapTraceDevice> {
+    return apiMutate<TapTraceDevice>(`/admin/devices/${deviceId}/register`, 'POST', details)
 }
 
-export function updateDevice(deviceId: string, patch: DevicePatch): Promise<TapTraceDevice> {
-    return apiMutate<TapTraceDevice>(`/admin/devices/${deviceId}`, 'PATCH', patch)
+export function updateDevice(deviceId: string, details: DeviceDetails): Promise<TapTraceDevice> {
+    return apiMutate<TapTraceDevice>(`/admin/devices/${deviceId}`, 'PATCH', details)
+}
+
+export function removeDevice(deviceId: string): Promise<TapTraceDevice> {
+    return apiMutate<TapTraceDevice>(`/admin/devices/${deviceId}`, 'DELETE')
 }
 
 export function acceptDeviceHardware(deviceId: string): Promise<TapTraceDevice> {

@@ -29,6 +29,7 @@ export async function getMyTrips(req: Request, res: Response, next: NextFunction
  * device is the caller. In production this should instead be authenticated with
  * a device-level API key/secret per TapTrace unit. That's a TODO - flag it in
  * Chapter 4 as a known security follow-up, don't silently ship it unauthenticated.
+ * The real reader will use MQTT instead; only the deprecated simulators called this.
  */
 export async function authenticateBoarding(
     req: Request,

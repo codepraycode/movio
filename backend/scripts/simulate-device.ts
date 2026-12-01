@@ -1,6 +1,9 @@
 /**
  * simulate-device.ts
  *
+ * @deprecated since 1 December 2026. A real TapTrace unit exists, so the simulators
+ * are no longer used or maintained. Kept for reference; don't build on this script.
+ *
  * Full stand-in for a physical TapTrace unit (ESP32 + PN532 + GPS - not yet
  * built, blocked on parts ordering per AGENTS.md). Everything that changes
  * state goes through the real REST API - the same endpoints the real device
@@ -57,6 +60,8 @@ const BASE_URL = process.env.API_BASE_URL || 'http://localhost:4000/api/v1';
 const SIM_PASSWORD = 'sim-password-123';
 const TOPUP_AMOUNT = 5;
 const GPS_INTERVAL_MS = 5_000; // matches the real device's cadence, Ch.3 §3.4.4
+console.warn('DEPRECATED: the simulators are no longer maintained. Use a real TapTrace unit.');
+
 const SPEED_KMH = 22; // simulated shuttle speed along the route
 const AUTO_TAP_INTERVAL_MS = 8_000; // --auto: gap between tap-ins
 const AUTO_RIDE_MS = 40_000; // --auto: how long each passenger rides before tap-out

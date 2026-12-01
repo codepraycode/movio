@@ -87,13 +87,18 @@ CREATE TABLE IF NOT EXISTS taptrace_devices (
     sim_iccid        VARCHAR(22), -- SIM card
     -- Reported IDs that differ from the saved ones, waiting for an admin to accept.
     pending_hardware JSONB,
-    is_active        BOOLEAN NOT NULL DEFAULT true,
-    registered_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+    -- A unit adds itself as 'pending' the first time it reaches the backend. Only an
+    -- admin makes it 'registered' (allowed to work) or 'removed' (shut out; the row
+    -- stays because old trips point to it).
+    status           VARCHAR(10) NOT NULL DEFAULT 'pending'
+        CONSTRAINT taptrace_devices_status_check CHECK (status IN ('pending', 'registered', 'removed')),
+    first_seen_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    registered_at    TIMESTAMPTZ -- when an admin last registered it
 );
 CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_code_idx ON taptrace_devices (device_code);
--- A vehicle carries at most one active reader (units with no vehicle are not limited).
-CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_one_active_per_vehicle
-    ON taptrace_devices (vehicle_id) WHERE is_active;
+-- A vehicle carries at most one registered reader (units with no vehicle are not limited).
+CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_one_registered_per_vehicle
+    ON taptrace_devices (vehicle_id) WHERE status = 'registered';
 
 -- ============================================================
 -- TRIPS

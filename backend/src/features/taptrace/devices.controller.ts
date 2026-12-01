@@ -1,7 +1,8 @@
 import type { Request, Response, NextFunction } from 'express';
 import * as devicesService from './devices.service';
 import { sendSuccess } from '../../shared/utils/ApiResponse';
-import type { RegisterDeviceDto, UpdateDeviceDto } from './devices.types';
+import { notifyUnit } from './taptrace.bridge';
+import type { DeviceDetailsDto } from './devices.types';
 
 /**
  * GET /api/v1/admin/devices
@@ -16,24 +17,29 @@ export async function listDevices(_req: Request, res: Response, next: NextFuncti
     }
 }
 
+/** The form's fields, tidied: "" from an emptied box means "no number". */
+function toPatch({ vehicle_id, sim_number }: DeviceDetailsDto) {
+    return {
+        vehicle_id,
+        // undefined means "unchanged"
+        sim_number: sim_number === undefined ? undefined : sim_number?.trim() || null,
+    };
+}
+
 /**
- * POST /api/v1/admin/devices
- * Admin JWT required. The unit's broker token is created separately in the flespi panel.
+ * POST /api/v1/admin/devices/:id/register
+ * Admin JWT required. Lets a waiting (or previously removed) unit into the system.
  */
 export async function registerDevice(
     req: Request,
     res: Response,
     next: NextFunction
 ): Promise<void> {
-    const { device_code, vehicle_id, sim_number } = req.body as RegisterDeviceDto;
-
     try {
-        const device = await devicesService.registerDevice(
-            device_code,
-            vehicle_id ?? null,
-            sim_number?.trim() || null
-        );
-        sendSuccess(res, device, 'TapTrace unit registered', 201);
+        const patch = toPatch(req.body as DeviceDetailsDto);
+        const device = await devicesService.registerDevice(req.params.id, patch);
+        notifyUnit(device.device_code, device.status);
+        sendSuccess(res, device, 'TapTrace unit registered');
     } catch (err) {
         next(err);
     }
@@ -41,19 +47,30 @@ export async function registerDevice(
 
 /**
  * PATCH /api/v1/admin/devices/:id
- * Admin JWT required. Also how a unit is deactivated - PATCH { is_active: false }, not deleted.
+ * Admin JWT required. Moves a registered unit to another vehicle, or changes its SIM number.
  */
 export async function updateDevice(req: Request, res: Response, next: NextFunction): Promise<void> {
-    const { vehicle_id, sim_number, is_active } = req.body as UpdateDeviceDto;
-
     try {
-        const device = await devicesService.updateDevice(req.params.id, {
-            vehicle_id,
-            // "" from an emptied form field means "no number"; undefined means "unchanged"
-            sim_number: sim_number === undefined ? undefined : sim_number?.trim() || null,
-            is_active,
-        });
+        const patch = toPatch(req.body as DeviceDetailsDto);
+        const device = await devicesService.updateDevice(req.params.id, patch);
         sendSuccess(res, device, 'TapTrace unit updated');
+    } catch (err) {
+        next(err);
+    }
+}
+
+/**
+ * DELETE /api/v1/admin/devices/:id
+ * Admin JWT required. Shuts the unit out. The row is kept for trip history.
+ *
+ * TODO: this doesn't touch the broker. To stop the unit connecting at all, its
+ * flespi token has to be deleted by hand in the flespi panel.
+ */
+export async function removeDevice(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+        const device = await devicesService.removeDevice(req.params.id);
+        notifyUnit(device.device_code, device.status);
+        sendSuccess(res, device, 'TapTrace unit removed');
     } catch (err) {
         next(err);
     }

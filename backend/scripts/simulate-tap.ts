@@ -1,6 +1,9 @@
 /**
  * simulate-tap.ts
  *
+ * @deprecated since 1 December 2026. A real TapTrace unit exists, so the simulators
+ * are no longer used or maintained. Kept for reference; don't build on this script.
+ *
  * Simulates one or more students tapping into an already-active trip, so
  * Trip Monitoring's passenger count (shown as `count/capacity`) can be
  * demoed ticking up independently of GPS movement. Run this alongside
@@ -25,6 +28,8 @@
 
 import { pool } from '../src/config/db';
 import type { UserRole } from '../src/types';
+
+console.warn('DEPRECATED: the simulators are no longer maintained. Use a real TapTrace unit.');
 
 const BASE_URL = process.env.API_BASE_URL || 'http://localhost:4000/api/v1';
 const SIM_PASSWORD = 'sim-password-123';

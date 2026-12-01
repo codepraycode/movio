@@ -1,6 +1,6 @@
 # MovIO backend
 
-REST API + Socket.io for MovIO, and (planned) the MQTT bridge to the TapTrace readers.
+REST API + Socket.io for MovIO, and the MQTT bridge to the TapTrace readers (so far: unit registration).
 TypeScript · Express · raw `pg` on Supabase Postgres · Socket.io · JWT/bcryptjs · winston · Paystack.
 
 - Architecture, endpoints, socket events, data model: root `CLAUDE.md` §3, §7
@@ -24,9 +24,9 @@ driver and transport-desk roles are granted with `db/roles.sql`. Admins are mana
 | `yarn dev` | Run with auto-reload |
 | `yarn build` / `yarn start` | Compile to `dist/` / run the compiled server (what Render runs) |
 | `yarn tsc --noEmit` · `yarn lint` | Type-check · lint (CI runs both, plus build) |
-| `yarn simulate <trip_id> [nfc_uid]` | Fake TapTrace: GPS every 5 s + a tap every 15 s |
-| `yarn simulate:tap <trip_id> <n> [ms]` | Burst of `n` taps |
-| `yarn simulate:device` | Interactive TapTrace stand-in over the real REST API |
+| `yarn simulate <trip_id> [nfc_uid]` | **Deprecated.** Fake TapTrace: GPS every 5 s + a tap every 15 s |
+| `yarn simulate:tap <trip_id> <n> [ms]` | **Deprecated.** Burst of `n` taps |
+| `yarn simulate:device` | **Deprecated.** Interactive TapTrace stand-in over the REST API |
 | `yarn trips list\|vehicles\|drivers\|start\|end\|end-all` | Operator tool for trips |
 | `yarn admin list\|add <email>\|remove <email>\|sync` | Manage admins and the super admin |
 
@@ -43,7 +43,7 @@ driver and transport-desk roles are granted with `db/roles.sql`. Admins are mana
 | `CORS_ORIGINS` | in production | Comma-separated website origins. Empty = any (dev only; warns at startup) |
 | `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY` | | Website top-up; disabled (with a warning) if unset |
 | `FARE_NAIRA` | | ₦ per credit, default 200 (to be confirmed with the SUG) |
-| `MQTT_BROKER_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` | | flespi broker (username = access token, no password); used once the TapTrace bridge lands |
+| `MQTT_BROKER_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` | | flespi broker (username = access token, no password); empty = TapTrace bridge off. Set it on one running backend only |
 
 ## Code layout
 `src/features/<feature>/` holds `routes → controller → service → model` (+ `types`, `socket`). Shared code: `src/shared/` (errors, middlewares, sockets, utils). Config: `src/config/`. Every query is parameterized SQL in a `*.model.ts`.
