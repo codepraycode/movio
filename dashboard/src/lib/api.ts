@@ -191,6 +191,53 @@ export function updateVehicle(vehicleId: string, patch: VehiclePatch): Promise<V
     return apiMutate<Vehicle>(`/admin/vehicles/${vehicleId}`, 'PATCH', patch)
 }
 
+export interface HardwareIds {
+    hardware_mac?: string
+    modem_imei?: string
+    sim_iccid?: string
+}
+
+export interface TapTraceDevice {
+    device_id: string
+    device_code: string
+    vehicle_id: string | null
+    plate_number: string | null
+    sim_number: string | null
+    firmware_version: string | null
+    last_seen: string | null
+    hardware_mac: string | null
+    modem_imei: string | null
+    sim_iccid: string | null
+    pending_hardware: HardwareIds | null
+    is_active: boolean
+}
+
+export function getDevices(): Promise<TapTraceDevice[]> {
+    return apiGet<TapTraceDevice[]>('/admin/devices')
+}
+
+export function registerDevice(device: {
+    device_code: string
+    vehicle_id: string | null
+    sim_number: string | null
+}): Promise<TapTraceDevice> {
+    return apiMutate<TapTraceDevice>('/admin/devices', 'POST', device)
+}
+
+export interface DevicePatch {
+    vehicle_id?: string | null
+    sim_number?: string | null
+    is_active?: boolean
+}
+
+export function updateDevice(deviceId: string, patch: DevicePatch): Promise<TapTraceDevice> {
+    return apiMutate<TapTraceDevice>(`/admin/devices/${deviceId}`, 'PATCH', patch)
+}
+
+export function acceptDeviceHardware(deviceId: string): Promise<TapTraceDevice> {
+    return apiMutate<TapTraceDevice>(`/admin/devices/${deviceId}/accept-hardware`, 'POST', {})
+}
+
 export interface DriverUser {
     user_id: string
     first_name: string

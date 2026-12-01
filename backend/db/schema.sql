@@ -216,3 +216,43 @@ END $$;
 --    refresh, retry) from crediting the same payment twice.
 CREATE UNIQUE INDEX IF NOT EXISTS credit_transactions_topup_app_reference_idx
     ON credit_transactions (reference) WHERE type = 'topup_app';
+
+-- ============================================================
+-- MIGRATION (added 2026-12): TapTrace registration
+-- ============================================================
+-- Idempotent (safe to re-run). Run this block in the Supabase SQL Editor BEFORE
+-- deploying the code that uses these columns.
+
+-- device_code  = the unit's name ("taptrace-01"): used in its MQTT topics and
+--                broker token, and written on the box.
+-- hardware IDs = recognise the physical parts. They are NOT secrets and never
+--                grant access; the broker token does that.
+ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS device_code      VARCHAR(32);
+ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS hardware_mac     VARCHAR(17); -- ESP32, AA:BB:CC:DD:EE:FF
+ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS modem_imei       VARCHAR(20); -- SIM7070G
+ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS sim_iccid        VARCHAR(22); -- SIM card
+-- Reported IDs that differ from the saved ones, waiting for an admin to accept.
+ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS pending_hardware JSONB;
+ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS is_active        BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE taptrace_devices ADD COLUMN IF NOT EXISTS registered_at    TIMESTAMPTZ NOT NULL DEFAULT now();
+
+-- Give any rows that existed before this migration a placeholder name.
+UPDATE taptrace_devices SET device_code = 'legacy-' || left(device_id::text, 8) WHERE device_code IS NULL;
+ALTER TABLE taptrace_devices ALTER COLUMN device_code SET NOT NULL;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.constraint_column_usage
+        WHERE table_name = 'taptrace_devices' AND constraint_name = 'taptrace_devices_code_check'
+    ) THEN
+        -- The code goes into MQTT topics, so no "/", "+", "#" or spaces.
+        ALTER TABLE taptrace_devices ADD CONSTRAINT taptrace_devices_code_check
+            CHECK (device_code ~ '^[a-z0-9-]{3,32}$');
+    END IF;
+END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_code_idx ON taptrace_devices (device_code);
+-- A vehicle carries at most one active reader (units with no vehicle are not limited).
+CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_one_active_per_vehicle
+    ON taptrace_devices (vehicle_id) WHERE is_active;

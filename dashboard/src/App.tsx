@@ -10,6 +10,7 @@ import RoutesPage from './pages/Routes'
 import TripMonitoring from './pages/TripMonitoring'
 import DriverAssignment from './pages/DriverAssignment'
 import Vehicles from './pages/Vehicles'
+import Devices from './pages/Devices'
 
 function App() {
     return (
@@ -25,6 +26,7 @@ function App() {
                     <Route path="/trips" element={<TripMonitoring />} />
                     <Route path="/driver-assignment" element={<DriverAssignment />} />
                     <Route path="/vehicles" element={<Vehicles />} />
+                    <Route path="/devices" element={<Devices />} />
                 </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

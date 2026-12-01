@@ -61,10 +61,18 @@ export interface Route {
 
 export interface TapTraceDevice {
     device_id: string;
+    device_code: string; // "taptrace-01": MQTT topic name and the label on the box
     vehicle_id: string | null;
     sim_number: string | null;
     firmware_version: string | null;
     last_seen: Date | null;
+    hardware_mac: string | null;
+    modem_imei: string | null;
+    sim_iccid: string | null;
+    // reported IDs that differ from the saved ones, until an admin accepts them
+    pending_hardware: { hardware_mac?: string; modem_imei?: string; sim_iccid?: string } | null;
+    is_active: boolean;
+    registered_at: Date;
 }
 
 export const TRIP_STATUSES = ['active', 'completed', 'cancelled'] as const;

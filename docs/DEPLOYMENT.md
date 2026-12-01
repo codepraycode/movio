@@ -62,7 +62,16 @@ Supabase → SQL Editor. Check whether the July migration (guest complaints + Pa
 SELECT column_name FROM information_schema.columns
 WHERE table_name = 'complaints' AND column_name IN ('category', 'contact_email');
 ```
-If that returns fewer than 2 rows, paste and run the `MIGRATION (added 2026-07)` block from the end of `backend/db/schema.sql`. It's idempotent, so running it twice is safe.
+If that returns fewer than 2 rows, paste and run the `MIGRATION (added 2026-07)` block in `backend/db/schema.sql`.
+
+Then check the December migration (TapTrace unit registration):
+```sql
+SELECT column_name FROM information_schema.columns
+WHERE table_name = 'taptrace_devices' AND column_name = 'device_code';
+```
+If that returns no rows, paste and run the `MIGRATION (added 2026-12)` block, from its header to the end of the file. Do this **before** pushing the code: `/api/v1/admin/devices` fails without these columns.
+
+Run only the migration blocks, not the whole file, on an existing database. Both blocks are safe to run twice.
 
 ### 4.3 Create the backend on Render
 1. Render dashboard → **New → Blueprint** → connect GitHub → pick `codepraycode/movio`, branch `main`.

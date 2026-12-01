@@ -334,6 +334,27 @@ No-login public web features talking to the real backend. Backend migration in `
 
 ---
 
+## 23. TapTrace Unit Registration
+
+Admin dashboard → **TapTrace Units**. The `MIGRATION (added 2026-12)` block in `backend/db/schema.sql` must be applied first.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| TT-01 | Logged in as admin; a vehicle exists with no unit | Register unit → keep the suggested code, pick the vehicle, enter the SIM number | Row shows the code, plate and "Active", "Not reported yet", "Never"; a box lists the two MQTT topics for the unit's token | | |
+| TT-02 | Register form open | Enter code `Bad Code` → submit | Blocked with the rule (lowercase letters, digits, hyphens); nothing saved | | |
+| TT-03 | `taptrace-01` registered | Register another unit with the code `taptrace-01` | "A TapTrace unit with this code already exists" | | |
+| TT-04 | A vehicle has an active unit | Open the register form → Vehicle list | That vehicle is disabled and shows which unit it has | | |
+| TT-05 | A unit on a vehicle | Edit → Vehicle "Not fitted yet" → save | Vehicle cleared; the unit code field cannot be changed | | |
+| TT-06 | A unit on a vehicle | Deactivate it → register a replacement on the same vehicle | Old unit shows "Deactivated"; replacement is accepted | | |
+| TT-07 | From TT-06 | Reactivate the old unit | Refused: "That vehicle already has an active TapTrace unit" | | |
+| TT-08 | Student JWT | `GET /api/v1/admin/devices` | 403 | | |
+| TT-09 | **Needs the MQTT bridge and firmware v11** | Power the registered reader | Last seen, firmware and the three hardware IDs appear | | |
+| TT-10 | **Needs TT-09** | Connect the unit with a different SIM, then press **Accept new hardware** | A warning shows saved and new ID; after confirming, the new ID is saved and the warning goes | | |
+
+**Status:** manual cases not yet executed on the deployed system. On 1 Dec 2026 the same rules passed automated checks against a temporary local database (33 API and rule checks, 13 page checks in headless Firefox). TT-09 and TT-10 cannot run until the bridge and firmware exist; the rule behind them was checked by calling the service directly.
+
+---
+
 ## Summary table (fill in once all sections are done — this table goes straight into Chapter 4)
 
 | Category | Total Cases | Passed | Failed | Notes |
@@ -352,6 +373,7 @@ No-login public web features talking to the real backend. Backend migration in `
 | Trip Monitoring | 5 | | | |
 | Driver Assignment | 8 | | | |
 | Vehicle CRUD | 8 | | | |
-| **Total** | **100** | | | |
+| TapTrace Unit Registration | 10 | | | |
+| **Total** | **110** | | | |
 
 SUS Score: ___ / 100 (n = ___)
