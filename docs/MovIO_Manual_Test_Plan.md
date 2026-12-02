@@ -477,7 +477,7 @@ Dashboard sidebar is Control Room, Fleet, Analytics, Sustainability, Settings. "
 | AMOD-03 | Active trip with passengers and a complaint | Control Room → Trips → open the trip | Map, passengers, route, destination and complaint shown; set route and end trip work | | |
 | AMOD-04 | Admin | Control Room → Routes → add route; click the map for origin, stops, destination; drag a pin; save | Each point has a label and coordinates; saved route reloads identically; missing label or bad coordinates are refused | Local, 1 Dec | Pass (local) |
 | AMOD-05 | — | Pan and zoom out on the dashboard maps | Map stays inside the campus fence like the website and app | Local, 1 Dec | Pass (local) |
-| AMOD-06 | Vehicle outside the fence | Open Control Room | Chip "Outside the campus map: <plate>" names it | Local, 1 Dec | Pass (local) |
+| AMOD-06 | Vehicle outside the fence | Open Control Room | Chip "Off campus: <plate>" names it | Local, 1 Dec (wording changed 2 Dec, recheck) |  |
 | AMOD-07 | Registered unit and vehicle with a default route | Send TRIP_START from the unit | Trip opens on the default route, driver is the vehicle's driver | Local, 1 Dec (MQTT) | Pass (local) |
 | AMOD-08 | Super admin and plain admin | Change a staff role; try as a plain admin; demote an assigned driver | Super admin succeeds; plain admin 403; assigned driver 409 | Local, 1 Dec | Pass (local) |
 | AMOD-09 | Super admin | Settings → set the fare to 250 and the repeat-tap window to 60 s | `GET /wallet/fare` returns 250; a repeat tap inside 60 s is ignored; plain admin cannot save | Local, 1 Dec | Pass (local) |
@@ -490,3 +490,24 @@ Dashboard sidebar is Control Room, Fleet, Analytics, Sustainability, Settings. "
 | AMOD-16 | Supabase and Render deployed | Run the migration; open every module; check Settings → System | All load; bridge and Paystack mode show correctly | | |
 | AMOD-17 | Admin ends a trip in the dashboard | Press the reader's trip button | Note what the reader does (it is not told; may need two presses) | | |
 
+## 27. Map: your location, coordinates and off-campus notices (2 Dec 2026)
+
+Website `/live`, the app's live map and the dashboard Control Room map. "Local" for the website means the dev server, a stub API (one vehicle on campus, one at 7.2884 N 5.1505 E outside the fence, one with no fix) and headless Chromium with a faked GPS position and permission. "Local" for the app means `flutter test` with a fake phone location. **Not** run: a real phone, real GPS, the dashboard in a browser, the deployed site.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| MAPLOC-01 | Website, location not yet asked | Open `/live` | No permission prompt; no location notice | Local, 2 Dec | Pass (local) |
+| MAPLOC-02 | Website, permission denied | Tap the locate button | Notice "Location is turned off" saying what location is used for and how to allow it; dismissible; button asks again | Local, 2 Dec | Pass (local) |
+| MAPLOC-03 | Website, allowed, position on campus | Tap locate | Blue dot with accuracy circle; map flies to it; summary says "You're on campus" with coordinates and ± accuracy | Local, 2 Dec | Pass (local) |
+| MAPLOC-04 | Website, allowed, position just outside the fence | Tap locate | Notice "You're off campus, about N m from the FUTA map"; no dot; map does not move | Local, 2 Dec | Pass (local) |
+| MAPLOC-05 | Website, location on, vehicle selected | Tap a vehicle | Card shows its coordinates and "N m from you" | Local, 2 Dec | Pass (local) |
+| MAPLOC-06 | A vehicle reports from outside the fence, another has no fix | Open `/live` | Both are counted; the summary lists it under "Off campus right now:" with its coordinates and says "1 vehicle waiting for a GPS fix" | Local, 2 Dec | Pass (local) |
+| MAPLOC-07 | App, permission refused once | Tap locate | Notice with the reason and an "Allow" button that asks again | Local, 2 Dec (fake phone) | Pass (local) |
+| MAPLOC-08 | App, "don't ask again" chosen | Tap locate, then "Settings" | Notice "Location is blocked for MovIO"; the button opens the phone's app settings | Local, 2 Dec (fake phone) | Pass (local, opening the real settings page not checked) |
+| MAPLOC-09 | App, phone location switch off | Tap locate | Notice "Your phone location is off" | Local, 2 Dec (fake phone) | Pass (local) |
+| MAPLOC-10 | App, position outside the fence / on campus | Tap locate | Off: "You're off campus" notice and summary line with coordinates. On: no warning, summary says "You're on campus" | Local, 2 Dec (fake phone) | Pass (local) |
+| MAPLOC-11 | App, real phone, outdoors on campus | Tap locate, allow when asked | Dot appears at the right place within a few seconds; follows you as you walk; accuracy circle shrinks as GPS settles | | |
+| MAPLOC-12 | App, real phone, already allowed from an earlier run | Open the live map | Dot appears without tapping and without a prompt | | |
+| MAPLOC-13 | App, live feed disconnected (airplane mode on, then off) | Tap locate while the "Live tracking disconnected" banner shows | Locate button works (it sits bottom right, clear of the banners) | | |
+| MAPLOC-14 | Dashboard, signed in | Control Room → My location (allow, deny, off campus) | Same three outcomes as the website; vehicle tooltip and trip detail show coordinates | | |
+| MAPLOC-15 | Real reader outdoors at the field-test spot (7.2884 N, 5.1505 E) | Start a trip, open `/live` and the app | Vehicle is not drawn (off campus: outside the fence) but listed as off campus with its coordinates; dashboard names it | | |

@@ -16,8 +16,13 @@ import '../../../core/theme/app_system_ui.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/vehicle_marker.dart';
 import '../../auth/state/auth_provider.dart';
+import '../data/campus_geo.dart';
 import '../data/freshness.dart';
 import '../data/tracking_repository.dart';
+import '../data/user_location.dart';
+
+// "You are here". Blue, because nothing else on the map is.
+const Color _userBlue = Color(0xFF2563EB);
 
 /// Socket payload from the backend `location:update` event.
 class LocationUpdate {
@@ -52,10 +57,10 @@ class _VehicleTrack {
     required this.meta,
     required LatLng position,
     required this.lastUpdateAt,
-  })  : _from = position,
-        _to = position,
-        _start = DateTime.now(),
-        _dur = const Duration(milliseconds: 1);
+  }) : _from = position,
+       _to = position,
+       _start = DateTime.now(),
+       _dur = const Duration(milliseconds: 1);
 
   ActiveTrip meta;
   LatLng _from;
@@ -92,9 +97,11 @@ class _VehicleTrack {
 /// seeded and reconciled from `GET /tracking/active`.
 class LiveMapScreen extends StatefulWidget {
   final String socketUrl;
+  final UserLocationSource location;
 
-  LiveMapScreen({super.key, String? socketUrl})
-      : socketUrl = socketUrl ?? Env.socketUrl;
+  LiveMapScreen({super.key, String? socketUrl, UserLocationSource? location})
+    : socketUrl = socketUrl ?? Env.socketUrl,
+      location = location ?? GeolocatorLocationSource();
 
   @override
   State<LiveMapScreen> createState() => _LiveMapScreenState();
@@ -123,6 +130,14 @@ class _LiveMapScreenState extends State<LiveMapScreen>
   Timer? _pollTimer;
   Timer? _clock;
   Timer? _refreshDebounce;
+
+  // The user's own position. Asked for only when they tap the locate button, except
+  // when they already said yes before, which is picked up quietly.
+  StreamSubscription<UserFix>? _fixSub;
+  UserFix? _me;
+  LocationStatus _locStatus = LocationStatus.idle;
+  bool _flyToMeWhenReady = false; // set by the button, cleared by the first fix
+  bool _locNoticeDismissed = false;
 
   // Drives both marker interpolation and the selected-pin pulse.
   late final AnimationController _ticker;
@@ -158,6 +173,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
 
     _loadRoster();
     _initSocket();
+    _resumeLocationQuietly();
 
     // Reconcile the roster periodically (new/ended trips, passenger counts).
     _pollTimer = Timer.periodic(
@@ -174,6 +190,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
     _pollTimer?.cancel();
     _clock?.cancel();
     _refreshDebounce?.cancel();
+    _fixSub?.cancel();
     _socket.clearListeners();
     _socket.dispose();
     _ticker.dispose();
@@ -200,7 +217,12 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         _pendingTrips.removeWhere((id, _) => !allIds.contains(id));
         final activeIds = <String>{};
         for (final t in trips) {
-          if (!t.hasLocation) continue;
+          if (!t.hasLocation) {
+            // Running, but no GPS fix yet: counted, and drawn once a fix arrives.
+            if (!_tracks.containsKey(t.tripId)) _pendingTrips[t.tripId] = t;
+            continue;
+          }
+          _pendingTrips.remove(t.tripId);
           activeIds.add(t.tripId);
           final pos = LatLng(t.latitude!, t.longitude!);
           final existing = _tracks[t.tripId];
@@ -342,8 +364,9 @@ class _LiveMapScreenState extends State<LiveMapScreen>
           track.meta = track.meta.copyWith(passengerCount: count.toInt());
         });
       } else if (_pendingTrips.containsKey(tripId)) {
-        _pendingTrips[tripId] =
-            _pendingTrips[tripId]!.copyWith(passengerCount: count.toInt());
+        _pendingTrips[tripId] = _pendingTrips[tripId]!.copyWith(
+          passengerCount: count.toInt(),
+        );
       }
     });
   }
@@ -360,7 +383,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
 
   void _maybeFitAll() {
     if (_firstFitDone) return;
-    final points = _tracks.values.map((t) => t.target).toList();
+    final points = _onMapPoints();
     if (points.isEmpty) return;
     _firstFitDone = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -381,7 +404,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
 
   void _fitAll() {
     HapticFeedback.selectionClick();
-    final points = _tracks.values.map((t) => t.target).toList();
+    final points = _onMapPoints();
     if (points.isEmpty) return;
     if (points.length == 1) {
       _mapController.move(points.first, _focusZoom);
@@ -394,6 +417,73 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         ),
       );
     }
+  }
+
+  /// Vehicle positions the camera can show: the map can't scroll past the campus
+  /// fence, so a vehicle outside it must not be framed.
+  List<LatLng> _onMapPoints() =>
+      _tracks.values.map((t) => t.target).where(isOnCampus).toList();
+
+  // ─── The user's own location ──────────────────────────────────────────────
+
+  Future<void> _resumeLocationQuietly() async {
+    final access = await widget.location.access(prompt: false);
+    if (!mounted || access != LocationAccess.granted) return;
+    _listenToFixes();
+  }
+
+  Future<void> _onLocateTap() async {
+    HapticFeedback.selectionClick();
+    setState(() => _locNoticeDismissed = false);
+    final me = _me;
+    if (_locStatus == LocationStatus.ready && me != null) {
+      // Off campus: the notice already says so, and the map can't go there.
+      if (isOnCampus(me.point)) _mapController.move(me.point, _focusZoom);
+      return;
+    }
+    final access = await widget.location.access(prompt: true);
+    if (!mounted) return;
+    switch (access) {
+      case LocationAccess.granted:
+        _flyToMeWhenReady = true;
+        _listenToFixes();
+      case LocationAccess.denied:
+        setState(() => _locStatus = LocationStatus.denied);
+      case LocationAccess.deniedForever:
+        setState(() => _locStatus = LocationStatus.deniedForever);
+      case LocationAccess.serviceOff:
+        setState(() => _locStatus = LocationStatus.serviceOff);
+      case LocationAccess.undecided:
+        setState(() => _locStatus = LocationStatus.unavailable);
+    }
+  }
+
+  void _listenToFixes() {
+    _fixSub?.cancel();
+    setState(
+      () => _locStatus = _me == null
+          ? LocationStatus.locating
+          : LocationStatus.ready,
+    );
+    _fixSub = widget.location.fixes().listen(
+      (fix) {
+        if (!mounted) return;
+        setState(() {
+          _me = fix;
+          _locStatus = LocationStatus.ready;
+        });
+        if (_flyToMeWhenReady) {
+          _flyToMeWhenReady = false;
+          if (isOnCampus(fix.point)) _mapController.move(fix.point, _focusZoom);
+        }
+      },
+      onError: (_) {
+        // A failure after a good fix keeps the last position; before one it is reported.
+        if (mounted && _me == null) {
+          setState(() => _locStatus = LocationStatus.unavailable);
+        }
+      },
+    );
   }
 
   void _select(String tripId) {
@@ -411,8 +501,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
 
   @override
   Widget build(BuildContext context) {
-    final selected =
-        _selectedTripId == null ? null : _tracks[_selectedTripId];
+    final selected = _selectedTripId == null ? null : _tracks[_selectedTripId];
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppSystemUi.dark,
@@ -425,24 +514,53 @@ class _LiveMapScreenState extends State<LiveMapScreen>
             _buildFitButton(),
             if (_loading) _buildLoadingPill(),
             _buildConnectivityBanner(),
+            _buildLocationNotice(),
             Align(
               alignment: Alignment.bottomCenter,
-              child: selected != null
-                  ? _VehicleInfoSheet(
-                      key: ValueKey(selected.meta.tripId),
-                      track: selected,
-                      onClose: _deselect,
-                    )
-                  : _SummaryBar(
-                      count: _tracks.length,
-                      reporting: _tracks.values
-                          .where((t) =>
-                              freshnessOf(t.lastUpdateAt, DateTime.now()) ==
-                              Freshness.live)
-                          .length,
-                      loading: _loading,
-                      error: _error,
+              // The locate button floats just above whichever panel is showing.
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(
+                        right: AppSpacing.lg,
+                        bottom: AppSpacing.md,
+                      ),
+                      child: _buildLocateButton(),
                     ),
+                  ),
+                  selected != null
+                      ? _VehicleInfoSheet(
+                          key: ValueKey(selected.meta.tripId),
+                          track: selected,
+                          me: _me,
+                          onClose: _deselect,
+                        )
+                      : _SummaryBar(
+                          count: _tracks.length + _pendingTrips.length,
+                          waitingForGps: _pendingTrips.length,
+                          offCampus: _tracks.values
+                              .where((t) => !isOnCampus(t.target))
+                              .toList(),
+                          me: _me,
+                          reporting: _tracks.values
+                              .where(
+                                (t) =>
+                                    freshnessOf(
+                                      t.lastUpdateAt,
+                                      DateTime.now(),
+                                    ) ==
+                                    Freshness.live,
+                              )
+                              .length,
+                          loading: _loading,
+                          error: _error,
+                        ),
+                ],
+              ),
             ),
           ],
         ),
@@ -486,7 +604,8 @@ class _LiveMapScreenState extends State<LiveMapScreen>
           // NOTE: not a const map — flutter_map calls putIfAbsent on it.
           tileProvider: NetworkTileProvider(
             headers: {
-              'User-Agent': 'MovIO/1.0 (FUTA campus transit; final-year project)',
+              'User-Agent':
+                  'MovIO/1.0 (FUTA campus transit; final-year project)',
             },
           ),
           // Surface tile failures (offline / blocked) as an on-screen indicator
@@ -497,24 +616,64 @@ class _LiveMapScreenState extends State<LiveMapScreen>
             }
           },
         ),
+        if (_me != null && isOnCampus(_me!.point)) ...[
+          CircleLayer(
+            circles: [
+              CircleMarker(
+                point: _me!.point,
+                radius: _me!.accuracyMeters,
+                useRadiusInMeter: true,
+                color: _userBlue.withValues(alpha: 0.12),
+                borderColor: _userBlue.withValues(alpha: 0.5),
+                borderStrokeWidth: 1,
+              ),
+            ],
+          ),
+          MarkerLayer(
+            markers: [
+              Marker(
+                point: _me!.point,
+                width: 20,
+                height: 20,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: _userBlue,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 3),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.ink.withValues(alpha: 0.25),
+                        blurRadius: 6,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
         AnimatedBuilder(
           animation: _ticker,
           builder: (context, _) {
             final now = DateTime.now();
             return MarkerLayer(
-              markers: _tracks.values.map((track) {
-                return Marker(
-                  point: track.positionAt(now),
-                  width: 78,
-                  height: 78,
-                  child: _VehiclePin(
-                    type: track.meta.vehicleType,
-                    freshness: freshnessOf(track.lastUpdateAt, now),
-                    selected: track.meta.tripId == _selectedTripId,
-                    onTap: () => _select(track.meta.tripId),
-                  ),
-                );
-              }).toList(),
+              // A vehicle outside the fence can't be shown; the summary lists it.
+              markers: _tracks.values
+                  .where((t) => isOnCampus(t.positionAt(now)))
+                  .map((track) {
+                    return Marker(
+                      point: track.positionAt(now),
+                      width: 78,
+                      height: 78,
+                      child: _VehiclePin(
+                        type: track.meta.vehicleType,
+                        freshness: freshnessOf(track.lastUpdateAt, now),
+                        selected: track.meta.tripId == _selectedTripId,
+                        onTap: () => _select(track.meta.tripId),
+                      ),
+                    );
+                  })
+                  .toList(),
             );
           },
         ),
@@ -544,12 +703,100 @@ class _LiveMapScreenState extends State<LiveMapScreen>
     );
   }
 
+  Widget _buildLocateButton() {
+    return _MapChipButton(
+      icon: _locStatus == LocationStatus.ready
+          ? Icons.my_location_rounded
+          : Icons.location_searching_rounded,
+      color: _locStatus == LocationStatus.ready ? _userBlue : AppColors.ink,
+      onTap: _onLocateTap,
+    );
+  }
+
+  /// What to tell the user about their location, or null when there is nothing to
+  /// say: when it works and they are on campus, the summary bar says so quietly.
+  _LocationNoticeData? _locationNotice() {
+    switch (_locStatus) {
+      case LocationStatus.idle:
+        return null;
+      case LocationStatus.locating:
+        return const _LocationNoticeData(
+          title: 'Finding your location…',
+          dismissible: false,
+        );
+      case LocationStatus.ready:
+        final me = _me;
+        if (me == null || isOnCampus(me.point)) return null;
+        return _LocationNoticeData(
+          title: "You're off campus",
+          body:
+              'About ${formatDistance(distanceToCampusMeters(me.point))} '
+              'from the FUTA map. Live vehicles are shown on campus.',
+          warn: true,
+        );
+      case LocationStatus.denied:
+        return _LocationNoticeData(
+          title: 'Location is turned off',
+          body: _whyLocation,
+          warn: true,
+          actionLabel: 'Allow',
+          onAction: _onLocateTap,
+        );
+      case LocationStatus.deniedForever:
+        return _LocationNoticeData(
+          title: 'Location is blocked for MovIO',
+          body: '$_whyLocation Turn it on for MovIO in your phone settings.',
+          warn: true,
+          actionLabel: 'Settings',
+          onAction: () => widget.location.openSettings(_locStatus),
+        );
+      case LocationStatus.serviceOff:
+        return _LocationNoticeData(
+          title: 'Your phone location is off',
+          body: '$_whyLocation Switch location on, then try again.',
+          warn: true,
+          actionLabel: 'Settings',
+          onAction: () => widget.location.openSettings(_locStatus),
+        );
+      case LocationStatus.unavailable:
+        return const _LocationNoticeData(
+          title: "Couldn't work out where you are",
+          body: 'Check that location is on and try again, ideally outdoors.',
+          warn: true,
+        );
+    }
+  }
+
+  static const String _whyLocation =
+      'MovIO uses it to show where you are on the campus map, how far each '
+      "vehicle is from you, and to tell you when you're off campus.";
+
+  Widget _buildLocationNotice() {
+    final data = _locationNotice();
+    if (data == null) return const SizedBox.shrink();
+    if (_locNoticeDismissed && data.dismissible) return const SizedBox.shrink();
+    return Positioned(
+      // Under the loading / connection pills, which sit at +56.
+      top: MediaQuery.of(context).padding.top + 100,
+      left: AppSpacing.lg,
+      right: AppSpacing.lg,
+      child: _LocationNotice(
+        data: data,
+        onDismiss: data.dismissible
+            ? () => setState(() => _locNoticeDismissed = true)
+            : null,
+      ),
+    );
+  }
+
   Widget _buildLoadingPill() {
     return Positioned(
       top: MediaQuery.of(context).padding.top + 56,
       left: 0,
       right: 0,
-      child: const Center(child: _Pill(text: 'Loading live map…', spinner: true)),
+      child: const Center(
+        child: _Pill(text: 'Loading live map…', spinner: true),
+      ),
     );
   }
 
@@ -643,10 +890,12 @@ class _VehicleInfoSheet extends StatelessWidget {
   const _VehicleInfoSheet({
     super.key,
     required this.track,
+    required this.me,
     required this.onClose,
   });
 
   final _VehicleTrack track;
+  final UserFix? me;
   final VoidCallback onClose;
 
   String get _lastSeen {
@@ -661,12 +910,17 @@ class _VehicleInfoSheet extends StatelessWidget {
     final meta = track.meta;
     final freshness = freshnessOf(track.lastUpdateAt, DateTime.now());
     final bottomInset = MediaQuery.of(context).padding.bottom;
-    final occupancy =
-        meta.capacity > 0 ? (meta.passengerCount / meta.capacity).clamp(0.0, 1.0) : 0.0;
+    final occupancy = meta.capacity > 0
+        ? (meta.passengerCount / meta.capacity).clamp(0.0, 1.0)
+        : 0.0;
 
     return Container(
       margin: EdgeInsets.fromLTRB(
-          AppSpacing.lg, 0, AppSpacing.lg, bottomInset + AppSpacing.lg),
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        bottomInset + AppSpacing.lg,
+      ),
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -696,13 +950,17 @@ class _VehicleInfoSheet extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(meta.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.titleMd),
+                    Text(
+                      meta.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.titleMd,
+                    ),
                     const SizedBox(height: 2),
-                    Text(vehicleLabel(meta.vehicleType),
-                        style: AppTypography.caption),
+                    Text(
+                      vehicleLabel(meta.vehicleType),
+                      style: AppTypography.caption,
+                    ),
                   ],
                 ),
               ),
@@ -765,6 +1023,17 @@ class _VehicleInfoSheet extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 4),
+          // Where it is, in numbers, and how far from the user when they are located.
+          Text(
+            [
+              formatCoords(track.target),
+              if (me != null)
+                '${formatDistance(distanceMeters(me!.point, track.target))} from you',
+              if (!isOnCampus(track.target)) 'off campus',
+            ].join(' · '),
+            style: AppTypography.caption.copyWith(fontFamily: 'monospace'),
+          ),
         ],
       ),
     );
@@ -815,12 +1084,19 @@ class _InfoCell extends StatelessWidget {
 class _SummaryBar extends StatelessWidget {
   const _SummaryBar({
     required this.count,
+    required this.waitingForGps,
+    required this.offCampus,
+    required this.me,
     required this.reporting,
     required this.loading,
     required this.error,
   });
 
   final int count;
+  final int waitingForGps; // running, but no GPS fix yet
+  final List<_VehicleTrack>
+  offCampus; // positioned, but off campus (outside the fence)
+  final UserFix? me;
   final int reporting;
   final bool loading;
   final String? error;
@@ -842,9 +1118,15 @@ class _SummaryBar extends StatelessWidget {
 
     return Container(
       margin: EdgeInsets.fromLTRB(
-          AppSpacing.lg, 0, AppSpacing.lg, bottomInset + AppSpacing.lg),
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        bottomInset + AppSpacing.lg,
+      ),
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.md,
+      ),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: AppRadius.brLg,
@@ -863,10 +1145,12 @@ class _SummaryBar extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(headline,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.label),
+                child: Text(
+                  headline,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.label,
+                ),
               ),
               if (count > 0)
                 Text('$reporting reporting now', style: AppTypography.caption),
@@ -884,6 +1168,85 @@ class _SummaryBar extends StatelessWidget {
               _LegendChip(Freshness.offline),
             ],
           ),
+          if (waitingForGps > 0) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              '$waitingForGps vehicle${waitingForGps == 1 ? '' : 's'} '
+              'waiting for a GPS fix.',
+              style: AppTypography.caption,
+            ),
+          ],
+          if (offCampus.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.sm + 2),
+              decoration: BoxDecoration(
+                color: AppColors.warningContainer,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Off campus right now:',
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.onWarningContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  for (final t in offCampus)
+                    Text(
+                      '${t.meta.plateNumber} · ${formatCoords(t.target)}',
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.onWarningContainer,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          if (me != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            const Divider(height: 1, color: AppColors.lineSoft),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: _userBlue,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: _userBlue.withValues(alpha: 0.4),
+                        blurRadius: 3,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    isOnCampus(me!.point)
+                        ? "You're on campus"
+                        : "You're off campus · "
+                              '${formatDistance(distanceToCampusMeters(me!.point))} '
+                              'from the map',
+                    style: AppTypography.label,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${formatCoords(me!.point)} · ±${me!.accuracyMeters.round()} m',
+              style: AppTypography.caption.copyWith(fontFamily: 'monospace'),
+            ),
+          ],
         ],
       ),
     );
@@ -908,13 +1271,129 @@ class _LegendChip extends StatelessWidget {
   }
 }
 
+// ─── Location notice ─────────────────────────────────────────────────────────
+
+class _LocationNoticeData {
+  const _LocationNoticeData({
+    required this.title,
+    this.body,
+    this.warn = false,
+    this.dismissible = true,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final String title;
+  final String? body;
+  final bool warn; // amber: needs the user's attention
+  final bool dismissible;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+}
+
+/// A card under the top buttons: what is wrong with the user's location (or that
+/// they're off campus), why MovIO wants it, and what to do about it.
+class _LocationNotice extends StatelessWidget {
+  const _LocationNotice({required this.data, this.onDismiss});
+
+  final _LocationNoticeData data;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = data.warn ? AppColors.onWarningContainer : AppColors.ink;
+    return Material(
+      color: data.warn ? AppColors.warningContainer : AppColors.surface,
+      elevation: 4,
+      shadowColor: AppColors.ink.withValues(alpha: 0.25),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.sm,
+          AppSpacing.md,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: data.dismissible
+                  ? Icon(Icons.location_off_rounded, size: 18, color: fg)
+                  : const SizedBox(
+                      height: 16,
+                      width: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation(AppColors.brand600),
+                      ),
+                    ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    data.title,
+                    style: AppTypography.label.copyWith(color: fg),
+                  ),
+                  if (data.body != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      data.body!,
+                      style: AppTypography.caption.copyWith(color: fg),
+                    ),
+                  ],
+                  if (data.actionLabel != null) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    TextButton(
+                      onPressed: data.onAction,
+                      style: TextButton.styleFrom(
+                        foregroundColor: fg,
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        alignment: Alignment.centerLeft,
+                      ),
+                      child: Text(
+                        data.actionLabel!,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (onDismiss != null)
+              IconButton(
+                onPressed: onDismiss,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.close_rounded, size: 18, color: fg),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // ─── Small shared pieces ─────────────────────────────────────────────────────
 
 class _MapChipButton extends StatelessWidget {
-  const _MapChipButton({required this.icon, required this.onTap});
+  const _MapChipButton({
+    required this.icon,
+    required this.onTap,
+    this.color = AppColors.ink,
+  });
 
   final IconData icon;
   final VoidCallback onTap;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -938,7 +1417,7 @@ class _MapChipButton extends StatelessWidget {
               ),
             ],
           ),
-          child: Icon(icon, size: 20, color: AppColors.ink),
+          child: Icon(icon, size: 20, color: color),
         ),
       ),
     );
@@ -984,7 +1463,9 @@ class _WarningPill extends StatelessWidget {
         onTap: onRetry,
         child: Container(
           padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.sm,
+          ),
           decoration: BoxDecoration(
             color: AppColors.ink,
             borderRadius: BorderRadius.circular(999),
@@ -1010,13 +1491,18 @@ class _WarningPill extends StatelessWidget {
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTypography.caption.copyWith(color: AppColors.onBrand),
+                  style: AppTypography.caption.copyWith(
+                    color: AppColors.onBrand,
+                  ),
                 ),
               ),
               if (onRetry != null) ...[
                 const SizedBox(width: AppSpacing.sm),
-                const Icon(Icons.refresh_rounded,
-                    size: 15, color: AppColors.onBrand),
+                const Icon(
+                  Icons.refresh_rounded,
+                  size: 15,
+                  color: AppColors.onBrand,
+                ),
               ],
             ],
           ),
@@ -1036,7 +1522,9 @@ class _Pill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.sm,
+      ),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: AppRadius.pill == 999

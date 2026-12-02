@@ -58,7 +58,13 @@ word. Vehicle icons: bus, cab, keke.
 three places; change them together: `dashboard/src/components/map/campus.ts`, website `LiveMap.tsx`,
 `mobile/lib/features/tracking/screens/live_map_screen.dart`.
 
-The thresholds are written in three places; change them together:
+**You are here.** The visitor's own position is the one blue on any map (`#2563EB`, a white-ringed dot
+with a faint accuracy circle), so it never reads as a vehicle. It is drawn only inside the fence; outside
+it the map says "You're off campus" and how far away the visitor is. Location is only asked for when the
+visitor taps the locate button (or already allowed it before). If they refuse, a notice says why MovIO
+wants it and how to turn it on.
+
+
 `dashboard/src/lib/freshness.ts`, `website/src/lib/freshness.ts`,
 `mobile/lib/features/tracking/data/freshness.dart`.
 

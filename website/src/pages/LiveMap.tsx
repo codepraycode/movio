@@ -1,15 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Circle, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { ArrowLeft, Crosshair, RefreshCw, WifiOff, X } from 'lucide-react'
+import {
+    ArrowLeft,
+    Crosshair,
+    LocateFixed,
+    MapPinOff,
+    RefreshCw,
+    TriangleAlert,
+    WifiOff,
+    X,
+} from 'lucide-react'
 import { LogoMark } from '@/components/Logo'
 import { Seo } from '@/components/Seo'
 import { fetchActiveTrips, normalizeTrip, type PublicTrip } from '@/lib/track-api'
 import { getSocket } from '@/lib/socket'
 import { FRESHNESS_LABEL, freshnessOf, type Freshness } from '@/lib/freshness'
 import { useNow } from '@/lib/use-now'
+import {
+    distanceMetres,
+    distanceToCampusMetres,
+    formatCoords,
+    formatDistance,
+    isOnCampus,
+} from '@/lib/geo'
+import { useUserLocation, type LocationStatus, type UserPosition } from '@/lib/use-user-location'
 import { vehicleGlyph, vehicleIcon, type VehicleType } from '@/lib/vehicle-marker'
 
 // ── Campus geography (mirrors the mobile live map) ──────────────────────────
@@ -26,6 +43,14 @@ function asType(type: string): VehicleType {
 }
 
 const STATES: Freshness[] = ['live', 'delayed', 'offline']
+
+// "You are here". Blue, because nothing else on the map is.
+const USER_ICON = L.divIcon({
+    html: '<span class="user-dot"></span>',
+    className: '',
+    iconSize: [20, 20],
+    iconAnchor: [10, 10],
+})
 
 // ── Helper map children ─────────────────────────────────────────────────────
 
@@ -207,9 +232,16 @@ export function LiveMap() {
         getSocket().connect()
     }, [loadRoster])
 
-    const located = Object.values(trips).filter((t) => t.latitude != null && t.longitude != null)
-    const selected = selectedId ? trips[selectedId] : null
-    const points = located.map((t) => [t.latitude as number, t.longitude as number] as [number, number])
+    // A trip with no GPS fix yet can't be drawn; one off campus (outside the fence) can't be
+    // seen (the map can't scroll there). Both are still counted and listed in the
+    // summary, so a vehicle never just silently goes missing.
+    const allTrips = Object.values(trips)
+    const located = allTrips.filter((t) => t.latitude != null && t.longitude != null)
+    const onMap = located.filter((t) => isOnCampus(t.latitude as number, t.longitude as number))
+    const offCampus = located.filter((t) => !onMap.includes(t))
+    const waitingForGps = allTrips.length - located.length
+    const selected = selectedId ? (trips[selectedId] ?? null) : null
+    const points = onMap.map((t) => [t.latitude as number, t.longitude as number] as [number, number])
 
     const reporting = located.filter((t) => freshnessOf(t.last_location_at, now) === 'live').length
 
@@ -218,6 +250,31 @@ export function LiveMap() {
         if (!map || points.length === 0) return
         if (points.length === 1) map.setView(points[0], 16)
         else map.fitBounds(points, { padding: [64, 64], maxZoom: 16 })
+    }
+
+    // The visitor's own position. Asked for only when they tap the locate button.
+    const me = useUserLocation()
+    const [noticeDismissed, setNoticeDismissed] = useState(false)
+    // True between tapping the button and the first position arriving: fly there once.
+    const flyWhenReady = useRef(false)
+    const meOnCampus = me.position ? isOnCampus(me.position.lat, me.position.lng) : false
+
+    useEffect(() => {
+        if (!flyWhenReady.current || !me.position) return
+        flyWhenReady.current = false
+        if (isOnCampus(me.position.lat, me.position.lng)) {
+            mapRef.current?.flyTo([me.position.lat, me.position.lng], 18)
+        }
+    }, [me.position])
+
+    const locate = () => {
+        setNoticeDismissed(false)
+        if (me.status === 'ready' && me.position) {
+            if (meOnCampus) mapRef.current?.flyTo([me.position.lat, me.position.lng], 18)
+            return // off campus: the notice already says so, and the map can't go there
+        }
+        flyWhenReady.current = true
+        me.start()
     }
 
     return (
@@ -248,7 +305,23 @@ export function LiveMap() {
                 />
                 <FitOnce points={points} enabled={!selected} />
                 <MapClick onClick={() => setSelectedId(null)} />
-                {located.map((t) => (
+                {me.position && meOnCampus && (
+                    <>
+                        <Circle
+                            center={[me.position.lat, me.position.lng]}
+                            radius={me.position.accuracy}
+                            pathOptions={{ color: '#2563eb', weight: 1, fillOpacity: 0.12 }}
+                            interactive={false}
+                        />
+                        <Marker
+                            position={[me.position.lat, me.position.lng]}
+                            icon={USER_ICON}
+                            interactive={false}
+                            zIndexOffset={-500} // vehicles stay on top of you
+                        />
+                    </>
+                )}
+                {onMap.map((t) => (
                     <Marker
                         key={t.trip_id}
                         position={[t.latitude as number, t.longitude as number]}
@@ -280,27 +353,61 @@ export function LiveMap() {
                         </span>
                     </span>
                 </div>
-                <button
-                    onClick={fitAll}
-                    aria-label="Recenter on vehicles"
-                    className="shadow-float inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-neutral-800 hover:bg-neutral-50"
-                >
-                    <Crosshair className="h-5 w-5" />
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={locate}
+                        aria-label="Show my location"
+                        className={`shadow-float inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-neutral-50 ${
+                            me.status === 'ready'
+                                ? 'bg-white text-blue-600'
+                                : 'bg-white text-neutral-800'
+                        }`}
+                    >
+                        {me.status === 'locating' ? (
+                            <RefreshCw className="h-5 w-5 animate-spin" />
+                        ) : (
+                            <LocateFixed className="h-5 w-5" />
+                        )}
+                    </button>
+                    <button
+                        onClick={fitAll}
+                        aria-label="Recenter on vehicles"
+                        className="shadow-float inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-neutral-800 hover:bg-neutral-50"
+                    >
+                        <Crosshair className="h-5 w-5" />
+                    </button>
+                </div>
             </header>
 
             {/* connectivity / status pill */}
             <StatusPill loading={loading} offline={offline} connected={connected} onRetry={retry} />
 
+            {/* where you are: only says something when there is something to say */}
+            {!noticeDismissed && (
+                <LocationNotice
+                    status={me.status}
+                    position={me.position}
+                    onDismiss={() => setNoticeDismissed(true)}
+                />
+            )}
+
             {/* bottom panel: selected vehicle, or the summary bar */}
             <div className="absolute inset-x-0 bottom-0 z-20 px-3 pt-3 pb-6 sm:px-4">
                 <div className="mx-auto max-w-md">
                     {selected ? (
-                        <VehicleCard trip={selected} now={now} onClose={() => setSelectedId(null)} />
+                        <VehicleCard
+                            trip={selected}
+                            now={now}
+                            me={me.position}
+                            onClose={() => setSelectedId(null)}
+                        />
                     ) : (
                         <SummaryBar
-                            count={located.length}
+                            count={allTrips.length}
                             reporting={reporting}
+                            waitingForGps={waitingForGps}
+                            offCampus={offCampus}
+                            me={me.position}
                             loading={loading}
                             offline={offline}
                         />
@@ -361,16 +468,106 @@ function StatusPill({
     return null
 }
 
+// ── Location notice (top, under the status pill) ───────────────────────────
+
+function LocationNotice({
+    status,
+    position,
+    onDismiss,
+}: {
+    status: LocationStatus
+    position: UserPosition | null
+    onDismiss: () => void
+}) {
+    let title: string | null = null
+    let text: string | null = null
+    let tone: 'info' | 'warn' = 'info'
+
+    if (status === 'locating') {
+        text = 'Finding your location…'
+    } else if (status === 'denied') {
+        title = 'Location is turned off'
+        text =
+            'MovIO uses it to show where you are on the campus map, how far each vehicle is from you, and to tell you when you are off campus. Allow location for this site in your browser settings, then tap the locate button again.'
+        tone = 'warn'
+    } else if (status === 'unavailable') {
+        text = "Couldn't work out where you are. Check that location is turned on, then try again."
+        tone = 'warn'
+    } else if (status === 'unsupported') {
+        text = "This browser can't share your location."
+        tone = 'warn'
+    } else if (status === 'ready' && position && !isOnCampus(position.lat, position.lng)) {
+        const away = formatDistance(distanceToCampusMetres(position.lat, position.lng))
+        text = `You're off campus, about ${away} from the FUTA map.`
+        tone = 'warn'
+    }
+    if (!text) return null
+
+    const Icon = status === 'ready' ? MapPinOff : status === 'locating' ? RefreshCw : TriangleAlert
+    return (
+        <div className="absolute inset-x-0 top-28 z-30 flex justify-center px-4 sm:top-32">
+            <p
+                role="status"
+                className={`shadow-float flex max-w-md items-start gap-2 rounded-2xl px-4 py-2.5 text-sm font-medium ${
+                    tone === 'warn' ? 'bg-accent-400/95 text-neutral-900' : 'bg-white text-neutral-700'
+                }`}
+            >
+                <Icon
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${status === 'locating' ? 'animate-spin text-brand-600' : ''}`}
+                    aria-hidden="true"
+                />
+                <span>
+                    {title && <strong className="block">{title}</strong>}
+                    {text}
+                </span>
+                {status !== 'locating' && (
+                    <button
+                        onClick={onDismiss}
+                        aria-label="Dismiss"
+                        className="-mr-1 ml-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full hover:bg-black/10"
+                    >
+                        <X className="h-3.5 w-3.5" />
+                    </button>
+                )}
+            </p>
+        </div>
+    )
+}
+
+/** "You" line for the summary bar: on or off campus, plus the coordinates. */
+function MeLine({ me }: { me: UserPosition }) {
+    const onCampus = isOnCampus(me.lat, me.lng)
+    return (
+        <div className="mt-3 border-t border-neutral-200 pt-3 text-xs">
+            <p className="flex items-center gap-1.5 font-medium text-neutral-800">
+                <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-white bg-blue-600 shadow-sm ring-1 ring-blue-600/30" />
+                {onCampus
+                    ? "You're on campus"
+                    : `You're off campus · ${formatDistance(distanceToCampusMetres(me.lat, me.lng))} from the map`}
+            </p>
+            <p className="mt-0.5 font-mono text-neutral-500">
+                {formatCoords(me.lat, me.lng)} · ±{Math.round(me.accuracy)} m
+            </p>
+        </div>
+    )
+}
+
 // ── Summary bar (nothing selected) ──────────────────────────────────────────
 
 function SummaryBar({
     count,
     reporting,
+    waitingForGps,
+    offCampus,
+    me,
     loading,
     offline,
 }: {
     count: number
     reporting: number
+    waitingForGps: number
+    offCampus: PublicTrip[]
+    me: UserPosition | null
     loading: boolean
     offline: boolean
 }) {
@@ -403,6 +600,27 @@ function SummaryBar({
             {count > 0 && (
                 <p className="mt-2 text-xs text-neutral-500">Tap a vehicle for details.</p>
             )}
+            {waitingForGps > 0 && (
+                <p className="mt-2 text-xs text-neutral-500">
+                    {waitingForGps} vehicle{waitingForGps === 1 ? '' : 's'} waiting for a GPS fix.
+                </p>
+            )}
+            {offCampus.length > 0 && (
+                <div className="bg-accent-400/20 mt-2 rounded-lg px-3 py-2 text-xs text-neutral-800">
+                    <p className="flex items-center gap-1.5 font-medium">
+                        <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                        Off campus right now:
+                    </p>
+                    <ul className="mt-1 space-y-0.5 font-mono text-neutral-600">
+                        {offCampus.map((t) => (
+                            <li key={t.trip_id}>
+                                {t.plate_number || '—'} · {formatCoords(t.latitude as number, t.longitude as number)}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+            {me && <MeLine me={me} />}
         </div>
     )
 }
@@ -418,10 +636,12 @@ const STATE_TEXT: Record<Freshness, string> = {
 function VehicleCard({
     trip,
     now,
+    me,
     onClose,
 }: {
     trip: PublicTrip
     now: number
+    me: UserPosition | null
     onClose: () => void
 }) {
     const type = asType(trip.vehicle_type)
@@ -475,6 +695,15 @@ function VehicleCard({
                 {FRESHNESS_LABEL[freshness]} · position updated{' '}
                 {relativeSeen(trip.last_location_at, now)}
             </p>
+            {trip.latitude != null && trip.longitude != null && (
+                <p className="mt-1 text-xs text-neutral-500">
+                    <span className="font-mono">{formatCoords(trip.latitude, trip.longitude)}</span>
+                    {me &&
+                        ` · ${formatDistance(
+                            distanceMetres(me.lat, me.lng, trip.latitude, trip.longitude)
+                        )} from you`}
+                </p>
+            )}
         </div>
     )
 }

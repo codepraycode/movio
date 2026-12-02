@@ -29,6 +29,7 @@ import {
     timeAgo,
 } from '../../lib/format'
 import { FRESHNESS_LABEL, freshnessOf } from '../../lib/freshness'
+import { formatCoords } from '../../lib/geo'
 import { TRIP_STATUS } from '../../lib/trip'
 import { VEHICLE_TYPE_LABEL } from '../../lib/vehicle'
 
@@ -104,7 +105,7 @@ export function TripDetail({
             {error && <Banner className="mx-5 mt-4">{error}</Banner>}
             {ongoing && offCampus && (
                 <Banner tone="warning" className="mx-5 mt-4">
-                    Its last position is outside the campus map.
+                    Its last position is off campus.
                 </Banner>
             )}
 
@@ -140,6 +141,13 @@ export function TripDetail({
                               : '—'}
                     </Fact>
                     <Fact label="Positions received">{trip.positions}</Fact>
+                    <Fact label="Coordinates">
+                        {latitude != null && longitude != null ? (
+                            <span className="font-mono">{formatCoords(latitude, longitude)}</span>
+                        ) : (
+                            'None yet'
+                        )}
+                    </Fact>
                 </dl>
             </Block>
 

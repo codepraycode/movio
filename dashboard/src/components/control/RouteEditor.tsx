@@ -188,7 +188,7 @@ function PointFields({
                 {placing ? 'Click the map…' : position ? 'Move pin' : 'Pick on map'}
             </Button>
             {position && !isOnCampus(...position) && (
-                <p className="text-warning mt-1 text-xs">This point is outside the campus map.</p>
+                <p className="text-warning mt-1 text-xs">This point is off campus.</p>
             )}
         </li>
     )

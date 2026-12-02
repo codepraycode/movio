@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
-import { Marker, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
+import { useEffect, useRef, useState } from 'react'
+import { Circle, Marker, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
+import { divIcon } from 'leaflet'
 import type { LatLngTuple, Map as LeafletMap, Marker as LeafletMarker } from 'leaflet'
-import { Crosshair, Maximize, TriangleAlert } from 'lucide-react'
+import { Crosshair, LocateFixed, Maximize, TriangleAlert, X } from 'lucide-react'
 import { CampusMap } from './CampusMap'
 import { RouteLayer } from './RouteLayer'
 import { vehicleIcon } from './vehicle-marker'
@@ -9,6 +10,16 @@ import { pinLabel, pinRole, routePin } from './route-pins'
 import { CAMPUS_CENTER, CAMPUS_ZOOM, isOnCampus } from './campus'
 import type { ActiveTrip, RouteRecord, RouteStop, TripPosition } from '../../lib/api'
 import { FRESHNESS_LABEL, freshnessOf, type Freshness } from '../../lib/freshness'
+import { distanceToCampusMetres, formatCoords, formatDistance } from '../../lib/geo'
+import { useUserLocation } from '../../lib/use-user-location'
+
+// "You are here". Blue, because nothing else on the map is.
+const USER_ICON = divIcon({
+    html: '<span class="user-dot"></span>',
+    className: '',
+    iconSize: [20, 20],
+    iconAnchor: [10, 10],
+})
 
 type LocatedTrip = ActiveTrip & { latitude: number; longitude: number }
 
@@ -60,6 +71,43 @@ export function ControlMap({
     const located = trips.filter(isLocated)
     const offCampus = located.filter((t) => !isOnCampus(t.latitude, t.longitude))
 
+    // The admin's own position. Asked for only when they press the button.
+    const me = useUserLocation()
+    const [noticeDismissed, setNoticeDismissed] = useState(false)
+    const flyWhenReady = useRef(false) // true from the press until the first position arrives
+    const meOnCampus = me.position ? isOnCampus(me.position.lat, me.position.lng) : false
+
+    useEffect(() => {
+        if (!flyWhenReady.current || !me.position || !map) return
+        flyWhenReady.current = false
+        if (isOnCampus(me.position.lat, me.position.lng)) {
+            map.flyTo([me.position.lat, me.position.lng], 18)
+        }
+    }, [me.position, map])
+
+    function locate() {
+        setNoticeDismissed(false)
+        if (me.status === 'ready' && me.position) {
+            if (meOnCampus) map?.flyTo([me.position.lat, me.position.lng], 18)
+            return // off campus: the notice already says so, and the map can't go there
+        }
+        flyWhenReady.current = true
+        me.start()
+    }
+
+    let notice: string | null = null
+    if (me.status === 'locating') notice = 'Finding your location…'
+    else if (me.status === 'denied')
+        notice =
+            "Location is turned off for this site. The map uses it to show where you are and to tell you when you're off campus. Allow it in the browser's site settings, then press My location again."
+    else if (me.status === 'unavailable')
+        notice = "Couldn't work out where you are. Check that location is turned on, then try again."
+    else if (me.status === 'unsupported') notice = "This browser can't share your location."
+    else if (me.status === 'ready' && me.position && !meOnCampus)
+        notice = `You're off campus, about ${formatDistance(
+            distanceToCampusMetres(me.position.lat, me.position.lng)
+        )} from the campus map.`
+
     function showVehicles() {
         map?.fitBounds(
             located.map((t) => [t.latitude, t.longitude]),
@@ -86,6 +134,23 @@ export function ControlMap({
 
                 {stops && <RouteLayer stops={stops} />}
 
+                {me.position && meOnCampus && (
+                    <>
+                        <Circle
+                            center={[me.position.lat, me.position.lng]}
+                            radius={me.position.accuracy}
+                            pathOptions={{ color: '#2563eb', weight: 1, fillOpacity: 0.12 }}
+                            interactive={false}
+                        />
+                        <Marker
+                            position={[me.position.lat, me.position.lng]}
+                            icon={USER_ICON}
+                            interactive={false}
+                            zIndexOffset={-500} // vehicles stay on top of you
+                        />
+                    </>
+                )}
+
                 {path && path.length > 1 && (
                     <Polyline
                         positions={path.map((p) => [p.latitude, p.longitude])}
@@ -110,6 +175,10 @@ export function ControlMap({
                         >
                             <Tooltip direction="top" offset={[0, -20]}>
                                 {trip.plate_number}
+                                <br />
+                                <span className="font-mono">
+                                    {formatCoords(trip.latitude, trip.longitude)}
+                                </span>
                             </Tooltip>
                         </Marker>
                     ))
@@ -125,12 +194,50 @@ export function ControlMap({
                 <MapButton icon={Crosshair} onClick={() => map?.flyTo(CAMPUS_CENTER, CAMPUS_ZOOM)}>
                     Campus
                 </MapButton>
+                <MapButton icon={LocateFixed} onClick={locate}>
+                    {me.status === 'locating' ? 'Locating…' : 'My location'}
+                </MapButton>
             </div>
+
+            {notice && !noticeDismissed && (
+                <p
+                    role="status"
+                    className={`shadow-float absolute right-3 bottom-14 left-3 z-[1000] flex max-w-md items-start gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-medium ${
+                        me.status === 'locating'
+                            ? 'bg-surface-lowest'
+                            : 'bg-warning-container text-on-warning-container'
+                    }`}
+                >
+                    <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{notice}</span>
+                    {me.status !== 'locating' && (
+                        <button
+                            type="button"
+                            onClick={() => setNoticeDismissed(true)}
+                            aria-label="Dismiss"
+                            className="ml-auto shrink-0"
+                        >
+                            <X className="h-3.5 w-3.5" />
+                        </button>
+                    )}
+                </p>
+            )}
+
+            {me.position && (
+                <p className="bg-surface-lowest shadow-float absolute right-3 bottom-3 z-[1000] rounded-full px-3.5 py-2 text-xs">
+                    <span className="font-medium">{meOnCampus ? "You're on campus" : "You're off campus"}</span>
+                    <span className="text-on-surface-variant font-mono">
+                        {' '}
+                        · {formatCoords(me.position.lat, me.position.lng)} · ±
+                        {Math.round(me.position.accuracy)} m
+                    </span>
+                </p>
+            )}
 
             {!editing && offCampus.length > 0 && (
                 <p className="bg-warning-container text-on-warning-container shadow-float absolute top-15 left-3 z-[1000] flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium">
                     <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                    Outside the campus map: {offCampus.map((t) => t.plate_number).join(', ')}
+                    Off campus: {offCampus.map((t) => t.plate_number).join(', ')}
                 </p>
             )}
 

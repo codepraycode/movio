@@ -214,6 +214,15 @@
     outline-offset: 1px;
 }
 
+.user-dot {
+    width: 100%;
+    height: 100%;
+    border: 3px solid #ffffff;
+    border-radius: 9999px;
+    background: #2563eb; /* "you are here": the one blue on the map, so it never reads as a vehicle */
+    box-shadow: var(--shadow-float);
+}
+
 .stop-marker {
     display: grid;
     place-items: center;
