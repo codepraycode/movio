@@ -5,7 +5,7 @@ export interface PassengerUpdatePayload {
     trip_id: string;
     passenger_count: number; // students currently aboard (boarded, not alighted)
     action: 'tap_in' | 'tap_out';
-    student_name?: string;
+    // No student name: this event goes to every connected client, including the public site.
 }
 
 export function emitPassengerUpdate(io: Server | undefined, payload: PassengerUpdatePayload): void {

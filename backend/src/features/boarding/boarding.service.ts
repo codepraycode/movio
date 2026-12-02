@@ -6,7 +6,7 @@ import type { BoardingResult } from './boarding.types';
  * The boarding rules for a tap on a TapTrace unit.
  *
  * Called by the MQTT bridge (features/taptrace/bridge.ts) for the real reader, and by
- * the HTTP endpoint that the deprecated simulators used.
+ * the HTTP endpoint that the deprecated simulators use.
  */
 export async function authenticateBoarding(
     uid: string,
@@ -21,33 +21,40 @@ export async function authenticateBoarding(
     }
 
     const studentName = credential.display_name;
-
-    // 2. Toggle: if this student already has an open boarding event on this trip,
-    // the tap is a tap-out - close the event, no wallet involvement (fare is a
-    // flat one credit per boarding, charged at tap-in).
-    const openEvent = await boardingModel.findOpenBoardingEvent(tripId, credential.user_id);
-    if (openEvent) {
-        const closed = await boardingModel.closeBoardingEvent(openEvent.event_id);
-        return {
-            success: true,
-            action: 'tap_out',
-            student_name: studentName,
-            event_id: closed.event_id,
-            alighted_at: closed.alighted_at,
-        };
-    }
-
-    // 3. Tap-in: check wallet balance
-    const wallet = await boardingModel.findWalletByUserId(credential.user_id);
-    if (!wallet || wallet.balance_credits <= 0) {
-        return { success: false, reason: 'insufficient_credits', student_name: studentName };
-    }
-
-    // 4. Deduct one credit, log the transaction, record the boarding event - as one transaction
     const fare = await getFareNaira(); // recorded with the ride, for the finance report
+
+    // 2. Everything that depends on the student's state happens in ONE transaction, with
+    // their wallet row locked first. Two taps at once therefore take turns: the second
+    // one sees what the first did (an open boarding event) instead of charging again.
     const client = await boardingModel.pool.connect();
     try {
         await client.query('BEGIN');
+        const wallet = await boardingModel.lockWalletByUserId(client, credential.user_id);
+
+        // Toggle: an open boarding event on this trip means this tap is a tap-out -
+        // close it, no wallet involvement (flat fare, charged at tap-in).
+        const openEvent = await boardingModel.findOpenBoardingEvent(
+            client,
+            tripId,
+            credential.user_id
+        );
+        if (openEvent) {
+            const closed = await boardingModel.closeBoardingEvent(client, openEvent.event_id);
+            await client.query('COMMIT');
+            return {
+                success: true,
+                action: 'tap_out',
+                student_name: studentName,
+                event_id: closed.event_id,
+                alighted_at: closed.alighted_at,
+            };
+        }
+
+        // Tap-in: needs at least one credit.
+        if (!wallet || wallet.balance_credits <= 0) {
+            await client.query('ROLLBACK');
+            return { success: false, reason: 'insufficient_credits', student_name: studentName };
+        }
 
         await boardingModel.deductWalletCredit(client, wallet.wallet_id);
         await boardingModel.insertCreditTransaction(client, wallet.wallet_id, tripId, fare);

@@ -22,9 +22,17 @@ export async function findActiveCredentialByUid(uid: string): Promise<ActiveCred
 
 export type WalletBalance = Pick<TransitWallet, 'wallet_id' | 'balance_credits'>;
 
-export async function findWalletByUserId(userId: string): Promise<WalletBalance | undefined> {
-    const result = await query<WalletBalance>(
-        `SELECT wallet_id, balance_credits FROM transit_wallets WHERE user_id = $1`,
+/**
+ * The student's wallet, locked (FOR UPDATE) until the transaction ends. A second tap for
+ * the same student waits here until the first one has committed, so it sees the first
+ * tap's result instead of racing it.
+ */
+export async function lockWalletByUserId(
+    client: PoolClient,
+    userId: string
+): Promise<WalletBalance | undefined> {
+    const result = await client.query<WalletBalance>(
+        `SELECT wallet_id, balance_credits FROM transit_wallets WHERE user_id = $1 FOR UPDATE`,
         [userId]
     );
     return result.rows[0];
@@ -55,10 +63,11 @@ export type OpenBoardingEvent = Pick<BoardingEvent, 'event_id' | 'boarded_at'>;
 
 /** The student's un-closed boarding event on this trip, if they're currently aboard. */
 export async function findOpenBoardingEvent(
+    client: PoolClient,
     tripId: string,
     studentId: string
 ): Promise<OpenBoardingEvent | undefined> {
-    const result = await query<OpenBoardingEvent>(
+    const result = await client.query<OpenBoardingEvent>(
         `SELECT event_id, boarded_at
          FROM boarding_events
          WHERE trip_id = $1 AND student_id = $2 AND alighted_at IS NULL
@@ -72,8 +81,11 @@ export async function findOpenBoardingEvent(
 export type ClosedBoardingEvent = Pick<BoardingEvent, 'event_id' | 'alighted_at'>;
 
 /** Tap-out: closes an open boarding event. No wallet involvement - fare is flat per boarding. */
-export async function closeBoardingEvent(eventId: string): Promise<ClosedBoardingEvent> {
-    const result = await query<ClosedBoardingEvent>(
+export async function closeBoardingEvent(
+    client: PoolClient,
+    eventId: string
+): Promise<ClosedBoardingEvent> {
+    const result = await client.query<ClosedBoardingEvent>(
         `UPDATE boarding_events SET alighted_at = now()
          WHERE event_id = $1
          RETURNING event_id, alighted_at`,

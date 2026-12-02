@@ -82,6 +82,7 @@ When a reset ships with new code (a changed schema), do steps 2–4 and push str
    | `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | Your email and a long password of its own (§4.8) |
    | `CORS_ORIGINS` | Leave empty for now. Fill it in at 4.5, once the Vercel URLs exist |
    | `PAYSTACK_SECRET_KEY` / `PAYSTACK_PUBLIC_KEY` | Your test keys (`sk_test_…` / `pk_test_…`) |
+   | `DEVICE_API_KEY` | Optional. Leave it unset and the two HTTP device endpoints (`/boarding/authenticate`, `/tracking/update`) refuse every request, which is what you want: the real reader uses MQTT. Set a long random value only if something must call them, and send it as the `x-device-key` header |
    | `MQTT_BROKER_URL` / `MQTT_USERNAME` / `MQTT_PASSWORD` | `mqtts://mqtt.flespi.io:8883`, the backend's flespi token, and an empty password. Without them no TapTrace unit can reach the backend. Set them here only, not also on a laptop: the bridge allows one connection |
 
    `JWT_SECRET` is generated automatically.
@@ -91,6 +92,8 @@ When a reset ships with new code (a changed schema), do steps 2–4 and push str
    curl https://<backend>/health
    # expect {"service":"movio-backend","status":"ok",...,"database":{"status":"ok",...}}
    ```
+
+**Note:** `DEVICE_API_KEY` was added on 2 Dec 2026, after the first Blueprint. Nothing breaks if you leave it unset (the endpoints stay closed in production); Render shows it as a new, empty variable.
 
 **Note:** Render asks for `sync: false` values only when the Blueprint is first created. A secret added to `render.yaml` later must also be entered by hand in Render → movio-backend → **Environment**.
 
@@ -176,6 +179,8 @@ curl -s $B/health                                    # status ok, database ok
 curl -s $B/api/v1/tracking/public/active             # {"success":true,...}
 curl -s -o /dev/null -w "%{http_code}\n" -X POST $B/api/v1/auth/login \
   -H 'Content-Type: application/json' -d '{"email":"x@x.com","password":"wrong"}'   # 401, not 500
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $B/api/v1/boarding/authenticate \
+  -H 'Content-Type: application/json' -d '{"uid":"X","trip_id":"X"}'            # 401 (no device key), not 200
 ```
 Then open the dashboard, log in, and check that the Fleet Map loads without CORS errors in the browser console.
 

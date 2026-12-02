@@ -260,7 +260,6 @@ async function handleTap(
             trip_id: tripId,
             passenger_count: await countOnboard(tripId),
             action: result.action,
-            student_name: result.student_name,
         });
         logger.info(
             `TapTrace ${deviceCode}: ${record.uid} -> ${result.action} (${result.student_name})`

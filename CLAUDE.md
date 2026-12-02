@@ -244,9 +244,9 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
 | GET | `/health` (no prefix) | — | DB `SELECT 1`, latency, uptime; 503 if the DB is down |
 | POST | `/auth/register`, `/auth/login` | — | Register takes `username`, `email`, `password` only (every account gets a wallet); login by email. Username rules: `shared/utils/username.ts` |
 | GET/PATCH | `/users/me` | JWT | Own profile; PATCH sets `full_name`, `matric_no`, `phone` (all optional, `""` clears). `matric_no` can't contain `@` or be another account's username |
-| POST | `/boarding/authenticate` | **open (TODO: device auth)** | `{uid, trip_id, latitude?, longitude?}` → **tap-in** (−1 credit, transaction) / **tap-out** (toggle) / refused (`unrecognized_or_inactive_card`, `insufficient_credits`) |
+| POST | `/boarding/authenticate` | **`x-device-key` = `DEVICE_API_KEY`** (unset: open in development, 401 in production; TODO: one shared key, not one per unit) | `{uid, trip_id, latitude?, longitude?}` → **tap-in** (−1 credit, transaction) / **tap-out** (toggle) / refused (`unrecognized_or_inactive_card`, `insufficient_credits`) |
 | GET | `/boarding/my-trips` | JWT | Own boarding history |
-| POST | `/tracking/update` | **open (TODO: device auth)** | GPS point for a trip |
+| POST | `/tracking/update` | **`x-device-key`**, same rule | GPS point for a trip |
 | GET | `/tracking/active` | any JWT | Active trips + last position + occupancy |
 | GET | `/tracking/public/active` | — | Same, without driver names (website) |
 | POST | `/trips/start`, `/trips/:id/end` | driver | One active trip per vehicle; only the starter can end |
@@ -280,7 +280,7 @@ In this table `admin` means an account with `is_admin`.
 - `location:update` (a GPS row)
 - `trip:started` (same row shape as `/tracking/active`)
 - `trip:ended` `{trip_id}`
-- `trip:passengers` `{trip_id, passenger_count, action, student_name}`
+- `trip:passengers` `{trip_id, passenger_count, action}` (no student name: the event goes to every client, the public site included)
 
 Sockets are **not** required to authenticate yet (known limitation).
 
@@ -306,6 +306,7 @@ Sockets are **not** required to authenticate yet (known limitation).
 - `PORT`, `DATABASE_URL`, `PGSSL`
 - `JWT_SECRET`, `JWT_EXPIRES_IN`
 - `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` (12+ characters), `SUPER_ADMIN_USERNAME` (optional): created or updated at every start; env wins
+- `DEVICE_API_KEY` (optional; `x-device-key` for the two HTTP device endpoints; unset = closed in production)
 - `MQTT_BROKER_URL` (`mqtts://mqtt.flespi.io:8883`; empty = bridge off), `MQTT_USERNAME` (the `movio-backend` flespi token), `MQTT_PASSWORD` (empty)
 - `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `FARE_NAIRA` (default 200, still to be confirmed with the SUG)
 - `CORS_ORIGINS` (comma-separated; required in production)
@@ -344,7 +345,7 @@ Sockets are **not** required to authenticate yet (known limitation).
   - **Hardware IDs** (ESP32 MAC, modem IMEI, SIM ICCID) only **identify** the parts; the token is what authenticates. The first report is saved; a different value is held in `pending_hardware` until an admin accepts it. It warns and never blocks. Keep real IMEI and ICCID values out of the repo.
 - **Timestamps:** the reader stamps records with **network time** (the module receives it, `*PSUTTZ` / `AT+CCLK?`). The backend uses the device time when sane, so queued offline records keep their real time.
 - **Registration (agreed 1 Dec 2026): the unit reaches us first.** Its first `status` creates a `pending` row; an admin **registers** it (optionally on a vehicle) or **removes** it. Only `registered` units may work, so every future bridge handler must check this. A removed unit stays removed when it calls again, until an admin registers it again. The code is read from the **topic** (which the token's ACL controls), never from the payload; so only units we gave a token can appear. Removing does not delete the flespi token (by hand).
-- **No simulators** (agreed 1 Dec 2026): test with the real unit. The HTTP device endpoints (`/boarding/authenticate`, `/tracking/update`) are open and only the deprecated simulators called them: close or remove them (security).
+- **No simulators** (agreed 1 Dec 2026): test with the real unit. The HTTP device endpoints (`/boarding/authenticate`, `/tracking/update`) now need the `x-device-key` header (`DEVICE_API_KEY`, 2 Dec 2026); only the deprecated simulators call them and don't send it. Remove the routes when the simulators go.
 
 ### 9.2 Contract
 **In use now (agreed 1 Dec 2026, naive reader):** `<code>` = the unit's `device_code` (e.g. `taptrace-01`). QoS 1.
@@ -505,9 +506,11 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - [ ] Map location and coordinates (2 Dec, committed as `e57d3f4`; **deploy not confirmed**): website, app and dashboard maps can show the user's own position (blue dot, only after the locate button or an earlier yes), say "You're off campus" with the distance, warn with the reason when permission is refused (app also handles "don't ask again" and phone location off), show coordinates and distance from you on vehicles, and list vehicles that are off campus (outside the fence) or have no GPS fix yet instead of losing them. Also fixed: the app dropped running trips that had no GPS fix when it loaded the roster. Tested locally: website in headless Chromium with a stub API and a faked position (denied, on campus, off campus, vehicle card); app `flutter analyze` clean and 32 tests pass (9 new, fake phone location); website and dashboard type-check and lint. **Not checked:** a real phone and real GPS, the dashboard in a browser (needs a login), the real Android permission dialog, deploy. `dart format` also re-wrapped about 45 lines of old code in `live_map_screen.dart`.
 - [ ] App "Add Transit Credit" opens the website top-up (2 Dec, committed as `7d33e5c` and pushed; **deploy not confirmed**): the app opens `/topup?username=…&email=…&from=app` in the browser; the page fills the account (as `@username`) and receipt email, removes them from the address bar, and after payment shows "Back to MovIO" (`movio://topup`, declared in AndroidManifest); the app re-reads the balance when it returns to the front. Checked: website type-check and lint, and in headless Chromium the fields are filled from the link. **Not checked:** the address-bar clean-up, the Back button, `flutter pub get` / `flutter analyze` (new `url_launcher`; the engineer runs installs), a real phone, a real Paystack payment. The site URL `https://movioapp.vercel.app` is the app's default; override with `--dart-define=WEB_BASE_URL=`.
 
+- [ ] **Finish-line plan (`docs/plans/finish-line.md`), step B1 done on branch `finish-line`, not merged, not deployed (2 Dec).** The two HTTP device endpoints need `x-device-key`; `trip:passengers` no longer carries `student_name`; `authenticateBoarding()` does the open-event check, balance check and charge in one transaction with the wallet row locked (two simultaneous taps charge once). Tested locally on a throwaway Postgres (test plan §28: 401/200/201 by key and environment, socket payload, concurrent taps). **Not checked:** Supabase, Render, the real reader, the dashboard/website/app with the new payload (their code was read, not run). No SQL migration. Next: B2.
 - [ ] Dashboard layout, off-campus wording, map rotation (2 Dec; `ab7952b`, `60a6dd9`, `e4d52aa`, `d628173`, all pushed; **deploy and phone checks not confirmed**): Control Room panel and left sidebar can be hidden, "All vehicles" moved into the panel, "Campus" map button removed, the map follows its container's size (so hiding a panel redraws it), two-initial avatar (§8). All four off-campus messages now read "You're off campus · X from the campus premises" (dashboard, website, app notice and chip). The app's live map rotates with two fingers (pins stay upright) and the app is locked to portrait. Checked: dashboard and website type-check and lint; Dart files parse and are formatted. **Not checked:** the dashboard in a browser (panel and sidebar toggles, map redraw, "All vehicles"), `flutter analyze` / `flutter test` for these changes, rotation and the portrait lock on a real phone.
 
 ## 16. Open items (don't assume answers)
+- **`DEVICE_API_KEY`:** after merging B1, leave it unset on Render (the endpoints stay closed, which is intended) unless something must call them. One shared key, not per unit.
 - **Admin modules, before pushing:** run `backend/db/migrations/2026-12-01_admin_modules.sql` on Supabase (`docs/DEPLOYMENT.md` §4.2).
 - **Field-test GPS spot is off campus (decided 2 Dec 2026):** the fence is the definition of campus, so any position outside it is **off campus** and the fence is not widened. 7.2884 N, 5.1505 E is 52 m south of it. A vehicle there is not drawn on the website or app; it is listed under "Off campus right now" with its coordinates (the dashboard names it in a chip). To show a vehicle on the map during a demo, test inside the fence (south edge 7.28887).
 - **Fuel figures:** the Sustainability estimates stay blank until an admin types real figures (with their source). None are defaulted.

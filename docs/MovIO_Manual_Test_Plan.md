@@ -511,3 +511,20 @@ Website `/live`, the app's live map and the dashboard Control Room map. "Local" 
 | MAPLOC-13 | App, live feed disconnected (airplane mode on, then off) | Tap locate while the "Live tracking disconnected" banner shows | Locate button works (it sits bottom right, clear of the banners) | | |
 | MAPLOC-14 | Dashboard, signed in | Control Room → My location (allow, deny, off campus) | Same three outcomes as the website; vehicle tooltip and trip detail show coordinates | | |
 | MAPLOC-15 | Real reader outdoors at the field-test spot (7.2884 N, 5.1505 E) | Start a trip, open `/live` and the app | Vehicle is not drawn (off campus: outside the fence) but listed as off campus with its coordinates; dashboard names it | | |
+
+## 28. Device key, passenger broadcast, concurrent taps (2 Dec 2026, plan step B1)
+
+Local means: backend built with `yarn build` and run on a throwaway Postgres (schema.sql loaded), checks made with a throwaway script that calls the HTTP endpoints and listens on a Socket.io client. Not run against Supabase, Render or the real reader.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| DEVKEY-01 | `DEVICE_API_KEY` set | POST `/boarding/authenticate` and POST `/tracking/update` with no `x-device-key` header, then with a wrong key (also a longer wrong one) | 401 each time; no credit charged | Local, 2 Dec: 401 on all four | Pass (local) |
+| DEVKEY-02 | `DEVICE_API_KEY` set | Both endpoints with the right `x-device-key` | `/boarding/authenticate` 200 (tap-in), `/tracking/update` 201 | Local, 2 Dec | Pass (local) |
+| DEVKEY-03 | `DEVICE_API_KEY` unset, `NODE_ENV` not production | Both endpoints with no header | 200 / 201 (open for local work); start-up log warns | Local, 2 Dec | Pass (local) |
+| DEVKEY-04 | `DEVICE_API_KEY` unset, `NODE_ENV=production` | Both endpoints, with no header and with any header | 401 each time; nothing charged; start-up log says they refuse every request | Local, 2 Dec | Pass (local) |
+| DEVKEY-05 | Deployed backend, key unset on Render | `curl` POST `/boarding/authenticate` (DEPLOYMENT.md §6) | 401 | | |
+| LIVE-10 | Socket client connected, trip active | Student taps in (HTTP endpoint with key) | `trip:passengers` arrives with `trip_id`, `passenger_count`, `action` and **no `student_name`** | Local, 2 Dec: `{"trip_id":…,"passenger_count":1,"action":"tap_in"}` | Pass (local) |
+| LIVE-11 | Dashboard, website and app open on an active trip | Tap a card on the real reader | Occupancy count updates on all three (they only read `trip_id` and `passenger_count`) | Not checked: code read only | |
+| BOARD-08 | Card with 1 credit, active trip | Send two taps for the same card and trip at the same moment | One of them is tap-in, the other tap-out; exactly one credit charged, one boarding row, balance never below 0 | Local, 2 Dec: `tap_in,tap_out`, balance 1 → 0, 1 charge, 1 row | Pass (local) |
+| BOARD-09 | Card with 5 credits, nobody aboard | Five taps at the same moment | Results alternate in/out, charges equal the tap-ins, at most one open boarding row | Local, 2 Dec: `tap_in,tap_out,tap_in,tap_out,tap_in`, 3 charges, 1 open row. The same test on the old code left 3 open rows for one student (the race this fixes) | Pass (local) |
+| BOARD-10 | Card with 0 credits | Tap | `insufficient_credits`, nothing written | Local, 2 Dec | Pass (local) |
