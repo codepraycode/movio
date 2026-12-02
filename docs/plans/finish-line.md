@@ -1,7 +1,7 @@
 # Plan: TapTrace self-registration, card enrolment, health and remote checks on the dashboard, reader robustness
 
-Status: **approved 1 Dec 2026** (engineer); **revised 2 Dec**: unit health on the dashboard + remote checks from the dashboard (§2 B5–B6, §3 F4); card enrolment from the dashboard (B7, F4 `enrol`). Lives at `docs/plans/finish-line.md` (so cloud sessions can read it) and `.plan/finish-line.md`.
-Scope: firmware, backend, and the dashboard pages for B5–B7. Starting point: `origin/main` at `d8aadca`.
+Status: **approved 1 Dec 2026** (engineer); **revised 2 Dec**: unit health on the dashboard + remote checks from the dashboard (§2 B5–B6, §3 F4); card enrolment from the dashboard (B7, F4 `enrol`); TapTrace-first fleet view and "ready" units (B8). Lives at `docs/plans/finish-line.md` (so cloud sessions can read it) and `.plan/finish-line.md`.
+Scope: firmware, backend, and the dashboard pages for B5–B8. Starting point: `origin/main` at `ab7952b`.
 The PN532 crash fix is in (`01c0165`, confirmed working on the bench 2 Dec).
 Follow `CLAUDE.md` (no AI attribution, the engineer commits, verified claims only, readable code).
 
@@ -14,7 +14,7 @@ Follow `CLAUDE.md` (no AI attribution, the engineer commits, verified claims onl
 - Tokens never in code, logs, serial output or chat.
 
 **Where each step runs**
-- **Cloud session (claude.ai/code):** B1, B2, B7, B5, B6, B3, B4 and the dashboard pages. Tests use a throwaway
+- **Cloud session (claude.ai/code):** B1, B2, B8, B7, B5, B6, B3, B4 and the dashboard pages. Tests use a throwaway
   Postgres and a local MQTT broker inside the session; never the live Supabase, Render or flespi.
 - **Laptop (Claude Code + PlatformIO):** F1–F5 (the cloud's default network blocks PlatformIO downloads, and only the
   laptop can reach the ESP32). Bench tests T1–T9 are the engineer's.
@@ -36,7 +36,7 @@ Follow `CLAUDE.md` (no AI attribution, the engineer commits, verified claims onl
 | `events` | reader → backend | no | 1 | CSV `EVENT,uid,trip,lat,lng,sats,uptime_ms,ts` (8th field new: unix seconds from network time, `0` if unknown; the backend still accepts 7 fields) |
 | `status` | reader → backend | no | 1 | `{"id","mac","imei","iccid","fw"}` on every connect (exists) |
 | `health` | reader → backend | no | 0 | every 60 s and right after connect: `{"up":s,"csq":n,"fix":0/1,"sats":n,"hdop":x,"nfc":checks per 10 s,"q":queue,"trip":0/1,"rst":"last reset","bo":brownouts,"mode":"normal"\|"gps"\|"nfc"}` (about 150 bytes; roughly 10–25 KB/hour with network overhead, to be measured) |
-| `config` | backend → reader | **yes** | 1 | `{"v":1,"status":"waiting"\|"registered"\|"removed","vehicle":"FUTA-001","loc_s":5}`, under 200 bytes. **Replaces `reply`** |
+| `config` | backend → reader | **yes** | 1 | `{"v":1,"status":"waiting"\|"registered"\|"removed","ready":true\|false,"vehicle":"FUTA-001","loc_s":5}`, under 200 bytes. `ready` = registered + a vehicle + that vehicle has a driver (B8). **Replaces `reply`** |
 | `cmd` | backend (dashboard) / operator → reader | no | 1 | text `<id> <command> [args]`, e.g. `7 gps 10`. `<id>` = the command's database id |
 | `diag` | reader → operator | no | 0 | text lines `<id> <text>`; `<id> ok`, `<id> err <why>`; unsolicited lines use id `-` |
 
@@ -65,13 +65,33 @@ the change happened while the reader was offline.
 ### B2. Config publisher (S–M)
 - New `publishConfig(deviceCode)` in the bridge: builds the `config` JSON from the device row (+ vehicle plate,
   `loc_s` = 5 for now) and publishes it **retained**, QoS 1.
-- Call it: after a `status` message (instead of `notifyUnit`), after register, update (vehicle change) and remove.
+- Call it: after a `status` message (instead of `notifyUnit`), after register, update (vehicle change) and remove, and
+  when a vehicle's driver changes or the vehicle is deactivated (its unit's `ready` changes).
 - Remove `notifyUnit` and the `reply` topic. `handleMessage` ignores `config`, `cmd` and `diag` (our own or the
   operator's traffic comes back on `movio/taptrace/+/+`).
 - Write the token-rule table (§1) into `CLAUDE.md` §9.5 and `docs/DEPLOYMENT.md`.
 - Test (throwaway Postgres + local broker, as in the 1 Dec bridge test): a subscriber that connects **after** a
   register still receives `registered`; remove → `removed`; vehicle change → new plate; records from a
   waiting/removed unit are ignored.
+
+### B8. TapTrace-first fleet (M)
+The **TapTrace unit** is what MovIO tracks. A vehicle and its driver are settings attached to a unit on the dashboard
+(Vehicles, Driver Assignment, TapTrace Units).
+- **Ready** (computed, never stored) = unit `registered` + assigned to an **active** vehicle + that vehicle has a driver.
+  API returns `ready` and `missing: ["vehicle"|"driver"]`.
+- **Trips need a ready unit.** The bridge starts a trip only for a ready unit; otherwise it logs what is missing and
+  starts nothing. Firmware 12 also refuses the trip button while `config.ready` is false (red + long beep): the unit's
+  own state, not a verdict on any card.
+- **"All vehicles"** (Control Room panel, map, fit button) = units that are **on a trip** or **ready**. Each entry is the
+  unit code first, then plate and driver, with its state (On trip / Ready) and last position if any. Units that are not
+  ready don't appear there; the TapTrace Units page shows them with "Needs a vehicle" / "Needs a driver".
+- `GET /admin/fleet` → `[{device_code, state: "on_trip"|"ready", vehicle {id, plate}, driver {id, name}, trip_id?,
+  last_position?, last_seen, online?}]`; the Control Room uses it instead of building the list from trips. Live updates
+  reuse the existing trip/location socket events; refetch on `trip:started` / `trip:ended`.
+- Public views (website live map, student app) are unchanged: they show units on a trip only, by plate, no driver names.
+- Test: unit without vehicle → not in fleet, trip start ignored with "needs a vehicle"; vehicle without driver → "needs a
+  driver"; assign both → appears as Ready and `config` republished with `ready:true`; start trip → On trip; end → Ready.
+- Report note (`CLAUDE.md` §14): the system is organised around TapTrace units; vehicles and drivers are attached to units.
 
 ### B5. Unit health and "online" (M)
 - Bridge: accept `health` (validate like `status`; ignore unknown fields). Save the latest in `taptrace_devices.health JSONB`
@@ -168,9 +188,10 @@ Files: `main.cpp` (setup/loop), `nfc.*` (PN532, presence, tuning, self-heal), `f
 - Check on the bench: the exact `+SMSUB` format and the payload limit on our SIM7070G (the manual is for a sister module).
 
 ### F3. Registration state (M)
-- Parse `config` with ArduinoJson; save `status`, `vehicle`, `loc_s` in Preferences (namespace `cfg`).
+- Parse `config` with ArduinoJson; save `status`, `ready`, `vehicle`, `loc_s` in Preferences (namespace `cfg`).
   Never received → `waiting`.
-- `registered`: works as now; `loc_s` sets the location interval.
+- `registered`: works as now; `loc_s` sets the location interval. If `ready` is false, the trip button gives red +
+  long beep and no `TRIP_START` is queued (taps are still sent, e.g. for card enrolment).
 - `waiting` / `removed` ("out of service"): taps give **red + long beep**, nothing queued; trip button ignored (same
   sound); white LED two short blinks every 2 s. `status` is still sent on every connect. Leaving `registered` ends a
   running trip locally.
@@ -220,7 +241,7 @@ full, lines are dropped (counted, reported in `status`).
 | # | Do | Expect |
 | --- | --- | --- |
 | T1 | Flash 12, unit not yet registered | Dashboard: **Waiting** with MAC/IMEI/ICCID/fw; tap → red + long beep |
-| T2 | Register on the dashboard | Within seconds, no restart: taps green; trip works; live map shows it |
+| T2 | Register on the dashboard, no vehicle yet; then assign a vehicle with a driver | Not ready: trip button → red; after assigning, within seconds: trip works, unit appears in All vehicles as Ready, then On trip |
 | T3 | Remove | `removed` arrives; tap → red; restart → still removed |
 | T4 | Register, then restart with the LTE antenna unplugged | Starts as registered (from flash) |
 | T5 | Watch the unit on the dashboard, then unplug the SIM board's power | **Online** with signal, GPS, NFC; then **offline** within 3 min, buttons disabled |
@@ -234,7 +255,7 @@ full, lines are dropped (counted, reported in `status`).
 ## 4. Order
 
 B1 → B2 (engineer: update the flespi token rules in §1 **before merging B2**, or its `config` publishes are refused) →
-**B7 with firmware 11** → T5c (cards can be linked from here on) →
+B8 → **B7 with firmware 11** → T5c (cards can be linked from here on) →
 F1 → F2 → F3 → T1–T4 → B5 + F4 health → T5 → B6 + F4 checks (incl. `enrol`) → T5b → T5c again on firmware 12 →
 B4 (laptop console, optional) → B3 → F5 → T6–T9.
 Update `CLAUDE.md` §6, §9, §15 and the report log as each step lands.
