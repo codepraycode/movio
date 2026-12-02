@@ -15,7 +15,7 @@
 set -euo pipefail
 cd "$(dirname "$0")" # always run from the mobile/ dir, wherever it's invoked
 
-API_URL="${MOVIO_API_URL:-https://movio-backend-o9ls.onrender.com/api/v1}"
+API_URL="${MOVIO_API_URL:-https://movio-backend-o1o3.onrender.com/api/v1}"
 API_URL="${API_URL%/}"                          # drop a trailing slash
 API_URL="${API_URL%/api/v1}/api/v1"             # the app needs /api/v1; add it if left off
 APK="build/app/outputs/flutter-apk/app-release.apk"
