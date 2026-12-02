@@ -730,8 +730,8 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         return _LocationNoticeData(
           title: "You're off campus",
           body:
-              'About ${formatDistance(distanceToCampusMeters(me.point))} '
-              'from the FUTA map. Live vehicles are shown on campus.',
+              '${formatDistance(distanceToCampusMeters(me.point))} '
+              'from the campus premises. Live vehicles are shown on campus.',
           warn: true,
         );
       case LocationStatus.denied:

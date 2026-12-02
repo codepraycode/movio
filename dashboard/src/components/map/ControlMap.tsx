@@ -108,9 +108,9 @@ export function ControlMap({
         notice = "Couldn't work out where you are. Check that location is turned on, then try again."
     else if (me.status === 'unsupported') notice = "This browser can't share your location."
     else if (me.status === 'ready' && me.position && !meOnCampus)
-        notice = `You're off campus, about ${formatDistance(
+        notice = `You're off campus · ${formatDistance(
             distanceToCampusMetres(me.position.lat, me.position.lng)
-        )} from the campus map.`
+        )} from the campus premises.`
 
     // Fit all vehicles when the panel's "All vehicles" button is pressed, and at no
     // other time: new positions must not move the camera.

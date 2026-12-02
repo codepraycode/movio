@@ -498,7 +498,7 @@ function LocationNotice({
         tone = 'warn'
     } else if (status === 'ready' && position && !isOnCampus(position.lat, position.lng)) {
         const away = formatDistance(distanceToCampusMetres(position.lat, position.lng))
-        text = `You're off campus, about ${away} from the FUTA map.`
+        text = `You're off campus · ${away} from the campus premises.`
         tone = 'warn'
     }
     if (!text) return null
