@@ -543,7 +543,7 @@ function MeLine({ me }: { me: UserPosition }) {
                 <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-white bg-blue-600 shadow-sm ring-1 ring-blue-600/30" />
                 {onCampus
                     ? "You're on campus"
-                    : `You're off campus · ${formatDistance(distanceToCampusMetres(me.lat, me.lng))} from the map`}
+                    : `You're off campus · ${formatDistance(distanceToCampusMetres(me.lat, me.lng))} from the campus premises`}
             </p>
             <p className="mt-0.5 font-mono text-neutral-500">
                 {formatCoords(me.lat, me.lng)} · ±{Math.round(me.accuracy)} m

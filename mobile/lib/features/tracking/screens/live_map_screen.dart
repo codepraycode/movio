@@ -1235,7 +1235,7 @@ class _SummaryBar extends StatelessWidget {
                         ? "You're on campus"
                         : "You're off campus · "
                               '${formatDistance(distanceToCampusMeters(me!.point))} '
-                              'from the map',
+                              'from the campus premises',
                     style: AppTypography.label,
                   ),
                 ),
