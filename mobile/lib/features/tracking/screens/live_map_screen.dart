@@ -586,10 +586,10 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         // Hard fence: the entire visible area is kept inside FUTA — this is a
         // campus map, not a world map, so Akure/Ondo beyond it is unreachable.
         cameraConstraint: CameraConstraint.contain(bounds: _futaBounds),
-        // Pan + pinch/double-tap zoom stay enabled; rotation is disabled so
-        // the campus keeps one fixed orientation.
+        // Pan, pinch/double-tap zoom and two-finger rotation are all enabled.
+        // The pins below counter-rotate (`rotate: true`) so they stay upright.
         interactionOptions: const InteractionOptions(
-          flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+          flags: InteractiveFlag.all,
         ),
         backgroundColor: AppColors.lineSoft,
         onTap: (_, _) => _deselect(),
@@ -635,6 +635,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
                 point: _me!.point,
                 width: 20,
                 height: 20,
+                rotate: true, // stays upright when the map is turned
                 child: Container(
                   decoration: BoxDecoration(
                     color: _userBlue,
@@ -665,6 +666,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
                       point: track.positionAt(now),
                       width: 78,
                       height: 78,
+                      rotate: true, // stays upright when the map is turned
                       child: _VehiclePin(
                         type: track.meta.vehicleType,
                         freshness: freshnessOf(track.lastUpdateAt, now),
