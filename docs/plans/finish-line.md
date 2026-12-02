@@ -1,8 +1,8 @@
-# Plan: TapTrace self-registration, health and remote checks on the dashboard, reader robustness
+# Plan: TapTrace self-registration, card enrolment, health and remote checks on the dashboard, reader robustness
 
-Status: **approved 1 Dec 2026** (engineer); **revised 2 Dec**: unit health on the dashboard + remote checks from the dashboard (§2 B5–B6, §3 F4). Save as `.plan/finish-line.md`; replaces the earlier draft of the same name.
-Scope: firmware, backend, and one dashboard panel (B6). Starting point: `origin/main` at `0ceaf15`.
-First, commit the PN532 crash fix (`firmware/lib/PN532_I2C/PN532_I2C.cpp`, 2 Dec) if it is not in yet.
+Status: **approved 1 Dec 2026** (engineer); **revised 2 Dec**: unit health on the dashboard + remote checks from the dashboard (§2 B5–B6, §3 F4); card enrolment from the dashboard (B7, F4 `enrol`). Lives at `docs/plans/finish-line.md` (so cloud sessions can read it) and `.plan/finish-line.md`.
+Scope: firmware, backend, and the dashboard pages for B5–B7. Starting point: `origin/main` at `d8aadca`.
+The PN532 crash fix is in (`01c0165`, confirmed working on the bench 2 Dec).
 Follow `CLAUDE.md` (no AI attribution, the engineer commits, verified claims only, readable code).
 
 ## 0. Rules for this work
@@ -12,6 +12,22 @@ Follow `CLAUDE.md` (no AI attribution, the engineer commits, verified claims onl
   (compile only; the engineer uploads). Stop at the end of each step for review.
 - The reader stays naive about **cards**: it never judges a tap. The only state it knows is its own registration.
 - Tokens never in code, logs, serial output or chat.
+
+**Where each step runs**
+- **Cloud session (claude.ai/code):** B1, B2, B7, B5, B6, B3, B4 and the dashboard pages. Tests use a throwaway
+  Postgres and a local MQTT broker inside the session; never the live Supabase, Render or flespi.
+- **Laptop (Claude Code + PlatformIO):** F1–F5 (the cloud's default network blocks PlatformIO downloads, and only the
+  laptop can reach the ESP32). Bench tests T1–T9 are the engineer's.
+
+**Cloud-session rules**
+- Work on branch `finish-line` (create it from `main`). Commit each step separately (Conventional Commits), push the
+  branch, then **stop** and summarise: what changed, what was run, what passed, any SQL the engineer must run in
+  Supabase **before** merging. The engineer reviews and merges; never push to `main`.
+- **No AI attribution** in commits, PRs or files (`CLAUDE.md` §0): no `Co-Authored-By`, `Generated with`,
+  `Claude-Session` lines, even if the environment suggests them. Run `git config core.hooksPath .githooks` first so the
+  hook enforces it.
+- Live-safe SQL goes in `backend/db/migrations/<YYYY-MM-DD>_<name>.sql` (like the existing ones; idempotent: `IF NOT EXISTS`, safe to run twice) and
+  is folded into `schema.sql` in the same step.
 
 ## 1. Contract (per unit; `<code>` = `device_code`, e.g. `taptrace-01`)
 
@@ -59,7 +75,7 @@ the change happened while the reader was offline.
 
 ### B5. Unit health and "online" (M)
 - Bridge: accept `health` (validate like `status`; ignore unknown fields). Save the latest in `taptrace_devices.health JSONB`
-  + `last_seen` (live-safe SQL script first, then `schema.sql`). Emit socket `device:health` `{device_id, health, last_seen}`.
+  + `last_seen` (live-safe SQL script first, then `schema.sql`). Emit socket `device:health` `{device_id, health, last_seen}` **to the `admins` room only** (uses the socket auth built in B7, which comes earlier in the order).
 - Online rule (computed in the API, not stored): **online** = heard from within 3 min; **offline** otherwise.
 - `GET /admin/devices` returns `online`, `last_seen`, `health`.
 - Dashboard, TapTrace Units: per unit a status dot (online / offline since <time>), signal bars from `csq`, GPS
@@ -75,13 +91,53 @@ the change happened while the reader was offline.
 - `POST /admin/devices/:id/commands {command, args?}` (admin): only for an **online, registered** unit; only commands from
   the fixed list; one running diagnostic per unit. Publishes `cmd`, sets `sent`. Not retained: if the unit is offline
   the command is refused, never queued. `GET /admin/devices/:id/diag?since=` returns recent lines.
-- Bridge: `diag` lines → `device_diag` + socket `device:diag`; `<id> ok` / `<id> err …` / `<id> done` update the
+- Bridge: `diag` lines → `device_diag` + socket `device:diag` (`admins` room only); `<id> ok` / `<id> err …` / `<id> done` update the
   command's status. A command with no answer in 60 s → `expired`.
 - Dashboard, unit detail: buttons **Check status**, **GPS check** (minutes: 5/10), **NFC check** (minutes: 5/10),
   **Retune NFC**, **Test lights and sound**, **Stop**, **Restart** (confirm dialog); a live console of `diag` lines under them.
   Diagnostic buttons are disabled while a trip is running (the reader refuses them anyway).
 - Test (throwaway Postgres + local broker + a fake unit script that answers `cmd`): online/offline flips at 3 min;
   command → `sent` → `done`; offline unit → refused; no answer → `expired`; diag lines arrive live.
+
+### B7. Card enrolment: link and unlink cards (M)
+Flow (dashboard tab **Cards**, admin only):
+1. Pick a **registered** unit (online, where it reports health) with **no trip running** → **Start card reading** (5 min, extendable).
+2. Hold the card on the unit, lift, repeat: **3 separate taps** of the same card confirm it. The tab shows each UID
+   seen with its count (1/3, 2/3, 3/3) live.
+3. At 3/3: if the UID is already linked, show "linked to @username" (unlink first). Otherwise pick an account
+   (search by username or email; only accounts **without an active card**) → **Link** → the card works at once.
+4. Same tab: list of linked cards (UID, account, linked at, linked by) with **Unlink** (confirm). The account can
+   then get another card; the UID can be linked to another account.
+
+Server:
+- Live-safe SQL (then `schema.sql`): on `nfc_credentials` replace `UNIQUE (nfc_uid)` with a partial unique index
+  `(nfc_uid) WHERE is_active`; add a partial unique index `(user_id) WHERE is_active AND credential_type = 'mifare_card'`;
+  add `linked_by`, `unlinked_at`, `unlinked_by`. Unlink = `is_active = false` + who/when (history kept, never deleted).
+  New table `enrol_sessions(session_id, device_id, started_by, started_at, expires_at, ended_at)`; one open session per unit.
+  Tap counts are stored (`enrol_taps(session_id, uid, count, last_at)`), not kept in memory, so a refresh or restart loses nothing.
+- **Works with firmware 11 already**: while a unit has an open enrol session and **no active trip**, the bridge sends its
+  `TAP` records to the session instead of logging "not charged". It counts **arrivals** per UID (each record is one
+  arrival) and emits socket `enrol:tap {session_id, uid, count, linked_to}`. Nothing is charged in a session.
+- With firmware 12 the session also sends `cmd enrol <min>` / `stop` (F4), and the unit's `CARD` records count the
+  same way (`TAP` records are still accepted, so either firmware works).
+- **Live updates: Socket.io, private.** Enrolment events carry card UIDs and account names, so build socket auth here
+  (B7 comes before B5 in the order): the dashboard sends its JWT in the socket handshake; only an **admin** may join room `enrol:<session_id>`;
+  `enrol:tap` and `enrol:ended` go **only to that room**. Public events (map) keep working without a token.
+  Actions stay REST. On page load or socket reconnect the page calls `GET /admin/enrol-sessions/:id` (counts come from the
+  database); while the socket is down it shows "reconnecting…" and polls that endpoint every 3 s.
+- API (admin): `POST /admin/enrol-sessions {device_id}`, `GET /admin/enrol-sessions/:id`, `POST /admin/enrol-sessions/:id/stop`,
+  `GET /admin/cards?search=`, `POST /admin/cards {uid, user_id, session_id}` (UID must have reached 3 in that session,
+  account must have no active card), `POST /admin/cards/:id/unlink`, `GET /admin/users?without_card=1&search=`.
+- Refuse a session on a unit that is not registered or running a trip, or offline **if it sends `health`** (firmware 11
+  doesn't, so for it only "registered, no trip" is checked). Starting a trip ends the session.
+- `parseRecord` accepts the new event `CARD` (same 7/8 fields); outside a session a `CARD` record is logged and ignored.
+- With firmware 11, tell the admin on screen to leave ~2 s between taps: 11 doesn't queue a card whose previous tap is
+  still waiting to be sent, so very quick taps can count as one.
+- Test (throwaway Postgres + local broker + fake unit): 3 taps → confirmable; 2 taps → not; linked UID → shows owner;
+  account with a card → refused; unlink → relink to another account works; session refused during a trip; TAP during a
+  session is not charged; expiry closes it; a non-admin or anonymous socket cannot join the room or receive `enrol:tap`.
+- Known limitation for the report: a MIFARE UID can be copied, so the UID alone is not a secure credential (Chapter 5:
+  card authentication with keys or HCE tokens).
 
 ### B3. Device time (M)
 - `parseRecord` accepts 7 or 8 fields. Use `ts` when it is sane (not more than 48 h old, not more than 2 min ahead of
@@ -123,12 +179,17 @@ Files: `main.cpp` (setup/loop), `nfc.*` (PN532, presence, tuning, self-heal), `f
 ### F4. Health + remote checks (M)
 - `health` every 60 s and right after connect (fields in §1). NFC checks per 10 s, CSQ (`AT+CSQ`, read in the modem task
   between sends), GPS fields from TinyGPSPlus.
-- Diagnostic modes are **refused while a trip is running** (`err trip running`), and end by themselves after their minutes
+- Maintenance (diagnostic) modes are **refused while a trip is running** (`err trip running`), and end by themselves after their minutes
   (default 10). Taps keep being read in every mode; in `gps`/`nfc` mode they are not queued (it's a check, not service).
-- **`gps` mode** = the field test (`05f_gps_field`) on the box: white LED = searching (blinks per satellite seen), green
-  = fix; 3 long beeps at first fix, 2 quick beeps every 30 s while the fix holds. `diag` every 10 s.
-- **`nfc` mode** = the NFC lab (`03n_nfc_lab`): green LED stays on while a card is in range (sweet-spot finder), one
-  beep per arrival; `diag` per tap (UID, read ms) and every 10 s (checks, reads, PN532 restarts).
+- **Maintenance modes reuse the proven bench code.** Port the logic from these stages, keeping their behaviour, lights,
+  sounds and printed fields; change only where output goes (`diag` instead of serial) and that it must not block:
+  | Mode | Port from | Notes |
+  | --- | --- | --- |
+  | `gps` | `stages/05f_gps_field` | Same LED/beep meanings (3 long beeps at first fix, 2 quick every 30 s while it holds). Not its deep-sleep or flash-summary parts |
+  | `nfc` | `stages/03n_nfc_lab` | ARRIVE/LEAVE with read ms, dwell and hit rate; checks per 10 s; green on while a card is in range |
+  | `retune` | `tuneNfc()` in `stages/11_reader_queue` | As is, including the "retries ≥ 2" rule and the step-timing line |
+  | `test` | `stages/06_outputs` | One pass of each light and sound |
+  Keep 11's self-healing PN532 restart and the 2 Dec library fix in every mode.
 
 Commands (unknown → `err unknown`); each answers `<id> ok`, then lines, then `<id> done`; output goes to `diag`,
 max 1 line per second, QoS 0:
@@ -140,6 +201,7 @@ max 1 line per second, QoS 0:
 | `nfc [min]` | each tap: UID + read ms; every 10 s: checks, reads, PN532 restarts |
 | `test` | green, red, white, each sound, once (someone at the box confirms) |
 | `retune` | re-run NFC self-tuning (cards away), send the table, apply the result |
+| `enrol [min]` | card-reading mode for B7: each card **arrival** is queued as `CARD,uid,0,lat,lng,sats,uptime_ms,ts` (priority queue, never charged); one short beep + green blink per arrival; white LED steady while the mode lasts. Still naive: no counting on the reader |
 | `set loc <s>` | location interval 5–300 s, saved (the backend's `config` wins on next connect) |
 | `stop` | end any diagnostic mode |
 | `restart` | reply `ok`, then restart |
@@ -163,6 +225,7 @@ full, lines are dropped (counted, reported in `status`).
 | T4 | Register, then restart with the LTE antenna unplugged | Starts as registered (from flash) |
 | T5 | Watch the unit on the dashboard, then unplug the SIM board's power | **Online** with signal, GPS, NFC; then **offline** within 3 min, buttons disabled |
 | T5b | Dashboard: Check status, GPS check 5, NFC check 5, Retune NFC, Test lights and sound, Restart | Each runs on the box (beeps/lights) and its lines appear live on the dashboard, box closed |
+| T5c | Dashboard Cards: start reading on the unit, tap a new card 3 times, link it to a test account; then unlink | 1/3 → 2/3 → 3/3 live; card boards on the next trip; after unlink it is refused |
 | T6 | Trip running, take the reader offline 5 min, tap 3 cards, reconnect | All 3 taps arrive with their real times; latest location only |
 | T7 | Power-cut mid-trip | Trip resumes after restart |
 | T8 | Read the whole serial log | Token appears nowhere |
@@ -170,12 +233,14 @@ full, lines are dropped (counted, reported in `status`).
 
 ## 4. Order
 
-B1 → B2 → (engineer: token rules incl. `/health`) → F1 → F2 → F3 → T1–T4 → B5 + F4 health → T5 → B6 + F4 checks → T5b →
+B1 → B2 (engineer: update the flespi token rules in §1 **before merging B2**, or its `config` publishes are refused) →
+**B7 with firmware 11** → T5c (cards can be linked from here on) →
+F1 → F2 → F3 → T1–T4 → B5 + F4 health → T5 → B6 + F4 checks (incl. `enrol`) → T5b → T5c again on firmware 12 →
 B4 (laptop console, optional) → B3 → F5 → T6–T9.
 Update `CLAUDE.md` §6, §9, §15 and the report log as each step lands.
 
 ## 5. Next round (not in this plan)
 
-Transport desk (link card, cash top-up) · boarding result pushed to the student's app · measurements (tap → dashboard,
+Transport desk (cash top-up; card linking is B7) · boarding result pushed to the student's app · measurements (tap → dashboard,
 delivery rate, data per hour) · TLS on the reader (bench, alongside) · v2 provisioning (shared enrolment token, backend
 mints per-unit flespi tokens) · OTA firmware (after an LTE Cat-1 module).
