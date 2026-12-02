@@ -414,8 +414,8 @@ The super admin is the account named by `SUPER_ADMIN_EMAIL`; only they add or re
 | ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
 |---|---|---|---|---|---|
 | ADM-01 | `SUPER_ADMIN_*` set, account missing | Start the backend | Account and wallet created; log says so; password not logged | Local, 1 Dec | Pass (local) |
-| ADM-02 | ADM-01 done | Restart; then restart with a new password | Unchanged; then old password refused and new one works | Local, 1 Dec | Pass (local) |
-| ADM-03 | Missing / short password, taken username, database down | Start the backend | Reason logged; server stays up; no account made | Local, 1 Dec | Pass (local) |
+| ADM-02 | ADM-01 done | Restart; then restart with a new password | Unchanged; then old password refused and new one works |  | |
+| ADM-03 | Missing / short password, taken username, database down | Start the backend | Reason logged; server stays up; no account made |  | |
 | ADM-04 | Super admin set | Sign up in the app with that email | 409 | Local, 1 Dec | Pass (local) |
 | ADM-05 | Super admin signed in | Dashboard → Admins → add an existing account's email | Listed as Admin; they can sign in | Local, 1 Dec | Pass (local) |
 | ADM-06 | — | Add an email with no account; add an admin twice | Clear message each time; nothing changes | Local, 1 Dec | Pass (local) |
@@ -463,3 +463,30 @@ The website top-up accepts a username (with or without "@"), a matric number or 
 | USR-10 | — | From one address: 10 unknown identifiers, then a real one; 60 successful lookups, then one more; 40 unknown at once | 11th is 429 with "Try again in N minutes"; 61st is 429; exactly 10 of the 40 answered; other addresses and payment verification unaffected; payment outages (500) not counted | Local, 1 Dec; window reopening checked on the limiter alone | Pass (local) |
 | USR-11 | Website pointed at the local backend, 390 px | Submit without a receipt email, with `a@b`, then a good one | Message shown each time; then the confirm step with the first name; no account email on the page; no sideways scroll | Local headless Chromium, 1 Dec | Pass (local) |
 | USR-12 | Deployed | On one network, try 11 unknown identifiers; then try a real one from another network (e.g. phone data) | 11th is refused; the other network works | | |
+
+---
+
+## 26. Admin modules (1 Dec 2026)
+
+Dashboard sidebar is Control Room, Fleet, Analytics, Sustainability, Settings. "Local" means run against a throwaway Postgres and Mosquitto, headless Chromium for the dashboard and website, Paystack stubbed: **not** on Supabase, Render, Vercel, the real reader, real Paystack or a phone. Run `backend/db/migrations/2026-12-01_admin_modules.sql` first on a real database.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| AMOD-01 | Migration run twice | Run `2026-12-01_admin_modules.sql` on the old schema, then again | No error either time; `system_settings` has one row | Local, 1 Dec | Pass (local) |
+| AMOD-02 | Admin signed in | Open each old URL (`/trips`, `/vehicles`, `/routes`, `/complaints`, `/ridership`, `/devices`, `/admins`) | Redirects to the matching new module |  | |
+| AMOD-03 | Active trip with passengers and a complaint | Control Room → Trips → open the trip | Map, passengers, route, destination and complaint shown; set route and end trip work | | |
+| AMOD-04 | Admin | Control Room → Routes → add route; click the map for origin, stops, destination; drag a pin; save | Each point has a label and coordinates; saved route reloads identically; missing label or bad coordinates are refused | Local, 1 Dec | Pass (local) |
+| AMOD-05 | — | Pan and zoom out on the dashboard maps | Map stays inside the campus fence like the website and app | Local, 1 Dec | Pass (local) |
+| AMOD-06 | Vehicle outside the fence | Open Control Room | Chip "Outside the campus map: <plate>" names it | Local, 1 Dec | Pass (local) |
+| AMOD-07 | Registered unit and vehicle with a default route | Send TRIP_START from the unit | Trip opens on the default route, driver is the vehicle's driver | Local, 1 Dec (MQTT) | Pass (local) |
+| AMOD-08 | Super admin and plain admin | Change a staff role; try as a plain admin; demote an assigned driver | Super admin succeeds; plain admin 403; assigned driver 409 | Local, 1 Dec | Pass (local) |
+| AMOD-09 | Super admin | Settings → set the fare to 250 and the repeat-tap window to 60 s | `GET /wallet/fare` returns 250; a repeat tap inside 60 s is ignored; plain admin cannot save | Local, 1 Dec | Pass (local) |
+| AMOD-10 | Fare 250, website `/topup` | Enter ₦600 | Page says 2 credits, ₦500 is charged; the amount sent to Paystack is 500 | Local, 1 Dec (Paystack stubbed) | Pass (local) |
+| AMOD-11 | Backend stopped | Open `/topup` | Fare error with retry; payment disabled; no guessed amount | Local, 1 Dec | Pass (local) |
+| AMOD-12 | Boardings and top-ups on several days | Analytics: switch period (7 / 30 days / all) | Numbers match a manual SQL count; rows with no recorded value are reported as such |  | |
+| AMOD-13 | No fuel figures saved | Sustainability | Measured figures shown; fuel and CO₂ blank with a prompt; nothing defaulted |  | |
+| AMOD-14 | Dashboard at 390 px | Open all five modules and the dialogs | No sideways page scroll; dialogs scroll inside | Local, 1 Dec | Pass (local) |
+| AMOD-15 | Real reader on a trip | Watch Control Room while moving | Marker moves live; passengers appear as cards are tapped | | |
+| AMOD-16 | Supabase and Render deployed | Run the migration; open every module; check Settings → System | All load; bridge and Paystack mode show correctly | | |
+| AMOD-17 | Admin ends a trip in the dashboard | Press the reader's trip button | Note what the reader does (it is not told; may need two presses) | | |
+

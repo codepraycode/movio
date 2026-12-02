@@ -53,6 +53,11 @@ Screens use roles, never raw hex. Light theme only: these are used outdoors and 
 State is never shown by colour alone: markers differ in fill and border, chips carry an icon and a
 word. Vehicle icons: bus, cab, keke.
 
+**Campus fence.** Every map is held to the campus: SW 7.28887, 5.10894; NE 7.31914, 5.15525
+(`maxBoundsViscosity` 1, minimum zoom = the whole fence fills the screen, maximum 19). It is written in
+three places; change them together: `dashboard/src/components/map/campus.ts`, website `LiveMap.tsx`,
+`mobile/lib/features/tracking/screens/live_map_screen.dart`.
+
 The thresholds are written in three places; change them together:
 `dashboard/src/lib/freshness.ts`, `website/src/lib/freshness.ts`,
 `mobile/lib/features/tracking/data/freshness.dart`.

@@ -34,7 +34,7 @@
 - **NFC tap-to-board** on a vehicle-mounted reader called **TapTrace**. Always use this name in code, docs and the report; never "Reader Device".
 - **Real-time GPS tracking** of shuttles: a live map in the student app, the dashboard and the public website.
 - A prepaid **Transit Credit** wallet: 1 credit = 1 boarding; Paystack top-up online, cash top-up at the transport desk.
-- An **admin dashboard**: fleet map, trips, vehicles, routes, drivers, complaints, ridership reports, and a **Sustainability panel**.
+- An **admin dashboard** with five modules: **Control Room** (live map, trips, routes, complaints), **Fleet** (TapTrace units, vehicles, drivers), **Analytics** (operations and finance), **Sustainability**, and **Settings**.
 
 **Context and evidence (already in the report; treat as real data):**
 - About 31,000 students and a 65-vehicle fleet (bus / cab / keke).
@@ -252,13 +252,21 @@ With the SIM board's USB plugged into the laptop, it appears as **six** `ttyUSB`
 | POST | `/trips/start`, `/trips/:id/end` | driver | One active trip per vehicle; only the starter can end |
 | GET | `/wallet`, `/wallet/transactions` | JWT | Own wallet |
 | POST | `/wallet/topup-cash` | transport_personnel | Cash top-up |
-| POST | `/wallet/topup-app/initiate`, `/verify` | — | Paystack top-up by username, matric or email (returns only a short name). `initiate` takes `{identifier, amount_naira, payer_email}`; Paystack gets the **payer's** email, never the account's. `@name` matches username only; other text with `@` email only; anything else username or matric; two matches = 409. `initiate` is rate limited per visitor: 10 refused (4xx) and 60 total per 15 min (429) |
+| POST | `/wallet/topup-app/initiate`, `/verify` | — | **Whole credits only** (charged `credits × fare`; the response says the amount). Paystack top-up by username, matric or email (returns only a short name). `initiate` takes `{identifier, amount_naira, payer_email}`; Paystack gets the **payer's** email, never the account's. `@name` matches username only; other text with `@` email only; anything else username or matric; two matches = 409. `initiate` is rate limited per visitor: 10 refused (4xx) and 60 total per 15 min (429) |
 | POST | `/complaints`, `/complaints/public` | JWT / — | Complaints; guest complaints and account-deletion requests |
-| GET/PATCH | `/admin/complaints[/:id]` | admin | |
-| GET | `/admin/reports/ridership?groupBy=route\|vehicle\|day` | admin | |
-| GET/POST/PATCH | `/admin/vehicles[/:id]`, `/admin/vehicles/:id/assign-driver` | admin | Vehicle CRUD (deactivate, no delete), assigned driver |
-| GET/POST/PATCH | `/admin/routes[/:id]`; GET `/routes` | admin / JWT | Routes with JSONB stops |
-| GET | `/admin/users?role=`, `/admin/trips` | admin | |
+| GET/PATCH | `/admin/complaints[/:id]` | admin | List includes the trip's plate, route and start time |
+| GET | `/admin/reports/ridership?groupBy=route\|vehicle\|day` | admin | Older report, kept; the dashboard now uses the three below |
+| GET | `/admin/reports/operations`, `/finance`, `/sustainability` (`?days=N\|all`) | admin | Analytics and Sustainability pages. Days are Africa/Lagos days. Finance uses `value_naira` recorded per credit transaction (older rows have none and are counted separately) |
+| GET/POST/PATCH | `/admin/vehicles[/:id]`, `/admin/vehicles/:id/assign-driver` | admin | Vehicle CRUD (deactivate, no delete), assigned driver, `default_route_id` (the route a TRIP_START from the reader gets) |
+| GET/POST/PATCH | `/admin/routes[/:id]`; GET `/routes` | admin / JWT | Routes with JSONB stops; origin, destination and every stop have a label and lat/lng (validated) |
+| GET | `/admin/users?role=&search=` | admin | |
+| PATCH | `/admin/users/:id/role` | **super admin** | Change a staff role; 409 if the account is a vehicle's assigned driver and is being demoted |
+| GET | `/admin/trips` | admin | Includes vehicle, route, driver, passenger count |
+| GET / PATCH | `/admin/trips/:id` | admin | Detail with passengers and complaints; PATCH sets the trip's route |
+| POST | `/admin/trips/:id/end` | admin | End a trip from the dashboard (the reader is not told, §16) |
+| GET | `/wallet/fare` | — | The fare in force: `system_settings.fare_naira`, else env `FARE_NAIRA`. The website reads it; no guessed fallback |
+| GET / PATCH | `/admin/settings` | admin / **super admin** | Fare, repeat-tap window, system status (bridge, Paystack mode, database) |
+| PUT | `/admin/settings/sustainability` | admin | Fuel and emission assumptions typed in by an admin, with their source |
 | GET/POST/DELETE | `/admin/admins[/:id]` | **super admin** | List admins; `{email}` gives an existing account dashboard access; delete removes the right, not the account. Admin routes check the database as well as the token, so removal is immediate |
 | GET | `/admin/devices` | admin | TapTrace units: `pending`, `registered`, `removed`. No POST: a unit adds itself over MQTT (§9) |
 | POST / PATCH / DELETE | `/admin/devices/:id/register`, `/admin/devices/:id` | admin | Register `{vehicle_id?, sim_number?}`; edit a registered unit; remove (row kept for trip history) |
@@ -282,6 +290,7 @@ Sockets are **not** required to authenticate yet (known limitation).
 - `vehicles(assigned_driver_id)`, `routes(stops JSONB)`
 - `taptrace_devices(device_id, device_code, status pending|registered|removed, vehicle_id, sim_number, firmware_version, last_seen, first_seen_at, registered_at, hardware IDs)`; one `registered` unit per vehicle. Databases older than 1 Dec 2026 need `db/migrations/2026-12-01_taptrace_registration.sql`
 - `trips(device_id, status)`, `location_updates`
+- `vehicles.default_route_id`; `credit_transactions.value_naira` (the fare in force when the credit moved, for finance); `system_settings` (single row `id = 1`: `fare_naira` NULL = use env, `repeat_tap_seconds`, `sustainability` JSONB, `updated_by`). Databases older than 2 Dec 2026 need `db/migrations/2026-12-01_admin_modules.sql`
 - `transit_wallets`, `credit_transactions`
 - `boarding_events(alighted_at NULL while aboard)`
 - `complaints(category, contact_*)`
@@ -304,7 +313,13 @@ Sockets are **not** required to authenticate yet (known limitation).
 ---
 
 ## 8. Clients (status as of July 2026; see the development log for details)
-- **Dashboard** (`dashboard/src/pages`): Login, Overview (Fleet Map: polling + `location:update` socket), TripMonitoring (`count/capacity`), Vehicles, Devices (TapTrace Units: waiting / registered / removed), Routes, DriverAssignment, Complaints, RidershipReport, Sustainability (fuel per trip is an **admin-entered estimate**, labelled as such, until a real figure arrives).
+- **Dashboard** (`dashboard/src/pages`, sidebar order): **Control Room** (`ControlRoom`), **Fleet**, **Analytics**, **Sustainability**, **Settings**, plus Login. The old URLs redirect.
+  - **Control Room:** one map (polling + `location:update` socket) with a right panel of tabs: *Trips* (active first; detail shows passengers, route, destination, complaints, set route, end trip), *Routes* (admin drops labelled pins on the map for origin, destination and stops; drag to adjust) and *Complaints* (tied to trips). "Active" means a vehicle on a trip; there is no separate "active vehicles" list. Vehicles outside the campus fence are named in a chip.
+  - **Fleet:** TapTrace units come first (waiting / registered / removed, hardware warnings); each registered unit shows its vehicle, that vehicle's driver and its usual route. Vehicle and driver editing happen here.
+  - **Analytics:** operations (trips, boardings, load, by route / vehicle / day) and finance (cash vs app top-ups, credits used, value at the fare recorded). Replaces Ridership.
+  - **Sustainability:** measured figures (trips, distance from GPS, boardings) grouped by SDG, with fuel and CO₂ **estimates that stay blank until an admin types real figures and their source**. CO₂ factors are US EPA (petrol 8.887 and diesel 10.18 kg per US gallon).
+  - **Settings:** general (fare, repeat-tap window), people and access (admins, staff roles; super admin only for changes), account-deletion requests, system status. Replaces the Admins page.
+  - **Campus fence:** dashboard maps now use the same limit as the website and app (SW 7.28887, 5.10894; NE 7.31914, 5.15525).
 - **Website:** landing (honest Live/Coming badges, SDG section), survey, waitlist, live map, `/topup` (Paystack), `/complaint`, `/delete-account`, privacy, terms.
 - **Mobile** (`mobile/lib/features`): splash, onboarding, auth (secure storage, session-expiry handling), home, live map (sockets), wallet + credit history, my trips, complaints, routes, profile, legal, help, connectivity banner, NFC/HCE capability check (`nfc_setup_screen.dart`).
   - The NFC screen **only detects** capability. Tapping happens on TapTrace.
@@ -352,10 +367,10 @@ Sockets are **not** required to authenticate yet (known limitation).
 - **Set `MQTT_*` on one running backend only** (shared client ID).
 - `status`: `recordStatus()` adds an unknown unit as `pending`, saves its hardware IDs, and publishes the reply.
 - `events`: an unknown unit is added as `pending` too; `last_seen` updated; **a unit that isn't `registered` = ignored, logged**; no vehicle = ignored, logged.
-  - `TRIP_START`: opens a trip for the vehicle's `assigned_driver_id` (none = logged, not started); ignored if one is already active.
+  - `TRIP_START`: opens a trip for the vehicle's `assigned_driver_id` (none = logged, not started) on the vehicle's `default_route_id` if set; ignored if one is already active.
   - `TRIP_END`: ends the vehicle's active trip.
   - `LOCATION` with a fix: saved to the active trip.
-  - `TAP`: no active trip = logged, not charged. **Same card on the same trip within 30 s = ignored** (`REPEAT_TAP_MS`). Otherwise `authenticateBoarding()` (tap-in / tap-out / refused).
+  - `TAP`: no active trip = logged, not charged. **Same card on the same trip within the repeat-tap window = ignored** (default 30 s; the value is `system_settings.repeat_tap_seconds`, editable in Settings). Otherwise `authenticateBoarding()` (tap-in / tap-out / refused).
   - Reuses the existing socket emitters (`trip:started`, `trip:ended`, `location:update`, `trip:passengers`).
 - Off with a warning if `MQTT_BROKER_URL` is empty (REST keeps working).
 - Limitations: the 30 s repeat window lives in memory (lost on restart); records from an unregistered unit are dropped, not replayed; removing a unit leaves its running trip active (end it with `yarn trips end`).
@@ -459,6 +474,8 @@ The running list of report changes lives in the claude.ai project as `claude/Tap
 - Two-task firmware.
 - Measured results in §5.5.
 - Screenshots: the three UIs were redesigned (1 Dec 2026). On the maps a "live" marker now means a position at most 10 s old (the dashboard used 5 s before), which matches the Chapter 3 requirement.
+- Dashboard restructure (2 Dec 2026): the admin screens are now Control Room, Fleet, Analytics, Sustainability, Settings (§8). Chapter 3/4 screenshots and the "ridership report" wording need updating; ridership became operations and finance analytics (a scope addition: finance uses the fare recorded per credit transaction). Fare and repeat-tap window are settings, not constants. Routes are drawn with map pins.
+- Sustainability: fuel and CO₂ figures are admin-entered estimates with a stated source (US EPA factors); only trips, distance and boardings are measured.
 
 Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, active roof antenna, IP54 enclosure, server-side double-tap protection, institution-owned SIMs.
 
@@ -470,7 +487,7 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - [x] **TapTrace hardware bring-up complete:** NFC, GPS (field fix), LEDs/buzzer/button, SIM7070G on MTN 2G, PWRKEY control, EN capacitor, boxed with glands
 - [x] Firmware `10_reader_online`: publishes every record over MTN 2G by MQTT (public test broker)
 - [x] Phase 0: fresh repo push (30 Nov); deployment prep in code (CORS allow-list, Node 22 pin, graceful shutdown, log fix, CI, Blueprint)
-- [x] Deployed (1 Dec): backend on Render (`https://movio-backend-o9ls.onrender.com`; `/health` and database ok, CORS allow-list active), dashboard and website on Vercel and cron-job.org keep-alive (both confirmed by the engineer)
+- [x] Deployed (1 Dec): backend on Render, **moved to a new service on 2 Dec 2026** (`https://movio-backend-o1o3.onrender.com`; the earlier `/health` and CORS checks were on the old URL, not repeated on this one), dashboard and website on Vercel and cron-job.org keep-alive (both confirmed by the engineer)
 - [x] Android release APK installed on the test phone against the deployed backend (engineer confirmed it worked); helper `mobile/release.sh`
 - [ ] Phase 1: flespi. **Done:** broker and two ACL tokens pass `scripts/mqtt-check.sh`; module field limits read. **Pending:** TLS connection test on the SIM7070G (§9.5)
 - [ ] TapTrace unit registration: first version, added by hand on the dashboard (`40d901d`), replaced by **self-registration** (`1a6789d`): a unit announces itself, an admin registers or removes it. Pushed. Tested locally on 1 Dec (temporary Postgres + Mosquitto: 37 API and MQTT checks, re-runnable migration, 11 page checks in headless Chromium). **Supabase migration and deploy not confirmed**
@@ -484,7 +501,7 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - [x] Simulators marked deprecated (1 Dec), including `scripts/taptrace-fake.sh`
 - [ ] UI refresh (1 Dec): one design system across dashboard, website and app, plus new icons and share image. Merged into the `main` checkout on top of `cdb2434`, **not committed or deployed**. Checked locally (test plan §24). **Not checked:** a real phone (no APK built), website admin and top-up confirm screens
 - [ ] Usernames + website top-up by username (1 Dec): merged into `main` from `feat/username-topup` and pushed on 1 Dec; **deploy not confirmed**. Fixes two confirmed bugs: an account that set its matric number to someone's email received that email's top-up, and anyone starting a top-up could read the account's email back from Paystack. Adds a rate limit on the lookup. Tested locally (test plan §25: 71 API checks with Paystack stubbed, the top-up page in headless Chromium; backend and website type-check and lint, website build; app analyze + 23 tests). No schema migration. Write-up draft in `docs/writeups/` (publish after deploy). **Not checked:** a full real Paystack payment, deploy, the limit behind Render's proxies, phone
-- [ ] Admin modules (1 Dec, branch `feat/admin-modules`, worktree `movio-repo-admin`, **not committed**): dashboard is now Control Room | Fleet | Analytics | Sustainability | Settings; campus fence on dashboard maps; routes drawn with map pins; configurable fare and repeat-tap window. Tested locally on top of `a1e80a7` (throwaway Postgres + Mosquitto + headless Chromium: 108 API/MQTT checks, 51 dashboard flow checks, 9 live-update checks, 4 website top-up checks; type-check and lint). **Not checked:** deploy, Supabase migration, real reader, a real Paystack payment, a real phone. **Docs in §7, §8, §9 and §14 not yet updated**
+- [ ] Admin modules (1 Dec, branch `feat/admin-modules`, worktree `movio-repo-admin`, committed as `0ceaf15`, **not merged into `main`, not deployed**): dashboard is now Control Room | Fleet | Analytics | Sustainability | Settings; campus fence on dashboard maps; routes drawn with map pins; configurable fare and repeat-tap window. Tested locally on top of `a1e80a7` (throwaway Postgres + Mosquitto + headless Chromium: 108 API/MQTT checks, 51 dashboard flow checks, 9 live-update checks, 4 website top-up checks; type-check and lint). **Not checked:** deploy, Supabase migration, real reader, a real Paystack payment, a real phone. 
 
 ## 16. Open items (don't assume answers)
 - **Admin modules, before pushing:** run `backend/db/migrations/2026-12-01_admin_modules.sql` on Supabase (`docs/DEPLOYMENT.md` §4.2).
