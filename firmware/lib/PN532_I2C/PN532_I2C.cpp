@@ -125,7 +125,19 @@ int16_t PN532_I2C::readResponse(uint8_t buf[], uint8_t len, uint16_t timeout)
     uint16_t time = 0;
     uint8_t length;
 
-    length = getResponseLength(buf, len, timeout);
+    // getResponseLength() returns a NEGATIVE error code on a timeout or a bad frame.
+    // Stored straight into a uint8_t, -2 became 254, and the read below then asked the
+    // I2C driver for 262 bytes: more than its 128-byte buffer, which corrupted memory
+    // (seen as "CORRUPT HEAP" and a crash when the PN532 was restarted). Stop on errors,
+    // and never ask for more than the caller's buffer or the I2C buffer can hold.
+    int16_t result = getResponseLength(buf, len, timeout);
+    if (result < 0) {
+        return result;
+    }
+    length = (uint8_t)result;
+    if (length > len + 2 || 6 + length + 2 > 128) {
+        return PN532_INVALID_FRAME;
+    }
 
     // [RDY] 00 00 FF LEN LCS (TFI PD0 ... PDn) DCS 00
     do {
