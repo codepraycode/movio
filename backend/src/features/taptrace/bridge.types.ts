@@ -22,8 +22,9 @@ export function parseTopic(topic: string): ReaderTopic | null {
 
 /**
  * One reader record, as sent by firmware 11_reader_queue:
- *   EVENT,uid,trip,lat,lng,sats,uptime_ms
- * e.g.  TAP,C137606A,1,7.288400,5.150500,9,123456
+ *   EVENT,uid,trip,lat,lng,sats,uptime_ms[,ts]
+ * ts (8th field, firmware 12) = unix seconds from the network time, 0 if the reader
+ * doesn't know it; firmware 11 sends 7 fields. e.g.  TAP,C137606A,1,7.288400,5.150500,9,123456
  *       LOCATION,,1,NOFIX,NOFIX,0,130000
  * CSV rather than JSON keeps each record small on 2G.
  */
@@ -36,14 +37,32 @@ export interface ReaderRecord {
     lng: number | null;
     sats: number;
     uptimeMs: number;
+    ts: number; // the reader's own time, unix seconds; 0 = unknown
+}
+
+/** A reader's clock is trusted when it is at most this old / this far ahead of ours. */
+export const MAX_RECORD_AGE_MS = 48 * 60 * 60 * 1000;
+export const MAX_RECORD_AHEAD_MS = 2 * 60 * 1000;
+
+/**
+ * The time to store for a record: the reader's own time when it is sane, so records that
+ * waited in its queue (no signal) keep the time they were made. Otherwise undefined,
+ * meaning "use the server's time". `nowMs` is a parameter so it is easy to test.
+ */
+export function recordTime(ts: number, nowMs: number = Date.now()): Date | undefined {
+    if (!(ts > 0)) return undefined;
+    const ms = ts * 1000;
+    if (nowMs - ms > MAX_RECORD_AGE_MS || ms - nowMs > MAX_RECORD_AHEAD_MS) return undefined;
+    return new Date(ms);
 }
 
 const EVENTS: ReaderEvent[] = ['TAP', 'TRIP_START', 'TRIP_END', 'LOCATION'];
 
 export function parseRecord(text: string): ReaderRecord | null {
     const parts = text.trim().split(',');
-    if (parts.length !== 7) return null;
-    const [event, uid, , latText, lngText, sats, uptime] = parts;
+    if (parts.length !== 7 && parts.length !== 8) return null;
+    const [event, uid, , latText, lngText, sats, uptime, tsText] = parts;
+    const ts = Math.floor(Number(tsText));
     if (!EVENTS.includes(event as ReaderEvent)) return null;
     if (event === 'TAP' && !/^[0-9A-F]{8,20}$/.test(uid)) return null;
 
@@ -58,6 +77,7 @@ export function parseRecord(text: string): ReaderRecord | null {
         lng: hasFix ? lng : null,
         sats: Number(sats) || 0,
         uptimeMs: Number(uptime) || 0,
+        ts: Number.isFinite(ts) && ts > 0 ? ts : 0, // missing (7 fields) or junk = unknown
     };
 }
 

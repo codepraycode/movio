@@ -12,7 +12,8 @@ export async function authenticateBoarding(
     uid: string,
     tripId: string,
     latitude?: number,
-    longitude?: number
+    longitude?: number,
+    at?: Date // when the card was tapped (a reader's own time); default: now
 ): Promise<BoardingResult> {
     // 1. Look up the credential
     const credential = await boardingModel.findActiveCredentialByUid(uid);
@@ -39,7 +40,7 @@ export async function authenticateBoarding(
             credential.user_id
         );
         if (openEvent) {
-            const closed = await boardingModel.closeBoardingEvent(client, openEvent.event_id);
+            const closed = await boardingModel.closeBoardingEvent(client, openEvent.event_id, at);
             await client.query('COMMIT');
             return {
                 success: true,
@@ -57,14 +58,15 @@ export async function authenticateBoarding(
         }
 
         await boardingModel.deductWalletCredit(client, wallet.wallet_id);
-        await boardingModel.insertCreditTransaction(client, wallet.wallet_id, tripId, fare);
+        await boardingModel.insertCreditTransaction(client, wallet.wallet_id, tripId, fare, at);
         const event = await boardingModel.insertBoardingEvent(
             client,
             tripId,
             credential.user_id,
             credential.credential_id,
             latitude ?? null,
-            longitude ?? null
+            longitude ?? null,
+            at
         );
 
         await client.query('COMMIT');

@@ -4,13 +4,14 @@ import type { LocationUpdateRow, ActiveTripRow, PublicActiveTripRow } from './tr
 export async function insertLocationUpdate(
     tripId: string,
     latitude: number,
-    longitude: number
+    longitude: number,
+    at?: Date // when the reader took the reading; default: now
 ): Promise<LocationUpdateRow> {
     const result = await query<LocationUpdateRow>(
-        `INSERT INTO location_updates (trip_id, latitude, longitude)
-         VALUES ($1, $2, $3)
+        `INSERT INTO location_updates (trip_id, latitude, longitude, recorded_at)
+         VALUES ($1, $2, $3, COALESCE($4::timestamptz, now()))
          RETURNING update_id, trip_id, latitude, longitude, recorded_at`,
-        [tripId, latitude, longitude]
+        [tripId, latitude, longitude, at ?? null]
     );
     return result.rows[0];
 }

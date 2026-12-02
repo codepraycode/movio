@@ -8,7 +8,12 @@ import { emitPassengerUpdate } from '../boarding/boarding.socket';
 import { recordLocationUpdate } from '../tracking/tracking.service';
 import { emitLocationUpdate } from '../tracking/tracking.socket';
 import { findActiveTripRowById } from '../tracking/tracking.model';
-import { findActiveTripByVehicle, insertTrip, endTrip } from '../trips/trips.model';
+import {
+    findActiveTripByVehicle,
+    findTripByVehicleAt,
+    insertTrip,
+    endTrip,
+} from '../trips/trips.model';
 import { emitTripStarted, emitTripEnded } from '../trips/trips.socket';
 import { findVehicleWithDriverById } from '../vehicles/vehicles.model';
 import {
@@ -26,6 +31,7 @@ import {
     parseRecord,
     parseStatus,
     parseTopic,
+    recordTime,
     type ReaderRecord,
 } from './bridge.types';
 
@@ -59,7 +65,10 @@ const TOPIC_FILTER = 'movio/taptrace/+/+';
 // A second tap of the same card on the same trip within the repeat-tap window is the
 // same tap (the reader re-sends a card left on the lid, and people tap twice by habit).
 // Without this, authenticateBoarding() would toggle the student straight back off.
-const lastTapAt = new Map<string, number>(); // key: trip_id + uid
+const lastTapAt = new Map<string, number>(); // key: trip_id + uid; value: the tap's record time (ms)
+
+// A location older than this is saved but not pushed to live maps.
+const LIVE_LOCATION_MS = 60_000;
 let client: MqttClient | undefined;
 // Messages are handled one at a time, in arrival order, so a TRIP_START is always
 // processed before the TAP records that follow it.
@@ -205,11 +214,17 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
     }
 
     logger.info(`TapTrace ${deviceCode}: ${text}`);
-    const activeTrip = await findActiveTripByVehicle(device.vehicle_id);
+
+    // When the record was MADE. A record that waited in the reader's queue (no signal)
+    // keeps its own time; without a sane reader time it gets the server's time.
+    const at = recordTime(record.ts);
+    if (record.ts > 0 && !at) {
+        logger.warn(`TapTrace ${deviceCode}: reader time ${record.ts} is not credible - using server time`);
+    }
 
     switch (record.event) {
         case 'TRIP_START': {
-            if (activeTrip) return; // already running (e.g. a repeated record) - nothing to do
+            if (await findActiveTripByVehicle(device.vehicle_id)) return; // already running (e.g. a repeated record)
             const vehicle = await findVehicleWithDriverById(device.vehicle_id);
             if (!vehicle?.assigned_driver_id) {
                 logger.warn(
@@ -221,7 +236,8 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
                 vehicle.assigned_driver_id,
                 device.vehicle_id,
                 vehicle.default_route_id,
-                deviceId
+                deviceId,
+                at
             );
             const row = await findActiveTripRowById(trip.trip_id);
             if (row) emitTripStarted(io, row);
@@ -230,22 +246,29 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
         }
 
         case 'TRIP_END': {
+            const activeTrip = await findActiveTripByVehicle(device.vehicle_id);
             if (!activeTrip) return;
-            await endTrip(activeTrip.trip_id);
+            await endTrip(activeTrip.trip_id, at);
             emitTripEnded(io, activeTrip.trip_id);
             logger.info(`TapTrace ${deviceCode}: trip ${activeTrip.trip_id} ended`);
             return;
         }
 
         case 'LOCATION': {
-            if (!activeTrip || record.lat === null || record.lng === null) return;
-            const update = await recordLocationUpdate(activeTrip.trip_id, record.lat, record.lng);
-            emitLocationUpdate(io, update);
+            if (record.lat === null || record.lng === null) return;
+            const trip = await findTripByVehicleAt(device.vehicle_id, at);
+            if (!trip) return;
+            const update = await recordLocationUpdate(trip.trip_id, record.lat, record.lng, at);
+            // Stored always, but only drawn live when fresh: a burst of old positions
+            // after a gap in coverage would make the map flicker through the past.
+            if (!at || Date.now() - at.getTime() < LIVE_LOCATION_MS) emitLocationUpdate(io, update);
             return;
         }
 
         case 'TAP': {
-            await handleTap(io, deviceCode, activeTrip?.trip_id, record);
+            // Charged to the trip that was running when the card was tapped.
+            const trip = await findTripByVehicleAt(device.vehicle_id, at);
+            await handleTap(io, deviceCode, trip?.trip_id, record, at);
             return;
         }
     }
@@ -255,19 +278,23 @@ async function handleTap(
     io: Server,
     deviceCode: string,
     tripId: string | undefined,
-    record: ReaderRecord
+    record: ReaderRecord,
+    at: Date | undefined
 ) {
     if (!tripId) {
         // Every boarding belongs to a trip. The tap is logged, not charged.
-        logger.info(`TapTrace ${deviceCode}: tap ${record.uid} with no active trip - not charged`);
+        logger.info(`TapTrace ${deviceCode}: tap ${record.uid} with no trip running at that time - not charged`);
         return;
     }
 
     const key = `${tripId}:${record.uid}`;
     const repeatMs = await getRepeatTapMs();
-    const now = Date.now();
+    // Record times, not arrival times: two taps that waited in the reader's queue and
+    // arrive together are still 10 s apart, and a long gap in coverage doesn't make a
+    // quick re-tap look like a new one.
+    const now = at?.getTime() ?? Date.now();
     const last = lastTapAt.get(key);
-    if (last !== undefined && now - last < repeatMs) {
+    if (last !== undefined && Math.abs(now - last) < repeatMs) {
         logger.info(
             `TapTrace ${deviceCode}: repeat tap ${record.uid} within ${repeatMs / 1000} s - ignored`
         );
@@ -279,7 +306,8 @@ async function handleTap(
         record.uid,
         tripId,
         record.lat ?? undefined,
-        record.lng ?? undefined
+        record.lng ?? undefined,
+        at
     );
     if (result.success && result.action) {
         emitPassengerUpdate(io, {

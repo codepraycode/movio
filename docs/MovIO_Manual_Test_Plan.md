@@ -548,3 +548,20 @@ Local means: the built backend on a throwaway Postgres, an in-process `aedes` MQ
 | CFG-11 | Any | Messages on `config`, `cmd`, `diag` arrive on the bridge's subscription | Ignored; no new rows; API still works; no `/reply` topic is ever published | Local, 2 Dec | Pass (local) |
 | CFG-12 | flespi, token rules edited | `scripts/mqtt-check.sh` | All three lines ✓ (reader hears the backend on `config`) | | |
 | CFG-13 | Deployed backend, flespi, real reader (firmware 11.1) | Register / remove the unit on the dashboard | The retained `config` is visible to a flespi subscriber (the reader itself doesn't read it yet) | | |
+
+## 30. Device time on records (2 Dec 2026, plan step B3)
+
+Local means: the built backend on a throwaway Postgres, an in-process `aedes` MQTT broker, a throwaway script playing a reader (a registered unit on a vehicle with a driver) and a Socket.io client. `T` = the script's "now" in unix seconds. Firmware 11 sends 7 fields; the 8th field `ts` is what firmware 12 will add (plan F5).
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| TIME-01 | Parser | 7 fields / 8 fields / 8th field junk / 6 or 9 fields | Accepted with `ts` 0 / accepted with `ts` / accepted with `ts` 0 / rejected | Local, 2 Dec | Pass (local) |
+| TIME-02 | Time rule | `ts` 0, 10 min ago, 47 h ago, 49 h ago, +1 min, +3 min | Server time, reader time, reader time, server time, reader time, server time | Local, 2 Dec | Pass (local) |
+| TIME-03 | Ready unit, a whole trip sent in one burst 10 min late (start T-600, location T-590, taps T-580 / T-575 / T-300 / T-100, location T-50, end T-30) | Send the 8 records at once | Trip start and end at T-600 / T-30; Ada's boarding at T-580 and tap-out at T-100; Bola's at T-300, closed at the trip end; locations at T-590 and T-50; two credit transactions dated T-580 and T-300; each wallet 5 → 4 | Local, 2 Dec | Pass (local) |
+| TIME-04 | TIME-03 | Ada's second tap 5 s after the first (record time) | Ignored as a repeat, not treated as a tap-out | Local, 2 Dec | Pass (local) |
+| TIME-05 | TIME-03, trip 2 started at T-20 | Chi taps at T-200 (during trip 1) and at T-25 (between the trips), sent after trip 2 began | T-200: boards trip 1 at T-200, charged. T-25: not charged | Local, 2 Dec | Pass (local) |
+| TIME-06 | Live socket | A location 590 s old; one 50 s old; one 2 s old | The 590 s one is stored but not pushed; the other two are pushed | Local, 2 Dec | Pass (local) |
+| TIME-07 | Old firmware | `TRIP_START` and `TAP` with 7 fields | Trip starts and the tap boards at server time | Local, 2 Dec | Pass (local) |
+| TIME-08 | Bad reader clock | `TRIP_START` with `ts` 3 days old; `TRIP_END` with `ts` 1 h ahead | Both use server time (a warning is logged) | Local, 2 Dec | Pass (local) |
+| TIME-09 | Trip started at T-100 | `TRIP_END` with `ts` T-200 | `end_time` is raised to the start time, never earlier | Local, 2 Dec | Pass (local) |
+| TIME-10 | Real reader, firmware 12, coverage lost for 5 minutes mid-trip | Tap three cards, reconnect | All three taps arrive with their real times, on the right trip (plan T6) | | |
