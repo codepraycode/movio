@@ -340,7 +340,7 @@ Sockets are **not** required to authenticate yet (known limitation).
 - **Local fallback:** if no reply arrives within **~3 s**, the reader decides from a cached allowed list and marks the record `offline:true`. The backend processes it when it arrives (Chapter 3's "degraded offline mode").
 - **Trip start/stop** comes from the reader's button. The backend maps **device → vehicle → that vehicle's `assigned_driver_id`** and calls the existing trip service. No driver JWT is involved. The report's "driver taps a personal card to start a shift" is a possible later enhancement.
 - **Device identity = MQTT credentials** (one flespi ACL token per reader, sent as the MQTT username) **+ the topic**. This closes the "device endpoints are open" TODO for the MQTT path.
-  - Token ACLs (created 1 Dec 2026, 1-year TTL): `movio-backend` publishes `movio/taptrace/+/reply`, subscribes `movio/taptrace/+/+`; `taptrace-01` publishes `movio/taptrace/taptrace-01/+`, subscribes `movio/taptrace/taptrace-01/reply`.
+  - Token ACLs: see the table in §9.5 (created 1 Dec 2026 with `reply`; **must be edited in the flespi panel for `config`, 2 Dec 2026**).
   - **Unit identity (agreed 1 Dec 2026):** `device_code` (`taptrace-01`; 3–32 of `a-z 0-9 -`) names the unit in topics and the token ACL and is written on the box. `device_id` (UUID) stays the database key. To rename a unit, remove it and give the new code its own token.
   - **Hardware IDs** (ESP32 MAC, modem IMEI, SIM ICCID) only **identify** the parts; the token is what authenticates. The first report is saved; a different value is held in `pending_hardware` until an admin accepts it. It warns and never blocks. Keep real IMEI and ICCID values out of the repo.
 - **Timestamps:** the reader stamps records with **network time** (the module receives it, `*PSUTTZ` / `AT+CCLK?`). The backend uses the device time when sane, so queued offline records keep their real time.
@@ -351,7 +351,8 @@ Sockets are **not** required to authenticate yet (known limitation).
 **In use now (agreed 1 Dec 2026, naive reader):** `<code>` = the unit's `device_code` (e.g. `taptrace-01`). QoS 1.
 - `movio/taptrace/<code>/events`: one CSV line per record, `EVENT,uid,trip,lat,lng,sats,uptime_ms`; `EVENT` = `TAP`, `TRIP_START`, `TRIP_END`, `LOCATION`; `NOFIX` for lat/lng without a position. CSV keeps each record small on 2G.
 - `movio/taptrace/<code>/status`: JSON hardware report on each connect, `{"mac":"AA:BB:CC:DD:EE:FF","imei":"…","iccid":"…","fw":"11.1"}`; every field optional, plus an optional `id`.
-- `movio/taptrace/<code>/reply` (backend → unit): `{"id":"…","result":"waiting"|"registered"|"removed"}` in answer to `status`, and without `id` when an admin registers or removes the unit. **Firmware 11.1 doesn't subscribe to it.** There is no per-tap reply: the reader gives no verdict (§9.1).
+- `movio/taptrace/<code>/config` (backend → unit, **retained**, QoS 1, built 2 Dec 2026, plan step B2): `{"v":1,"status":"waiting"|"registered"|"removed","ready":true|false,"vehicle":"FUTA-001"|null,"loc_s":5}` (about 65 bytes). Retained, so a unit gets its current state on every connect, even if the change happened while it was offline or the backend was asleep. `ready` = registered + on an **active** vehicle + that vehicle has a driver (computed on every publish, never stored). **Replaces the old `reply` topic** (removed). **Firmware 11.1 doesn't subscribe to it.** There is no per-tap reply: the reader gives no verdict (§9.1).
+- Planned, not built yet (`docs/plans/finish-line.md` §1): `health` (reader → backend), `cmd` (backend or operator → reader), `diag` (reader → operator). The bridge already ignores `config`, `cmd` and `diag` on its wildcard subscription.
 - These fit the token ACLs (§9.5).
 
 **Earlier JSON proposal (kept for a later reply/fallback version, not in use):**
@@ -366,8 +367,8 @@ Sockets are **not** required to authenticate yet (known limitation).
 ### 9.3 Backend bridge (built: `backend/src/features/taptrace/bridge.ts`, started from `server.ts`)
 - Connects with `mqtt` (username/password from env, fixed client ID `movio-backend`, `clean: false`), subscribes to `movio/taptrace/+/+`, handles messages **one at a time in arrival order**. Incoming messages are parsed and size-checked in `bridge.types.ts`.
 - **Set `MQTT_*` on one running backend only** (shared client ID).
-- `status`: `recordStatus()` adds an unknown unit as `pending`, saves its hardware IDs, and publishes the reply.
-- `events`: an unknown unit is added as `pending` too; `last_seen` updated; **a unit that isn't `registered` = ignored, logged**; no vehicle = ignored, logged.
+- `status`: `recordStatus()` adds an unknown unit as `pending`, saves its hardware IDs, and publishes its `config` (retained). `publishConfig()` is also called when an admin registers, edits or removes the unit, and (`publishConfigForVehicle()`) when its vehicle's driver, plate or active flag changes. It never throws: a broker problem must not fail the admin's request.
+- `events`: an unknown unit is added as `pending` too (and told `waiting`); `last_seen` updated; **a unit that isn't `registered` = ignored, logged**; no vehicle = ignored, logged.
   - `TRIP_START`: opens a trip for the vehicle's `assigned_driver_id` (none = logged, not started) on the vehicle's `default_route_id` if set; ignored if one is already active.
   - `TRIP_END`: ends the vehicle's active trip.
   - `LOCATION` with a fix: saved to the active trip.
@@ -385,8 +386,11 @@ Sockets are **not** required to authenticate yet (known limitation).
 **Tokens** (flespi panel → Tokens; type **ACL**; everything not listed is denied). Every token must have an expiry. Use a **TTL counted from last use** (e.g. 1 year), so a token in daily use never expires:
 | Token | Publish | Subscribe |
 | --- | --- | --- |
-| `movio-backend` | `movio/taptrace/+/reply` | `movio/taptrace/+/+` |
-| `taptrace-<n>` (one per reader) | `movio/taptrace/<code>/+` | `movio/taptrace/<code>/reply` |
+| `movio-backend` | `movio/taptrace/+/config`, `movio/taptrace/+/cmd` | `movio/taptrace/+/+` |
+| `taptrace-<n>` (one per reader) | `movio/taptrace/<code>/events`, `/status`, `/health`, `/diag` | `movio/taptrace/<code>/config`, `/cmd` |
+| `movio-operator` (laptop, later; plan step B4) | `movio/taptrace/+/cmd` | `movio/taptrace/+/diag`, `movio/taptrace/+/config` |
+
+**Edit the two existing tokens in the flespi panel before the backend with `config` goes live** (2 Dec 2026, replaces the old `reply` rules). Only `config` is used today; `cmd`, `health` and `diag` are listed so the tokens are edited once. Until then the backend's `config` publishes are refused by flespi (what exactly happens to the connection was not tested). `scripts/mqtt-check.sh` now tests `config` instead of `reply`.
 Topics under `flespi/` are reserved. `<code>` = the reader's `taptrace_devices.device_code` (e.g. `taptrace-01`).
 
 **Hand test** (procedure in `.plan/phase1-flespi.md`; record the results in the report log):
@@ -409,7 +413,7 @@ Whatever the result, the backend always uses **8883 TLS** (Node handles it witho
 | 0 | Fresh repo push (with `firmware/`); this `CLAUDE.md`; deployment prep (CORS env, Node pin, migration) | Clean base |
 | 1 | flespi broker + 2 tokens (backend, `taptrace-01`); SIM7070G TLS test by hand | Go or no-go on flespi |
 | 2 | Register `taptrace-01` on the dashboard + backend MQTT bridge + deploy to Render | Reader → backend → dashboard |
-| 3 | Firmware v11: JSON + reply topic + backend-decided feedback + 3 s fallback + network time + TLS + `secrets.h` | The real tap flow |
+| 3 | Firmware v11: JSON + `config` topic (was `reply`) + backend-decided feedback + 3 s fallback + network time + TLS + `secrets.h` | The real tap flow |
 | 4 | Card enrolment: admin/transport-desk endpoint + dashboard page; reader "enrol mode" that publishes a tapped UID for the form | Real students, real cards |
 | 5 | Measure tap latency, location latency and data usage; tune; fill in Chapter 4 | Report numbers |
 | 6 | Per-student result push to the app (`boarding:result`); optional phone tapping (HCE) | Phone users see their status instantly |
@@ -507,15 +511,17 @@ Chapter 5 recommendations include: LTE Cat-1 module, vehicle power + BMS, PCB, a
 - [ ] App "Add Transit Credit" opens the website top-up (2 Dec, committed as `7d33e5c` and pushed; **deploy not confirmed**): the app opens `/topup?username=…&email=…&from=app` in the browser; the page fills the account (as `@username`) and receipt email, removes them from the address bar, and after payment shows "Back to MovIO" (`movio://topup`, declared in AndroidManifest); the app re-reads the balance when it returns to the front. Checked: website type-check and lint, and in headless Chromium the fields are filled from the link. **Not checked:** the address-bar clean-up, the Back button, `flutter pub get` / `flutter analyze` (new `url_launcher`; the engineer runs installs), a real phone, a real Paystack payment. The site URL `https://movioapp.vercel.app` is the app's default; override with `--dart-define=WEB_BASE_URL=`.
 
 - [ ] **Finish-line plan (`docs/plans/finish-line.md`), step B1 done on branch `finish-line`, not merged, not deployed (2 Dec).** The two HTTP device endpoints need `x-device-key`; `trip:passengers` no longer carries `student_name`; `authenticateBoarding()` does the open-event check, balance check and charge in one transaction with the wallet row locked (two simultaneous taps charge once). Tested locally on a throwaway Postgres (test plan §28: 401/200/201 by key and environment, socket payload, concurrent taps). **Not checked:** Supabase, Render, the real reader, the dashboard/website/app with the new payload (their code was read, not run). No SQL migration. Next: B2.
+- [ ] **Finish-line plan step B2 (config publisher) done on branch `finish-line`, not merged, not deployed (2 Dec).** The backend publishes each unit's `config` (retained) on status, register, edit, remove, and when its vehicle's driver, plate or active flag changes; `notifyUnit` and the `reply` topic are gone; `scripts/mqtt-check.sh` and §9 updated. Tested locally (throwaway Postgres, in-process `aedes` broker, real built server; test plan §29: 23 checks). **Not checked:** flespi (the token rules must be edited first), Mosquitto (not installed here; aedes used), the real reader (firmware 11.1 doesn't read `config`), `scripts/mqtt-check.sh` (syntax only), Supabase/Render. No SQL migration. Next: B8.
 - [ ] Dashboard layout, off-campus wording, map rotation (2 Dec; `ab7952b`, `60a6dd9`, `e4d52aa`, `d628173`, all pushed; **deploy and phone checks not confirmed**): Control Room panel and left sidebar can be hidden, "All vehicles" moved into the panel, "Campus" map button removed, the map follows its container's size (so hiding a panel redraws it), two-initial avatar (§8). All four off-campus messages now read "You're off campus · X from the campus premises" (dashboard, website, app notice and chip). The app's live map rotates with two fingers (pins stay upright) and the app is locked to portrait. Checked: dashboard and website type-check and lint; Dart files parse and are formatted. **Not checked:** the dashboard in a browser (panel and sidebar toggles, map redraw, "All vehicles"), `flutter analyze` / `flutter test` for these changes, rotation and the portrait lock on a real phone.
 
 ## 16. Open items (don't assume answers)
+- **flespi token rules (B2):** edit `movio-backend` and `taptrace-01` as in §9.5 **before** merging B2 / deploying it; create `movio-operator` when B4 comes.
 - **`DEVICE_API_KEY`:** after merging B1, leave it unset on Render (the endpoints stay closed, which is intended) unless something must call them. One shared key, not per unit.
 - **Admin modules, before pushing:** run `backend/db/migrations/2026-12-01_admin_modules.sql` on Supabase (`docs/DEPLOYMENT.md` §4.2).
 - **Field-test GPS spot is off campus (decided 2 Dec 2026):** the fence is the definition of campus, so any position outside it is **off campus** and the fence is not widened. 7.2884 N, 5.1505 E is 52 m south of it. A vehicle there is not drawn on the website or app; it is listed under "Off campus right now" with its coordinates (the dashboard names it in a chip). To show a vehicle on the map during a demo, test inside the fence (south edge 7.28887).
 - **Fuel figures:** the Sustainability estimates stay blank until an admin types real figures (with their source). None are defaulted.
 - **Admin-ended trips:** the reader isn't told, so the driver may need to press the trip button twice to start the next one.
-- **Firmware and registration:** 11.1 sends `status` once per MQTT connect but doesn't subscribe to `reply`, so an unregistered or removed unit still beeps as if the tap was accepted while the backend drops the record. Not yet compiled or run against flespi.
+- **Firmware and registration:** 11.1 sends `status` once per MQTT connect but doesn't subscribe to `config` (the old `reply`), so an unregistered or removed unit still beeps as if the tap was accepted while the backend drops the record. Not yet compiled or run against flespi.
 - **Registration migration on Supabase:** the backend from `1a6789d` on needs `taptrace_devices.status`. Run `backend/db/migrations/2026-12-01_taptrace_registration.sql` unless the database was created from the current `db/schema.sql`.
 - **Adoption path:** who could adopt or fund it (FUTA Transport Unit / Works, SUG, shuttle owners' association, alumni, grant programmes) — not yet approached. A pilot needs: one vehicle + owner/driver agreement, the transport desk for card issuing and cash top-up, and an operating budget (SIMs + data, cards, hosting beyond free tiers).
 - **Phone tapping (HCE):** decide whether to build it (firmware ISO-DEP exchange + Android HostApduService in Kotlin + backend phone tokens). More valuable now that real users are the goal, but only for phones that support card emulation.

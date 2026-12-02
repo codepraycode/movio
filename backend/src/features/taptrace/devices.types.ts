@@ -1,8 +1,16 @@
 import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
-import type { TapTraceDevice } from '../../types';
+import type { DeviceStatus, TapTraceDevice } from '../../types';
 
 export interface DeviceWithVehicle extends TapTraceDevice {
     plate_number: string | null;
+}
+
+/** What a unit's retained `config` message is built from (bridge.types.ts: buildConfig). */
+export interface ConfigSource {
+    status: DeviceStatus;
+    plate_number: string | null; // null = not on a vehicle
+    vehicle_active: boolean | null; // null = not on a vehicle
+    has_driver: boolean; // the vehicle has an assigned driver
 }
 
 /** The IDs a reader can report about its own parts. */

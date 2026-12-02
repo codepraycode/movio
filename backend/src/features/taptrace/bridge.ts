@@ -11,18 +11,23 @@ import { findActiveTripRowById } from '../tracking/tracking.model';
 import { findActiveTripByVehicle, insertTrip, endTrip } from '../trips/trips.model';
 import { emitTripStarted, emitTripEnded } from '../trips/trips.socket';
 import { findVehicleWithDriverById } from '../vehicles/vehicles.model';
-import { findDeviceByCode, touchLastSeen } from './devices.model';
+import {
+    findConfigSource,
+    findDeviceByCode,
+    findRegisteredDeviceCodeByVehicle,
+    touchLastSeen,
+} from './devices.model';
 import { recordStatus } from './devices.service';
 import { noteBridgeMessage, setBridgeState } from './bridge-status';
 import { getRepeatTapMs } from '../settings/settings.service';
 import {
     MAX_PAYLOAD_BYTES,
+    buildConfig,
     parseRecord,
     parseStatus,
     parseTopic,
     type ReaderRecord,
 } from './bridge.types';
-import type { DeviceStatus } from '../../types';
 
 /**
  * TapTrace -> backend bridge (CLAUDE.md §9).
@@ -34,7 +39,10 @@ import type { DeviceStatus } from '../../types';
  *
  * Registration: a unit's first message adds it as 'pending'. Its records count only
  * after an admin registers it (Dashboard > TapTrace Units). The backend publishes
- * where the unit stands to .../reply (firmware 11 doesn't listen to that yet).
+ * where the unit stands to .../config, RETAINED, so the unit gets it on every connect
+ * even if the change happened while it was offline (firmware 11 doesn't listen yet).
+ * Our own config/cmd/diag traffic comes back on the same wildcard subscription and is
+ * ignored: parseTopic only accepts status and events.
  *
  * The reader is deliberately naive: it reports every physical tap. Everything a tap
  * MEANS is decided here:
@@ -52,26 +60,39 @@ const TOPIC_FILTER = 'movio/taptrace/+/+';
 // same tap (the reader re-sends a card left on the lid, and people tap twice by habit).
 // Without this, authenticateBoarding() would toggle the student straight back off.
 const lastTapAt = new Map<string, number>(); // key: trip_id + uid
-// What the reader is told. 'pending' reads better to a person as "waiting".
-const REPLY_FOR: Record<DeviceStatus, 'waiting' | 'registered' | 'removed'> = {
-    pending: 'waiting',
-    registered: 'registered',
-    removed: 'removed',
-};
-
 let client: MqttClient | undefined;
 // Messages are handled one at a time, in arrival order, so a TRIP_START is always
 // processed before the TAP records that follow it.
 let chain: Promise<void> = Promise.resolve();
 
-/** Tells a unit where it stands. `id` repeats the id of the message being answered. */
-export function notifyUnit(deviceCode: string, status: DeviceStatus, id?: string): void {
-    // With the bridge off there is nobody to tell.
-    client?.publish(
-        `movio/taptrace/${deviceCode}/reply`,
-        JSON.stringify({ id, result: REPLY_FOR[status] }),
-        { qos: 1 }
-    );
+/**
+ * Tells a unit where it stands: publishes its `config`, retained, QoS 1. Call it after
+ * anything that changes the answer: a status message, register / edit / remove, and a
+ * change to its vehicle (driver assigned, plate changed, vehicle deactivated).
+ * Never throws: a broker problem must not fail the admin's request.
+ */
+export async function publishConfig(deviceCode: string): Promise<void> {
+    if (!client) return; // bridge off: nobody to tell
+    try {
+        const source = await findConfigSource(deviceCode);
+        if (!source) return;
+        client.publish(`movio/taptrace/${deviceCode}/config`, JSON.stringify(buildConfig(source)), {
+            qos: 1,
+            retain: true,
+        });
+    } catch (err) {
+        logger.error(`TapTrace ${deviceCode}: config not published: ${(err as Error).message}`);
+    }
+}
+
+/** The unit fitted to this vehicle (if any) hears about a change to the vehicle. */
+export async function publishConfigForVehicle(vehicleId: string): Promise<void> {
+    try {
+        const code = await findRegisteredDeviceCodeByVehicle(vehicleId);
+        if (code) await publishConfig(code);
+    } catch (err) {
+        logger.error(`TapTrace config for vehicle ${vehicleId} not published: ${(err as Error).message}`);
+    }
 }
 
 /**
@@ -115,7 +136,7 @@ export function startTaptraceBridge(io: Server): void {
     client.on('close', () => setBridgeState('disconnected'));
 
     client.on('message', (topic, payload) => {
-        if (parseTopic(topic)) noteBridgeMessage(); // from a unit, not our own reply
+        if (parseTopic(topic)) noteBridgeMessage(); // from a unit, not our own config
         chain = chain
             .then(() => handleMessage(io, topic, payload))
             .catch((err) => {
@@ -133,7 +154,8 @@ export function stopTaptraceBridge(): Promise<void> {
 }
 
 async function handleMessage(io: Server, topic: string, payload: Buffer): Promise<void> {
-    // Not a reader's topic (our own replies arrive here too): nothing to do.
+    // Not a reader's topic (our own config, an operator's cmd, diag lines arrive here
+    // too): nothing to do.
     const source = parseTopic(topic);
     if (!source) return;
     const { deviceCode, kind } = source;
@@ -150,8 +172,8 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
             logger.warn(`TapTrace ${deviceCode}: unreadable status "${text}"`);
             return;
         }
-        const unit = await recordStatus(deviceCode, message.report); // also updates last_seen
-        notifyUnit(deviceCode, unit.status, message.id);
+        await recordStatus(deviceCode, message.report); // also updates last_seen
+        await publishConfig(deviceCode);
         return;
     }
 
@@ -162,12 +184,16 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
     }
 
     // A unit whose status report got lost still "reaches home" with its first record.
-    const device = (await findDeviceByCode(deviceCode)) ?? (await recordStatus(deviceCode, {}));
+    let device = await findDeviceByCode(deviceCode);
+    if (!device) {
+        device = await recordStatus(deviceCode, {});
+        await publishConfig(deviceCode); // tell it it is waiting
+    }
     const deviceId = device.device_id;
     await touchLastSeen(deviceId);
     if (device.status !== 'registered') {
         logger.warn(
-            `TapTrace ${deviceCode}: ${REPLY_FOR[device.status]}, not registered - record ignored`
+            `TapTrace ${deviceCode}: ${device.status}, not registered - record ignored`
         );
         return;
     }

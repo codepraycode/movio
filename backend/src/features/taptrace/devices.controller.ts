@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import * as devicesService from './devices.service';
 import { sendSuccess } from '../../shared/utils/ApiResponse';
-import { notifyUnit } from './bridge';
+import { publishConfig } from './bridge';
 import type { DeviceDetailsDto } from './devices.types';
 
 /**
@@ -38,7 +38,7 @@ export async function registerDevice(
     try {
         const patch = toPatch(req.body as DeviceDetailsDto);
         const device = await devicesService.registerDevice(req.params.id, patch);
-        notifyUnit(device.device_code, device.status);
+        await publishConfig(device.device_code);
         sendSuccess(res, device, 'TapTrace unit registered');
     } catch (err) {
         next(err);
@@ -53,6 +53,7 @@ export async function updateDevice(req: Request, res: Response, next: NextFuncti
     try {
         const patch = toPatch(req.body as DeviceDetailsDto);
         const device = await devicesService.updateDevice(req.params.id, patch);
+        await publishConfig(device.device_code); // it may have moved to another vehicle
         sendSuccess(res, device, 'TapTrace unit updated');
     } catch (err) {
         next(err);
@@ -69,7 +70,7 @@ export async function updateDevice(req: Request, res: Response, next: NextFuncti
 export async function removeDevice(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
         const device = await devicesService.removeDevice(req.params.id);
-        notifyUnit(device.device_code, device.status);
+        await publishConfig(device.device_code);
         sendSuccess(res, device, 'TapTrace unit removed');
     } catch (err) {
         next(err);

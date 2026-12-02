@@ -1,4 +1,5 @@
-import { DEVICE_CODE_PATTERN, type HardwareReport } from './devices.types';
+import { DEVICE_CODE_PATTERN, type ConfigSource, type HardwareReport } from './devices.types';
+import type { DeviceStatus } from '../../types';
 
 // What arrives from a reader is untrusted input: everything is checked here before it
 // gets near the database. No database or network code, so it is easy to test.
@@ -60,8 +61,44 @@ export function parseRecord(text: string): ReaderRecord | null {
     };
 }
 
+/**
+ * What a unit is told on  movio/taptrace/<code>/config  (retained, so it arrives on every
+ * connect). Under 200 bytes: the plate is at most 20 characters.
+ *   status  waiting | registered | removed ("waiting" is what the dashboard calls pending)
+ *   ready   registered AND on an active vehicle AND that vehicle has a driver.
+ *           Computed here every time, never stored.
+ *   vehicle the plate, or null
+ *   loc_s   seconds between location records
+ */
+export interface UnitConfig {
+    v: 1;
+    status: 'waiting' | 'registered' | 'removed';
+    ready: boolean;
+    vehicle: string | null;
+    loc_s: number;
+}
+
+export const LOCATION_INTERVAL_S = 5;
+
+const CONFIG_STATUS: Record<DeviceStatus, UnitConfig['status']> = {
+    pending: 'waiting',
+    registered: 'registered',
+    removed: 'removed',
+};
+
+export function buildConfig(source: ConfigSource): UnitConfig {
+    return {
+        v: 1,
+        status: CONFIG_STATUS[source.status],
+        ready:
+            source.status === 'registered' && source.vehicle_active === true && source.has_driver,
+        vehicle: source.plate_number,
+        loc_s: LOCATION_INTERVAL_S,
+    };
+}
+
 export interface StatusMessage {
-    id?: string; // echoed in the reply so the reader can match it
+    id?: string; // optional; firmware 11 sends one. Not used now that `config` replaces `reply`
     report: HardwareReport;
 }
 

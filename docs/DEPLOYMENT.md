@@ -93,6 +93,15 @@ When a reset ships with new code (a changed schema), do steps 2–4 and push str
    # expect {"service":"movio-backend","status":"ok",...,"database":{"status":"ok",...}}
    ```
 
+**flespi token rules (changed 2 Dec 2026, before the backend with the `config` topic goes live).** In flespi → Tokens (type ACL; everything not listed is denied), edit the two tokens, keeping their TTL:
+
+| Token | Publish | Subscribe |
+| --- | --- | --- |
+| `movio-backend` | `movio/taptrace/+/config`, `movio/taptrace/+/cmd` | `movio/taptrace/+/+` |
+| `taptrace-01` (one per reader, `<code>` = its `device_code`) | `movio/taptrace/<code>/events`, `/status`, `/health`, `/diag` | `movio/taptrace/<code>/config`, `/cmd` |
+
+The old rules used a `reply` topic, which no longer exists. Today only `config` is used; `cmd`, `health` and `diag` are for the next steps. Check with `scripts/mqtt-check.sh`.
+
 **Note:** `DEVICE_API_KEY` was added on 2 Dec 2026, after the first Blueprint. Nothing breaks if you leave it unset (the endpoints stay closed in production); Render shows it as a new, empty variable.
 
 **Note:** Render asks for `sync: false` values only when the Blueprint is first created. A secret added to `render.yaml` later must also be entered by hand in Render → movio-backend → **Environment**.

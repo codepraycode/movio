@@ -528,3 +528,23 @@ Local means: backend built with `yarn build` and run on a throwaway Postgres (sc
 | BOARD-08 | Card with 1 credit, active trip | Send two taps for the same card and trip at the same moment | One of them is tap-in, the other tap-out; exactly one credit charged, one boarding row, balance never below 0 | Local, 2 Dec: `tap_in,tap_out`, balance 1 → 0, 1 charge, 1 row | Pass (local) |
 | BOARD-09 | Card with 5 credits, nobody aboard | Five taps at the same moment | Results alternate in/out, charges equal the tap-ins, at most one open boarding row | Local, 2 Dec: `tap_in,tap_out,tap_in,tap_out,tap_in`, 3 charges, 1 open row. The same test on the old code left 3 open rows for one student (the race this fixes) | Pass (local) |
 | BOARD-10 | Card with 0 credits | Tap | `insufficient_credits`, nothing written | Local, 2 Dec | Pass (local) |
+
+## 29. Unit `config` topic (2 Dec 2026, plan step B2)
+
+Local means: the built backend on a throwaway Postgres, an in-process `aedes` MQTT broker (not flespi, not Mosquitto), a throwaway script playing the reader and the admin over REST. A "late subscriber" is a client that connects after the change and asks for `movio/taptrace/taptrace-01/config`.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| CFG-01 | Unknown unit | It publishes `status` | Row `pending`; a late subscriber gets retained `{"v":1,"status":"waiting","ready":false,"vehicle":null,"loc_s":5}`, 65 bytes | Local, 2 Dec | Pass (local) |
+| CFG-02 | Unit waiting | It publishes `TRIP_START` | Ignored, no trip | Local, 2 Dec | Pass (local) |
+| CFG-03 | Unit waiting | Admin registers it, no vehicle | Late subscriber gets `registered`, `ready:false`, `vehicle:null` | Local, 2 Dec | Pass (local) |
+| CFG-04 | Registered | Admin puts it on a vehicle without a driver | `vehicle` = the plate, `ready:false` | Local, 2 Dec | Pass (local) |
+| CFG-05 | CFG-04 | Admin assigns a driver | `ready:true` (no unit message needed) | Local, 2 Dec | Pass (local) |
+| CFG-06 | CFG-05 | Unit publishes `TRIP_START`, then `TRIP_END` | Trip opens, then closes | Local, 2 Dec | Pass (local) |
+| CFG-07 | Ready unit | Unassign driver / change plate / deactivate vehicle / reactivate | `ready:false` / new plate / `ready:false` / `ready:true` | Local, 2 Dec | Pass (local) |
+| CFG-08 | Ready unit | Admin removes it | Late subscriber gets `removed`, `vehicle:null`, `ready:false`; its `TRIP_START` is ignored; calling again with `status` still gives `removed` | Local, 2 Dec | Pass (local) |
+| CFG-09 | Removed | Admin registers it again on the vehicle | `registered`, plate, `ready:true` | Local, 2 Dec | Pass (local) |
+| CFG-10 | Unit never seen | It only sends a `TAP` record | Row `pending`, retained `waiting` | Local, 2 Dec | Pass (local) |
+| CFG-11 | Any | Messages on `config`, `cmd`, `diag` arrive on the bridge's subscription | Ignored; no new rows; API still works; no `/reply` topic is ever published | Local, 2 Dec | Pass (local) |
+| CFG-12 | flespi, token rules edited | `scripts/mqtt-check.sh` | All three lines ✓ (reader hears the backend on `config`) | | |
+| CFG-13 | Deployed backend, flespi, real reader (firmware 11.1) | Register / remove the unit on the dashboard | The retained `config` is visible to a flespi subscriber (the reader itself doesn't read it yet) | | |

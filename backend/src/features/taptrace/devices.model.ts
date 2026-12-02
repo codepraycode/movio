@@ -1,5 +1,5 @@
 import { query } from '../../config/db';
-import type { DeviceWithVehicle, HardwareIds } from './devices.types';
+import type { ConfigSource, DeviceWithVehicle, HardwareIds } from './devices.types';
 
 const SELECT_DEVICE = `
     SELECT d.*, v.plate_number
@@ -139,4 +139,29 @@ export async function acceptPendingHardware(deviceId: string): Promise<boolean> 
 /** Called for every message a unit sends, so the dashboard shows when it was last heard from. */
 export async function touchLastSeen(deviceId: string): Promise<void> {
     await query(`UPDATE taptrace_devices SET last_seen = now() WHERE device_id = $1`, [deviceId]);
+}
+
+/** What the unit's `config` message says, read fresh from the database. */
+export async function findConfigSource(deviceCode: string): Promise<ConfigSource | undefined> {
+    const result = await query<ConfigSource>(
+        `SELECT d.status, v.plate_number, v.is_active AS vehicle_active,
+                (v.assigned_driver_id IS NOT NULL) AS has_driver
+         FROM taptrace_devices d
+         LEFT JOIN vehicles v ON v.vehicle_id = d.vehicle_id
+         WHERE d.device_code = $1`,
+        [deviceCode]
+    );
+    return result.rows[0];
+}
+
+/** The registered unit fitted to a vehicle (there is at most one), if any. */
+export async function findRegisteredDeviceCodeByVehicle(
+    vehicleId: string
+): Promise<string | undefined> {
+    const result = await query<{ device_code: string }>(
+        `SELECT device_code FROM taptrace_devices
+         WHERE vehicle_id = $1 AND status = 'registered'`,
+        [vehicleId]
+    );
+    return result.rows[0]?.device_code;
 }

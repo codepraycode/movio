@@ -2,7 +2,7 @@
 #
 # Checks the MQTT broker and the two logins from the laptop:
 #   1. reader  -> backend   (a record reaches the backend)
-#   2. backend -> reader    (a reply reaches the reader)
+#   2. backend -> reader    (a message on the unit's config topic reaches the reader)
 #   3. the reader may NOT publish under another device's topic
 #
 # Usage:  scripts/mqtt-check.sh            # asks for the two tokens (typing is hidden)
@@ -36,11 +36,12 @@ run_id="check-$$-$RANDOM" # unique, so an old message can't count as a pass
 
 echo "Connecting to $HOST:$PORT ..."
 "$BIN/mqtt_sub" "${conn[@]}" -u "$BACKEND" -t 'movio/taptrace/+/+' -v >"$OUT/backend.log" 2>&1 &
-"$BIN/mqtt_sub" "${conn[@]}" -u "$READER" -t "movio/taptrace/$DEVICE/reply" -v >"$OUT/reader.log" 2>&1 &
+"$BIN/mqtt_sub" "${conn[@]}" -u "$READER" -t "movio/taptrace/$DEVICE/config" -v >"$OUT/reader.log" 2>&1 &
 sleep 4 # let both subscriptions settle
 
 publish "$READER" "movio/taptrace/$DEVICE/status" "$run_id-up"
-publish "$BACKEND" "movio/taptrace/$DEVICE/reply" "$run_id-down"
+# not retained (no -r), so the check never overwrites the unit's real config
+publish "$BACKEND" "movio/taptrace/$DEVICE/config" "$run_id-down"
 publish "$READER" "movio/taptrace/other-device/status" "$run_id-blocked"
 sleep 4
 
