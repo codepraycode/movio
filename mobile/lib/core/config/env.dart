@@ -20,6 +20,13 @@ class Env {
     defaultValue: _defaultBaseUrl,
   );
 
+  /// The public website. "Add Transit Credit" opens its /topup page, where the
+  /// payment happens. Override with --dart-define=WEB_BASE_URL=... for a preview.
+  static const String webBaseUrl = String.fromEnvironment(
+    'WEB_BASE_URL',
+    defaultValue: 'https://movioapp.vercel.app',
+  );
+
   /// Origin the Socket.io server listens on — the same host/port as the REST API
   /// but WITHOUT the `/api/v1` path (Socket.io mounts at the server root). Derived
   /// so there's a single source of truth for the backend address.

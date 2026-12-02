@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
     ArrowRight,
     BadgeCheck,
@@ -26,6 +26,13 @@ import { ApiError } from '@/lib/backend'
 import { cn } from '@/lib/utils'
 
 const PRESETS = [1, 3, 5, 10] // credits
+
+// The app opens this page with the account filled in:
+//   /topup?username=ada&email=ada@example.com&from=app
+// `from=app` adds a "Back to MovIO" button once the payment is done. The custom
+// scheme is declared in the app's AndroidManifest.xml.
+const APP_URL = 'movio://topup'
+const MAX_PARAM = 100 // nobody's username or email is longer; ignore anything bigger
 const naira = (n: number) => `₦${n.toLocaleString('en-NG')}`
 
 type Step = 'identify' | 'confirm' | 'done'
@@ -41,8 +48,22 @@ export function TopUp() {
     const [step, setStep] = useState<Step>('identify')
 
     // Step 1 inputs
-    const [identifier, setIdentifier] = useState('')
-    const [payerEmail, setPayerEmail] = useState('')
+    // Read the link once, then take it out of the address bar so the email doesn't
+    // stay in the browser history or get shared by accident.
+    const [params, setParams] = useSearchParams()
+    const [fromLink] = useState(() => {
+        const read = (key: string) => (params.get(key) ?? '').trim().slice(0, MAX_PARAM)
+        const username = read('username')
+        return { username, email: read('email'), fromApp: params.get('from') === 'app' }
+    })
+    useEffect(() => {
+        if (params.size > 0) setParams({}, { replace: true })
+    }, [params, setParams])
+
+    // "@name" tells the server to look at usernames only, so a username can never be
+    // mistaken for someone's matric number.
+    const [identifier, setIdentifier] = useState(fromLink.username ? `@${fromLink.username}` : '')
+    const [payerEmail, setPayerEmail] = useState(fromLink.email)
     const [credits, setCredits] = useState(3)
     const [customNaira, setCustomNaira] = useState('')
     const [customMode, setCustomMode] = useState(false)
@@ -228,6 +249,11 @@ export function TopUp() {
                             spellCheck={false}
                             autoFocus
                         />
+                        {fromLink.username && (
+                            <p className="text-brand-700 mt-2 text-xs font-medium">
+                                Filled in from the MovIO app.
+                            </p>
+                        )}
                         <p className="mt-2 flex items-center gap-1.5 text-xs text-neutral-500">
                             <Lock className="h-3.5 w-3.5" />
                             We only use this to find the right wallet. Nothing about the account is
@@ -428,10 +454,21 @@ export function TopUp() {
                             </p>
                         </div>
                         <p className="text-brand-700/80 max-w-sm text-sm">
-                            Open the MovIO app to see the updated balance. For privacy, we don’t show
-                            wallet balances on this website.
+                            {fromLink.fromApp
+                                ? 'Go back to the MovIO app to see your new balance.'
+                                : 'Open the MovIO app to see the updated balance.'}{' '}
+                            For privacy, we don’t show wallet balances on this website.
                         </p>
                         <div className="mt-2 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                            {fromLink.fromApp && (
+                                // A plain link, because the browser only opens an app from a tap.
+                                <a
+                                    href={APP_URL}
+                                    className="bg-brand-600 hover:bg-brand-700 inline-flex h-11 items-center justify-center rounded-full px-5 text-sm font-medium text-white transition-colors sm:w-auto"
+                                >
+                                    Back to MovIO
+                                </a>
+                            )}
                             <Button onClick={reset} variant="secondary" className="sm:w-auto">
                                 Top up again
                             </Button>

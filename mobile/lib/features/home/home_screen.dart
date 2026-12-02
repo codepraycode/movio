@@ -20,6 +20,7 @@ import '../profile/screens/profile_screen.dart';
 import '../routes/screens/routes_screen.dart';
 import '../tracking/screens/live_map_screen.dart';
 import '../trips/screens/my_trips_screen.dart';
+import '../wallet/data/topup_launcher.dart';
 import '../wallet/data/wallet_repository.dart';
 import '../wallet/screens/credit_history_screen.dart';
 
@@ -38,7 +39,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final ScrollController _scroll = ScrollController();
   final WalletRepository _walletRepo = WalletRepository();
 
@@ -51,9 +52,14 @@ class _HomeScreenState extends State<HomeScreen> {
   int? _credits;
   String? _walletError;
 
+  // True from the moment the top-up page is opened in the browser until the
+  // student comes back, so the balance is re-read once on return.
+  bool _topUpOpened = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(() {
       final scrolled = _scroll.offset > 6;
       if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
@@ -79,8 +85,32 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Opens the website's top-up page in the browser with the account already
+  /// filled in. The payment itself happens there (Paystack), not in the app.
+  Future<void> _addCredit() async {
+    final user = context.read<AuthProvider>().user;
+    if (user == null) return;
+    final opened = await openTopUpPage(user);
+    if (!mounted) return;
+    if (opened) {
+      _topUpOpened = true;
+    } else {
+      AppSnackbar.error(context, 'Couldn’t open the top-up page. Try again.');
+    }
+  }
+
+  // Coming back from the browser: show the new balance without a manual refresh.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _topUpOpened) {
+      _topUpOpened = false;
+      _loadWallet();
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _scroll.dispose();
     super.dispose();
   }
@@ -120,6 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: _TransitCreditCard(
                       credits: _credits,
                       error: _walletError,
+                      onAddCredit: _addCredit,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -287,10 +318,11 @@ class _GreetingBar extends StatelessWidget {
 /// not a cash figure (PSD-103). The real balance is fetched from the backend;
 /// while it loads we shimmer, and on failure we show a dash — never a fake count.
 class _TransitCreditCard extends StatelessWidget {
-  const _TransitCreditCard({this.credits, this.error});
+  const _TransitCreditCard({this.credits, this.error, required this.onAddCredit});
 
   final int? credits;
   final String? error;
+  final VoidCallback onAddCredit;
 
   @override
   Widget build(BuildContext context) {
@@ -364,7 +396,7 @@ class _TransitCreditCard extends StatelessWidget {
           _HeroButton(
             icon: Icons.add_rounded,
             label: 'Add Transit Credit',
-            onTap: () => _soon(context, 'Adding Transit Credit'),
+            onTap: onAddCredit,
           ),
         ],
       ),
@@ -618,9 +650,4 @@ class _MiniTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Honest feedback for a not-yet-built action.
-void _soon(BuildContext context, String feature) {
-  AppSnackbar.info(context, '$feature is coming soon');
 }

@@ -61,6 +61,9 @@ dependencies:
   # unreachable backend and surfaces a friendly message, so this is additive.
   connectivity_plus: ^7.2.0
 
+  # Opens the website's top-up page in the phone's browser ("Add Transit Credit").
+  url_launcher: ^6.3.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
