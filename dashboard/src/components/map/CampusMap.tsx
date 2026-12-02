@@ -18,8 +18,13 @@ function CampusFence() {
         const apply = () => map.setMinZoom(map.getBoundsZoom(CAMPUS_BOUNDS, true))
         apply()
         map.on('resize', apply)
+        // Leaflet only notices the window changing size. A side panel opening or
+        // closing resizes the map without that, so watch the map's own box.
+        const observer = new ResizeObserver(() => map.invalidateSize())
+        observer.observe(map.getContainer())
         return () => {
             map.off('resize', apply)
+            observer.disconnect()
         }
     }, [map])
     return null

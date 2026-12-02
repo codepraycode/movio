@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useRef, useEffect } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { Maximize, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import type { LatLngTuple } from 'leaflet'
 import {
     getComplaints,
@@ -18,6 +20,7 @@ import { RouteList } from '../components/control/RouteList'
 import { TripDetail } from '../components/control/TripDetail'
 import { TripList } from '../components/control/TripList'
 import { Banner } from '../components/ui/Banner'
+import { IconButton } from '../components/ui/Button'
 import { Tabs } from '../components/ui/Tabs'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { useFleet } from '../hooks/useFleet'
@@ -53,8 +56,15 @@ export default function ControlRoom() {
     const view: View = raw === 'routes' || raw === 'complaints' ? raw : 'trips'
     const tripId = view === 'trips' ? params.get('trip') : null
     const routeId = view === 'routes' ? params.get('route') : null
+
+    // The right panel can be hidden to give the map the whole width. Picking
+    // something in the panel's lists, or on the map, brings it back.
+    const [panelOpen, setPanelOpen] = useState(true)
+    const [showAllRequest, setShowAllRequest] = useState(0)
+
     const open = (next: View, selection?: { trip?: string; route?: string }) => {
         editor.close()
+        setPanelOpen(true)
         setParams({ view: next, ...selection })
     }
     const openTrip = (id: string) => open('trips', { trip: id })
@@ -152,7 +162,18 @@ export default function ControlRoom() {
                             : undefined
                     }
                     frame={frame}
+                    showAllRequest={showAllRequest}
                 />
+                {!panelOpen && (
+                    <IconButton
+                        icon={PanelRightOpen}
+                        label="Show panel"
+                        aria-expanded={false}
+                        aria-controls="control-panel"
+                        onClick={() => setPanelOpen(true)}
+                        className="bg-surface-lowest shadow-float hover:bg-surface-low absolute top-3 right-14 z-[1000] hidden lg:inline-flex"
+                    />
+                )}
                 {draft && placingIndex !== -1 && (
                     <p
                         role="status"
@@ -169,20 +190,39 @@ export default function ControlRoom() {
             </div>
 
             <section
+                id="control-panel"
                 aria-label="Trips, routes and complaints"
-                className="bg-surface-lowest border-outline-variant flex min-h-0 flex-col border-t lg:w-[26rem] lg:shrink-0 lg:border-t-0 lg:border-l"
+                className={`bg-surface-lowest border-outline-variant min-h-0 flex-col border-t lg:w-[26rem] lg:shrink-0 lg:border-t-0 lg:border-l ${
+                    panelOpen ? 'flex' : 'flex lg:hidden'
+                }`}
             >
-                <Tabs
-                    label="Control Room lists"
-                    className="shrink-0 px-2"
-                    value={view}
-                    onChange={(next) => open(next)}
-                    tabs={[
-                        { value: 'trips', label: 'Trips', count: fleet.trips?.length },
-                        { value: 'routes', label: 'Routes' },
-                        { value: 'complaints', label: 'Complaints', count: openComplaints },
-                    ]}
-                />
+                <div className="border-outline-variant flex shrink-0 items-center border-b pr-2">
+                    <Tabs
+                        label="Control Room lists"
+                        className="min-w-0 flex-1 border-b-0 px-2"
+                        value={view}
+                        onChange={(next) => open(next)}
+                        tabs={[
+                            { value: 'trips', label: 'Trips', count: fleet.trips?.length },
+                            { value: 'routes', label: 'Routes' },
+                            { value: 'complaints', label: 'Complaints', count: openComplaints },
+                        ]}
+                    />
+                    <IconButton
+                        icon={Maximize}
+                        label="Show all vehicles on the map"
+                        disabled={!live.some((t) => t.latitude != null && t.longitude != null)}
+                        onClick={() => setShowAllRequest((n) => n + 1)}
+                    />
+                    <IconButton
+                        icon={PanelRightClose}
+                        label="Hide panel"
+                        aria-expanded
+                        aria-controls="control-panel"
+                        onClick={() => setPanelOpen(false)}
+                        className="hidden lg:inline-flex"
+                    />
+                </div>
 
                 <div className="min-h-0 flex-1 lg:overflow-y-auto">
                     {draft ? (

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { LogOut, Menu } from 'lucide-react'
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { IconButton } from '../ui/Button'
 import { LogoMark } from '../Logo'
 import { useAuth } from '../../hooks/useAuth'
@@ -8,7 +8,15 @@ import { useNow } from '../../hooks/useNow'
 import { freshnessOf } from '../../lib/freshness'
 import { cn } from '../../lib/cn'
 
-export function TopBar({ onMenu }: { onMenu: () => void }) {
+export function TopBar({
+    onMenu,
+    navOpen,
+    onToggleNav,
+}: {
+    onMenu: () => void
+    navOpen: boolean
+    onToggleNav: () => void
+}) {
     const { logout, user } = useAuth()
     const name = user?.full_name ?? user?.username ?? ''
 
@@ -18,6 +26,16 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
                 <IconButton icon={Menu} label="Open menu" onClick={onMenu} />
                 <LogoMark className="h-7 w-7" />
             </div>
+
+            {/* Wide screens only: narrow screens have the slide-out menu above. */}
+            <IconButton
+                icon={navOpen ? PanelLeftClose : PanelLeftOpen}
+                label={navOpen ? 'Hide sidebar' : 'Show sidebar'}
+                aria-expanded={navOpen}
+                aria-controls="main-sidebar"
+                onClick={onToggleNav}
+                className="hidden lg:inline-flex"
+            />
 
             <LiveStrip />
 
@@ -33,13 +51,23 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
                         aria-hidden="true"
                         className="bg-primary-container text-on-primary-container flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold uppercase"
                     >
-                        {name.slice(0, 1)}
+                        {initialsOf(name)}
                     </span>
                     <IconButton icon={LogOut} label="Log out" onClick={logout} />
                 </div>
             )}
         </header>
     )
+}
+
+// "Ada Obi" -> "AO", "ada.obi" -> "AO", "ada" -> "A". Usernames are split on their
+// "." and "_" so they give two letters too.
+function initialsOf(name: string) {
+    const words = name.split(/[\s._-]+/).filter(Boolean)
+    return words
+        .slice(0, 2)
+        .map((word) => word[0])
+        .join('')
 }
 
 // What the fleet is doing right now, visible from every page.

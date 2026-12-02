@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Circle, Marker, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { divIcon } from 'leaflet'
 import type { LatLngTuple, Map as LeafletMap, Marker as LeafletMarker } from 'leaflet'
-import { Crosshair, LocateFixed, Maximize, TriangleAlert, X } from 'lucide-react'
+import { LocateFixed, TriangleAlert, X, type LucideIcon } from 'lucide-react'
 import { CampusMap } from './CampusMap'
 import { RouteLayer } from './RouteLayer'
 import { vehicleIcon } from './vehicle-marker'
 import { pinLabel, pinRole, routePin } from './route-pins'
-import { CAMPUS_CENTER, CAMPUS_ZOOM, isOnCampus } from './campus'
+import { isOnCampus } from './campus'
 import type { ActiveTrip, RouteRecord, RouteStop, TripPosition } from '../../lib/api'
 import { FRESHNESS_LABEL, freshnessOf, type Freshness } from '../../lib/freshness'
 import { distanceToCampusMetres, formatCoords, formatDistance } from '../../lib/geo'
@@ -53,6 +53,9 @@ interface ControlMapProps {
     // The camera moves to `frame.points` whenever `frame.key` changes, and at no
     // other time: after that the admin controls it.
     frame: { key: string; points: LatLngTuple[] } | null
+    // Each time this number goes up, the camera fits every located vehicle. The
+    // button for it lives in the Control Room panel.
+    showAllRequest: number
 }
 
 export function ControlMap({
@@ -66,6 +69,7 @@ export function ControlMap({
     onSelectRoute,
     editing,
     frame,
+    showAllRequest,
 }: ControlMapProps) {
     const [map, setMap] = useState<LeafletMap | null>(null)
     const located = trips.filter(isLocated)
@@ -108,12 +112,16 @@ export function ControlMap({
             distanceToCampusMetres(me.position.lat, me.position.lng)
         )} from the campus map.`
 
-    function showVehicles() {
-        map?.fitBounds(
+    // Fit all vehicles when the panel's "All vehicles" button is pressed, and at no
+    // other time: new positions must not move the camera.
+    useEffect(() => {
+        if (!map || showAllRequest === 0 || located.length === 0) return
+        map.fitBounds(
             located.map((t) => [t.latitude, t.longitude]),
             { padding: [60, 60], maxZoom: 17 }
         )
-    }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [map, showAllRequest])
 
     return (
         // `isolate` keeps Leaflet's large z-indexes inside this box.
@@ -186,14 +194,6 @@ export function ControlMap({
             </CampusMap>
 
             <div className="absolute top-3 left-3 z-[1000] flex flex-wrap gap-2">
-                {!editing && (
-                    <MapButton icon={Maximize} onClick={showVehicles} disabled={!located.length}>
-                        All vehicles
-                    </MapButton>
-                )}
-                <MapButton icon={Crosshair} onClick={() => map?.flyTo(CAMPUS_CENTER, CAMPUS_ZOOM)}>
-                    Campus
-                </MapButton>
                 <MapButton icon={LocateFixed} onClick={locate}>
                     {me.status === 'locating' ? 'Locating…' : 'My location'}
                 </MapButton>
@@ -328,7 +328,7 @@ function MapButton({
     icon: Icon,
     children,
     ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon: typeof Crosshair }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon: LucideIcon }) {
     return (
         <button
             type="button"
