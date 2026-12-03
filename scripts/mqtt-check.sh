@@ -2,7 +2,7 @@
 #
 # Checks the MQTT broker and the two logins from the laptop:
 #   1. reader  -> backend   (a record reaches the backend)
-#   2. backend -> reader    (a command on <device>/cmd reaches the reader)
+#   2. backend -> reader    (a message on the unit's config topic and on its cmd topic reaches the reader)
 #   3. the reader may NOT publish under another device's topic
 #   4. the reader may NOT publish its own config (only the backend sets a unit's registration)
 #
@@ -37,12 +37,15 @@ run_id="check-$$-$RANDOM" # unique, so an old message can't count as a pass
 
 echo "Connecting to $HOST:$PORT ..."
 "$BIN/mqtt_sub" "${conn[@]}" -u "$BACKEND" -t 'movio/taptrace/+/+' -v >"$OUT/backend.log" 2>&1 &
-"$BIN/mqtt_sub" "${conn[@]}" -u "$READER" -t "movio/taptrace/$DEVICE/cmd" -v >"$OUT/reader.log" 2>&1 &
-sleep 4 # let both subscriptions settle
+"$BIN/mqtt_sub" "${conn[@]}" -u "$READER" -t "movio/taptrace/$DEVICE/config" -v >"$OUT/reader.log" 2>&1 &
+"$BIN/mqtt_sub" "${conn[@]}" -u "$READER" -t "movio/taptrace/$DEVICE/cmd" -v >"$OUT/readercmd.log" 2>&1 &
+sleep 4 # let all subscriptions settle
 
 publish "$READER" "movio/taptrace/$DEVICE/status" "$run_id-up"
-# The test command is not retained, and no firmware treats "check-…" as a command.
-publish "$BACKEND" "movio/taptrace/$DEVICE/cmd" "$run_id-down"
+# Neither is retained (no -r), so the check never overwrites the unit's real config, and no
+# firmware treats "check-..." as a command.
+publish "$BACKEND" "movio/taptrace/$DEVICE/config" "$run_id-cfgdown"
+publish "$BACKEND" "movio/taptrace/$DEVICE/cmd" "$run_id-cmddown"
 publish "$READER" "movio/taptrace/other-device/status" "$run_id-blocked"
 # Not retained either, so even if the rule were wrong it could not replace the unit's real config.
 publish "$READER" "movio/taptrace/$DEVICE/config" "$run_id-selfconfig"
@@ -53,7 +56,8 @@ result() { if [ "$1" = ok ]; then echo "✓ $2"; else echo "✗ $2"; failed=1; f
 seen() { grep -q -- "$run_id-$1" "$OUT/$2.log"; }
 
 if seen up backend; then result ok "reader -> backend"; else result no "reader -> backend"; fi
-if seen down reader; then result ok "backend -> reader"; else result no "backend -> reader"; fi
+if seen cfgdown reader; then result ok "backend -> reader (config)"; else result no "backend -> reader (config)"; fi
+if seen cmddown readercmd; then result ok "backend -> reader (cmd)"; else result no "backend -> reader (cmd)"; fi
 if ! seen up backend; then
   result no "topic limit: not tested (the reader's allowed message did not arrive)"
 elif seen blocked backend; then

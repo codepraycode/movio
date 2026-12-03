@@ -1,10 +1,12 @@
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import type { TapTraceDevice, Vehicle } from '../../lib/api'
 import { Button } from '../ui/Button'
 import { StatusChip } from '../ui/StatusChip'
 import { VEHICLE_TYPE_LABEL } from '../../lib/vehicle'
 import { LastSeen } from './LastSeen'
+import { HealthDetails, OnlineChip } from './UnitHealth'
+import { UnitChecks } from './UnitChecks'
 import { HARDWARE_FIELDS, HARDWARE_LABELS } from './hardware'
 
 // Registered units: each row is a unit, and through it a vehicle and its driver.
@@ -25,6 +27,8 @@ export function UnitTable({
     onRemove: (device: TapTraceDevice) => void
     onAccept: (device: TapTraceDevice) => void
 }) {
+    // The unit whose remote checks are open (one at a time).
+    const [checking, setChecking] = useState<string | null>(null)
     return (
         <table className="data-table">
             <thead>
@@ -52,6 +56,15 @@ export function UnitTable({
                                             {d.sim_number}
                                         </span>
                                     )}
+                                    <span className="mt-1 flex flex-wrap gap-1">
+                                        <OnlineChip
+                                            online={d.online}
+                                            reportsHealth={!!d.health_at}
+                                        />
+                                        {d.ready && (
+                                            <StatusChip tone="positive">Ready for trips</StatusChip>
+                                        )}
+                                    </span>
                                 </td>
                                 <td className="whitespace-nowrap">
                                     {vehicle ? (
@@ -67,17 +80,17 @@ export function UnitTable({
                                             <VehicleNote vehicle={vehicle} />
                                         </button>
                                     ) : (
-                                        <StatusChip tone="warning">Not on a vehicle</StatusChip>
+                                        <StatusChip tone="warning">Needs a vehicle</StatusChip>
                                     )}
                                 </td>
                                 <td>
-                                    {!vehicle ? (
+                                    {!vehicle || !vehicle.is_active ? (
                                         <Dash />
                                     ) : vehicle.assigned_driver_id ? (
                                         vehicle.driver_name
                                     ) : (
                                         <StatusChip tone="warning" icon={AlertTriangle}>
-                                            No driver: trips can’t start
+                                            Needs a driver
                                         </StatusChip>
                                     )}
                                 </td>
@@ -86,6 +99,18 @@ export function UnitTable({
                                     <LastSeen at={d.last_seen} />
                                 </td>
                                 <td className="text-right whitespace-nowrap">
+                                    <Button
+                                        size="sm"
+                                        variant="text"
+                                        aria-expanded={checking === d.device_id}
+                                        onClick={() =>
+                                            setChecking(
+                                                checking === d.device_id ? null : d.device_id
+                                            )
+                                        }
+                                    >
+                                        {checking === d.device_id ? 'Hide checks' : 'Checks'}
+                                    </Button>
                                     <Button size="sm" variant="tonal" onClick={() => onManage(d)}>
                                         Manage
                                     </Button>
@@ -99,6 +124,25 @@ export function UnitTable({
                                     </Button>
                                 </td>
                             </tr>
+
+                            <tr>
+                                <td colSpan={6} className="!pt-0">
+                                    <HealthDetails
+                                        health={d.health}
+                                        healthAt={d.health_at}
+                                        online={d.online}
+                                        lastSeen={d.last_seen}
+                                    />
+                                </td>
+                            </tr>
+
+                            {checking === d.device_id && (
+                                <tr>
+                                    <td colSpan={6}>
+                                        <UnitChecks device={d} />
+                                    </td>
+                                </tr>
+                            )}
 
                             {d.pending_hardware && (
                                 <tr>

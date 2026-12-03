@@ -4,9 +4,10 @@ import type { LocationUpdateRow, ActiveTripRow, PublicActiveTripRow } from './tr
 export async function recordLocationUpdate(
     tripId: string,
     latitude: number,
-    longitude: number
+    longitude: number,
+    at?: Date
 ): Promise<LocationUpdateRow> {
-    return trackingModel.insertLocationUpdate(tripId, latitude, longitude);
+    return trackingModel.insertLocationUpdate(tripId, latitude, longitude, at);
 }
 
 /** What the student app map and admin dashboard both poll/subscribe to. */

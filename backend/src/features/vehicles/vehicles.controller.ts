@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import * as vehiclesService from './vehicles.service';
+import { publishConfigForVehicle } from '../taptrace/bridge';
 import { sendSuccess } from '../../shared/utils/ApiResponse';
 import type { AssignDriverDto, CreateVehicleDto, UpdateVehicleDto } from './vehicles.types';
 
@@ -25,6 +26,7 @@ export async function assignDriver(req: Request, res: Response, next: NextFuncti
 
     try {
         const vehicle = await vehiclesService.assignDriverToVehicle(req.params.id, driver_id ?? null);
+        await publishConfigForVehicle(vehicle.vehicle_id); // its unit's `ready` may change
         sendSuccess(res, vehicle, driver_id ? 'Driver assigned' : 'Driver unassigned');
     } catch (err) {
         next(err);
@@ -67,6 +69,7 @@ export async function updateVehicle(req: Request, res: Response, next: NextFunct
             is_active,
             default_route_id,
         });
+        await publishConfigForVehicle(vehicle.vehicle_id); // plate or active flag may have changed
         sendSuccess(res, vehicle, 'Vehicle updated');
     } catch (err) {
         next(err);

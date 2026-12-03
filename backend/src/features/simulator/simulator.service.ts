@@ -4,7 +4,6 @@ import { env } from '../../config/env.config';
 import { logger } from '../../shared/utils/logger';
 import { assertUuid } from '../../shared/utils/ids';
 import { BadRequestError, ConflictError, NotFoundError } from '../../shared/errors';
-import { handleTap, type TapOutcome } from '../boarding/tap.service';
 import { findRouteById } from '../routes/routes.model';
 import { findActiveTripRowById } from '../tracking/tracking.model';
 import { recordLocationUpdate } from '../tracking/tracking.service';
@@ -22,8 +21,8 @@ import type { SimulationView, SimulatorState } from './simulator.types';
  * A simulated trip plays a TapTrace unit: the admin picks a registered unit, and the
  * trip is opened on its vehicle for that vehicle's assigned driver (same checks as the
  * MQTT bridge), a position is saved every 5 s along the route's road line (or
- * straight between its stops if no line is drawn), and taps go through the same rules
- * as the real reader (tap.service.ts) - so they charge real credits.
+ * straight between its stops if no line is drawn). It moves a vehicle on the maps
+ * only: there are no simulated taps (card taps are tested on the real reader).
  *
  * The trip rows are flagged is_simulated: reports leave them out and the public
  * website map doesn't show them. The timers live in this process, so a restart
@@ -110,6 +109,7 @@ export async function startSimulation(
         vehicleId,
         route.route_id,
         device.device_id, // the trip shows this unit, like a reader's trip
+        undefined, // start time: now
         true // is_simulated
     );
     const row = await findActiveTripRowById(trip.trip_id);
@@ -183,20 +183,6 @@ function runningOrThrow(tripId: string): Run {
     const run = runs.get(tripId);
     if (!run) throw new NotFoundError('No simulation is running for this trip');
     return run;
-}
-
-/** A card tapped on the simulated bus, where it is now. Same rules as the real reader. */
-export async function simulateTap(
-    io: Server | undefined,
-    tripId: string,
-    uid: string
-): Promise<TapOutcome> {
-    const run = runningOrThrow(tripId);
-    const here = pointAt(run.path, run.at);
-    // Stored the way the reader sends it: uppercase hex, no separators.
-    const outcome = await handleTap(io, tripId, uid.toUpperCase(), here.lat, here.lng);
-    logger.info(`Simulator: tap ${uid.toUpperCase()} on trip ${tripId} -> ${JSON.stringify(outcome)}`);
-    return outcome;
 }
 
 export async function endSimulation(io: Server | undefined, tripId: string): Promise<void> {

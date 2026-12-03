@@ -39,12 +39,20 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS nfc_credentials (
     credential_id   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id         UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    nfc_uid         VARCHAR(64) UNIQUE NOT NULL, -- UID read from card or HCE token
+    nfc_uid         VARCHAR(64) NOT NULL, -- UID read from card or HCE token
     credential_type VARCHAR(20) NOT NULL CHECK (credential_type IN ('mifare_card', 'hce_phone')),
-    is_active       BOOLEAN NOT NULL DEFAULT true,
-    registered_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    is_active       BOOLEAN NOT NULL DEFAULT true, -- unlinking sets false (the row stays for history)
+    registered_at   TIMESTAMPTZ NOT NULL DEFAULT now(), -- when it was linked
+    linked_by       UUID REFERENCES users(user_id) ON DELETE SET NULL,
+    unlinked_at     TIMESTAMPTZ,
+    unlinked_by     UUID REFERENCES users(user_id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_nfc_credentials_uid ON nfc_credentials(nfc_uid);
+-- One ACTIVE row per card UID, and one active card per account; unlinked rows can repeat.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_nfc_credentials_active_uid
+    ON nfc_credentials (nfc_uid) WHERE is_active;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_nfc_credentials_active_card_per_user
+    ON nfc_credentials (user_id) WHERE is_active AND credential_type = 'mifare_card';
 
 -- ============================================================
 -- ROUTES
@@ -96,12 +104,78 @@ CREATE TABLE IF NOT EXISTS taptrace_devices (
     status           VARCHAR(10) NOT NULL DEFAULT 'pending'
         CONSTRAINT taptrace_devices_status_check CHECK (status IN ('pending', 'registered', 'removed')),
     first_seen_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    registered_at    TIMESTAMPTZ -- when an admin last registered it
+    registered_at    TIMESTAMPTZ, -- when an admin last registered it
+    -- The latest `health` message (signal, GPS, NFC, queue ...). NULL until the unit sends one
+    -- (firmware 11 never does). `last_seen` above moves with ANY message; health_at only with this one.
+    health           JSONB,
+    health_at        TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_code_idx ON taptrace_devices (device_code);
 -- A vehicle carries at most one registered reader (units with no vehicle are not limited).
 CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_one_registered_per_vehicle
     ON taptrace_devices (vehicle_id) WHERE status = 'registered';
+
+-- ============================================================
+-- CARD ENROLMENT SESSIONS (dashboard > Cards)
+-- A short "reading" window on a TapTrace unit: the taps it receives are counted per
+-- card UID (3 separate taps confirm a card) instead of being treated as boardings.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS enrol_sessions (
+    session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    device_id  UUID NOT NULL REFERENCES taptrace_devices(device_id) ON DELETE CASCADE,
+    started_by UUID REFERENCES users(user_id) ON DELETE SET NULL,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    ended_at   TIMESTAMPTZ -- NULL while open (an open session past expires_at is closed when next looked at)
+);
+-- One open session per unit.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_enrol_sessions_open_per_device
+    ON enrol_sessions (device_id) WHERE ended_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS enrol_taps (
+    session_id UUID NOT NULL REFERENCES enrol_sessions(session_id) ON DELETE CASCADE,
+    uid        VARCHAR(64) NOT NULL,
+    count      INTEGER NOT NULL DEFAULT 1,
+    last_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (session_id, uid)
+);
+
+-- ============================================================
+-- REMOTE CHECKS (dashboard > Fleet > a unit's "Checks")
+-- device_commands: what an admin asked a unit to do (published to .../cmd, never queued:
+--   a command is only sent to an online unit). The number in "command_id" is what the unit
+--   puts in front of its answers on .../diag ("7 ok", "7 done", "7 err why").
+-- device_diag: the lines a unit sent back. Only the last 500 per unit are kept (the backend
+--   trims on insert).
+-- ============================================================
+CREATE TABLE IF NOT EXISTS device_commands (
+    command_id   SERIAL PRIMARY KEY,
+    device_id    UUID NOT NULL REFERENCES taptrace_devices(device_id) ON DELETE CASCADE,
+    command      VARCHAR(10) NOT NULL
+        CONSTRAINT device_commands_command_check
+        CHECK (command IN ('status', 'gps', 'nfc', 'test', 'retune', 'stop', 'restart')),
+    args         SMALLINT,    -- minutes for gps / nfc, otherwise NULL
+    status       VARCHAR(10) NOT NULL DEFAULT 'sent'
+        CONSTRAINT device_commands_status_check
+        CHECK (status IN ('queued', 'sent', 'running', 'done', 'failed', 'expired')),
+    requested_by UUID REFERENCES users(user_id) ON DELETE SET NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at  TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS device_commands_device_idx ON device_commands (device_id, command_id DESC);
+-- One running diagnostic per unit (the database enforces it, so two clicks at once can't both win).
+CREATE UNIQUE INDEX IF NOT EXISTS device_commands_one_diagnostic
+    ON device_commands (device_id)
+    WHERE command IN ('gps', 'nfc', 'test', 'retune') AND status IN ('queued', 'sent', 'running');
+
+CREATE TABLE IF NOT EXISTS device_diag (
+    diag_id      SERIAL PRIMARY KEY,
+    device_id    UUID NOT NULL REFERENCES taptrace_devices(device_id) ON DELETE CASCADE,
+    command_id   INTEGER REFERENCES device_commands(command_id) ON DELETE SET NULL, -- NULL = unsolicited
+    line         VARCHAR(300) NOT NULL,
+    received_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS device_diag_device_idx ON device_diag (device_id, diag_id DESC);
 
 -- ============================================================
 -- TRIPS
@@ -232,6 +306,10 @@ ALTER TABLE nfc_credentials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vehicles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE routes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE taptrace_devices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE enrol_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE enrol_taps ENABLE ROW LEVEL SECURITY;
+ALTER TABLE device_commands ENABLE ROW LEVEL SECURITY;
+ALTER TABLE device_diag ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trips ENABLE ROW LEVEL SECURITY;
 ALTER TABLE location_updates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE transit_wallets ENABLE ROW LEVEL SECURITY;

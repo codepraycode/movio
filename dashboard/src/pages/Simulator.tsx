@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { CreditCard, FlaskConical, Play, Square } from 'lucide-react'
+import { FlaskConical, Play, Square } from 'lucide-react'
 import {
     endSimulation,
     getDevices,
     getRoutes,
     getSimulator,
     getVehicles,
-    simulateTap,
     startSimulation,
-    type SimulatedTapOutcome,
     type Simulation,
     type TapTraceDevice,
     type Vehicle,
@@ -25,13 +23,12 @@ import { useSnackbar } from '../hooks/useSnackbar'
 import { formatCoords } from '../lib/geo'
 import { formatDateTime } from '../lib/format'
 
-// The bench cards (CLAUDE.md §6), for one-click taps. Any UID can be typed too.
-const BENCH_CARDS = ['C137606A', '61F3FFB0', '42C7D605', '0E7B322318FE24']
 const POLL_MS = 2500
 
 /**
- * Local testing only. Drives a vehicle along a route and taps cards on it, through the
- * same backend rules as a real TapTrace reader. The backend must run with
+ * Local testing only. Drives a vehicle along a route so the maps can be checked without
+ * the real reader. No card taps: those are tested on a real TapTrace unit. The backend
+ * must run with
  * SIMULATOR_ENABLED=true; the deployed one never does.
  */
 export default function Simulator() {
@@ -69,8 +66,9 @@ export default function Simulator() {
                 <>
                     <Banner tone="warning">
                         Simulated trips are saved like real ones and marked SIM. Analytics, Finance,
-                        Sustainability and the public website leave them out. Taps use real cards
-                        and <strong>charge real credits</strong>. Watch the vehicles in the{' '}
+                        Sustainability and the public website leave them out. There are no
+                        simulated taps: test cards on a real TapTrace unit. Watch the vehicles in
+                        the{' '}
                         <Link to="/" className="underline">
                             Control Room
                         </Link>
@@ -241,50 +239,19 @@ function StartForm({
     )
 }
 
-function describeTap(uid: string, outcome: SimulatedTapOutcome): string {
-    if (outcome.kind === 'repeat') {
-        return `${uid}: ignored, same card within ${outcome.window_seconds} s`
-    }
-    const { result } = outcome
-    if (result.success) {
-        const who = result.student_name ?? 'card'
-        return `${uid}: ${who} ${result.action === 'tap_in' ? 'boarded (1 credit)' : 'alighted'}`
-    }
-    return result.reason === 'insufficient_credits'
-        ? `${uid}: refused, ${result.student_name ?? 'card'} has no credits`
-        : `${uid}: refused, unknown or inactive card`
-}
-
 function RunCard({ run, onChanged }: { run: Simulation; onChanged: () => void }) {
     const showSnackbar = useSnackbar()
-    const [uid, setUid] = useState('')
-    const [taps, setTaps] = useState<string[]>([]) // newest first
-    const [busy, setBusy] = useState<'tap' | 'end' | null>(null)
-
-    async function tap(card: string) {
-        const clean = card.trim().toUpperCase()
-        if (!clean) return
-        setBusy('tap')
-        try {
-            const outcome = await simulateTap(run.trip_id, clean)
-            setTaps((list) => [describeTap(clean, outcome), ...list].slice(0, 5))
-            setUid('')
-        } catch (err) {
-            showSnackbar(err instanceof Error ? err.message : 'Tap failed.', 'error')
-        } finally {
-            setBusy(null)
-        }
-    }
+    const [busy, setBusy] = useState(false)
 
     async function end() {
-        setBusy('end')
+        setBusy(true)
         try {
             await endSimulation(run.trip_id)
             showSnackbar(`${run.plate_number}: trip ended`)
             onChanged()
         } catch (err) {
             showSnackbar(err instanceof Error ? err.message : 'Could not end.', 'error')
-            setBusy(null)
+            setBusy(false)
         }
     }
 
@@ -306,7 +273,7 @@ function RunCard({ run, onChanged }: { run: Simulation; onChanged: () => void })
                     variant="dangerText"
                     size="sm"
                     icon={Square}
-                    loading={busy === 'end'}
+                    loading={busy}
                     onClick={end}
                 >
                     End trip
@@ -333,52 +300,6 @@ function RunCard({ run, onChanged }: { run: Simulation; onChanged: () => void })
                 </div>
             </div>
 
-            <form
-                className="mt-4 flex flex-wrap items-end gap-2"
-                onSubmit={(e) => {
-                    e.preventDefault()
-                    void tap(uid)
-                }}
-            >
-                <div className="w-48">
-                    <TextField
-                        label="Card UID"
-                        placeholder="C137606A"
-                        value={uid}
-                        onChange={(e) => setUid(e.target.value)}
-                        pattern="[0-9A-Fa-f]{8,20}"
-                        title="8-20 hex characters"
-                    />
-                </div>
-                <Button
-                    type="submit"
-                    variant="tonal"
-                    icon={CreditCard}
-                    loading={busy === 'tap'}
-                    disabled={!uid}
-                >
-                    Tap
-                </Button>
-                {BENCH_CARDS.map((card) => (
-                    <Button
-                        key={card}
-                        variant="outlined"
-                        size="sm"
-                        className="font-mono"
-                        disabled={busy !== null}
-                        onClick={() => void tap(card)}
-                    >
-                        {card}
-                    </Button>
-                ))}
-            </form>
-            {taps.length > 0 && (
-                <ul className="text-on-surface-variant mt-3 space-y-0.5 font-mono text-xs">
-                    {taps.map((line, i) => (
-                        <li key={i}>{line}</li>
-                    ))}
-                </ul>
-            )}
         </div>
     )
 }

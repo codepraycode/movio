@@ -39,6 +39,8 @@ services:
         sync: false
       - key: CORS_ORIGINS        # comma-separated, no trailing slash: https://<dashboard>.vercel.app,https://<website>.vercel.app
         sync: false
+      - key: DEVICE_API_KEY      # x-device-key for POST /boarding/authenticate and /tracking/update; leave unset to keep them closed (the reader uses MQTT)
+        sync: false
       - key: MQTT_BROKER_URL     # mqtts://mqtt.flespi.io:8883; empty = no TapTrace unit can reach the backend
         sync: false
       - key: MQTT_USERNAME

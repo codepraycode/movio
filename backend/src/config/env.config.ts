@@ -25,6 +25,11 @@ export const env = {
     SUPER_ADMIN_PASSWORD: process.env.SUPER_ADMIN_PASSWORD || '',
     // Only used when the account is first created.
     SUPER_ADMIN_USERNAME: (process.env.SUPER_ADMIN_USERNAME || 'admin').trim().toLowerCase(),
+    // Shared secret the HTTP device endpoints (/boarding/authenticate, /tracking/update)
+    // require in the x-device-key header. The real reader uses MQTT, not these. Unset =
+    // open in development, closed in production (shared/middlewares/deviceKey.middleware.ts).
+    DEVICE_API_KEY: process.env.DEVICE_API_KEY || '',
+    IS_PRODUCTION: process.env.NODE_ENV === 'production',
     // Optional - MQTT client degrades gracefully when these are unset (TapTrace
     // parts aren't ordered yet, see AGENTS.md open items).
     MQTT_BROKER_URL: process.env.MQTT_BROKER_URL,
@@ -63,6 +68,14 @@ if (env.CORS_ORIGINS.length === 0) {
 if (!env.SUPER_ADMIN_EMAIL && !env.SUPER_ADMIN_PASSWORD) {
     logger.warn(
         'SUPER_ADMIN_EMAIL is not set - there is no super admin, so admins can only be managed with `yarn admin`.'
+    );
+}
+
+if (!env.DEVICE_API_KEY) {
+    logger.warn(
+        env.IS_PRODUCTION
+            ? 'DEVICE_API_KEY is not set - the HTTP device endpoints refuse every request (the MQTT path is not affected).'
+            : 'DEVICE_API_KEY is not set - the HTTP device endpoints are open (development only).'
     );
 }
 

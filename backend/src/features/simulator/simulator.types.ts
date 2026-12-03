@@ -1,4 +1,4 @@
-import { IsNumber, IsOptional, IsString, IsUUID, Matches, Max, Min } from 'class-validator';
+import { IsNumber, IsOptional, IsUUID, Max, Min } from 'class-validator';
 
 export class StartSimulationDto {
     // The TapTrace unit to play. Its vehicle, that vehicle's driver and usual route
@@ -17,13 +17,6 @@ export class StartSimulationDto {
     @Min(5)
     @Max(60)
     speed_kmh?: number;
-}
-
-export class SimulatedTapDto {
-    // A card UID as the reader sends it: hex, 4 or 7 bytes (8 or 14 characters).
-    @IsString()
-    @Matches(/^[0-9A-Fa-f]{8,20}$/, { message: 'uid must be 8-20 hex characters, e.g. C137606A' })
-    uid!: string;
 }
 
 export interface SimulationView {

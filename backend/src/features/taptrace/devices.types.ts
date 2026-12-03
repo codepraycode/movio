@@ -1,8 +1,38 @@
 import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
-import type { TapTraceDevice } from '../../types';
+import type { DeviceStatus, TapTraceDevice } from '../../types';
+import type { Readiness } from './readiness';
 
 export interface DeviceWithVehicle extends TapTraceDevice {
-    plate_number: string | null;
+    plate_number: string | null; // null = not on a vehicle
+    vehicle_active: boolean | null; // null = not on a vehicle
+    has_driver: boolean; // the vehicle has an assigned driver
+}
+
+/** One row of the Control Room's "Vehicles" list: a unit that is on a trip or ready for one. */
+export type FleetRow = Omit<FleetUnit, 'online'>;
+
+export interface FleetUnit {
+    device_id: string;
+    device_code: string;
+    state: 'on_trip' | 'ready';
+    last_seen: Date | null;
+    health_at: Date | null; // null = this unit has never sent a health report (firmware 11)
+    online: boolean;
+    vehicle: { vehicle_id: string; plate_number: string; vehicle_type: string };
+    driver: { user_id: string; name: string };
+    trip_id: string | null;
+    last_position: { latitude: number; longitude: number; recorded_at: string } | null;
+}
+
+/** What the admin API returns: the row, whether the unit may run trips, and whether it is online. */
+export type DeviceView = DeviceWithVehicle & Readiness & { online: boolean };
+
+/** What a unit's retained `config` message is built from (bridge.types.ts: buildConfig). */
+export interface ConfigSource {
+    status: DeviceStatus;
+    plate_number: string | null; // null = not on a vehicle
+    vehicle_active: boolean | null; // null = not on a vehicle
+    has_driver: boolean; // the vehicle has an assigned driver
 }
 
 /** The IDs a reader can report about its own parts. */

@@ -211,6 +211,50 @@ export interface TapTraceDevice {
     // 'pending' = reached the system, waiting for an admin
     status: 'pending' | 'registered' | 'removed'
     first_seen_at: string
+    // Worked out by the backend (readiness.ts): a registered unit on an active
+    // vehicle that has a driver is ready for trips; `missing` says what it lacks.
+    ready: boolean
+    missing: ('vehicle' | 'driver')[]
+    // Heard from within the last 3 minutes (computed by the backend, online.ts).
+    online: boolean
+    // The latest health report (B5) and when it came. null until the unit sends one:
+    // firmware 11 never does, so for it "online" only means "sent something recently".
+    health: UnitHealth | null
+    health_at: string | null
+}
+
+// What a unit reports about itself every minute. Every field is optional: the
+// backend keeps only the fields it could read.
+export interface UnitHealth {
+    up?: number // seconds since the unit started
+    csq?: number // signal quality 0-31, 99 = unknown
+    fix?: 0 | 1 // GPS has a position
+    sats?: number
+    hdop?: number
+    nfc?: number // card-reader checks in the last 10 s (0 = the reader is stuck)
+    q?: number // records waiting to be sent
+    trip?: 0 | 1
+    rst?: string // why it last restarted
+    bo?: number // brownouts since the counter was cleared
+    mode?: 'normal' | 'gps' | 'nfc'
+}
+
+// One unit in the Control Room's "Vehicles" list: on a trip, or ready for one.
+export interface FleetUnit {
+    device_id: string
+    device_code: string
+    state: 'on_trip' | 'ready'
+    last_seen: string | null
+    online: boolean
+    health_at: string | null // null = never sent a health report (firmware 11)
+    vehicle: { vehicle_id: string; plate_number: string; vehicle_type: VehicleType }
+    driver: { user_id: string; name: string }
+    trip_id: string | null
+    last_position: { latitude: number; longitude: number; recorded_at: string } | null
+}
+
+export function getFleet(): Promise<FleetUnit[]> {
+    return apiGet<FleetUnit[]>('/admin/fleet')
 }
 
 export function getDevices(): Promise<TapTraceDevice[]> {
@@ -238,6 +282,49 @@ export function acceptDeviceHardware(deviceId: string): Promise<TapTraceDevice> 
     return apiMutate<TapTraceDevice>(`/admin/devices/${deviceId}/accept-hardware`, 'POST', {})
 }
 
+// Remote checks (B6): what an admin asked a unit to do, and the lines it sent back.
+export type CheckName = 'status' | 'gps' | 'nfc' | 'test' | 'retune' | 'stop' | 'restart'
+export type CheckStatus = 'queued' | 'sent' | 'running' | 'done' | 'failed' | 'expired'
+
+export interface DeviceCommand {
+    command_id: number
+    device_id: string
+    command: CheckName
+    args: number | null // minutes, for gps / nfc
+    status: CheckStatus
+    created_at: string
+    finished_at: string | null
+}
+
+export interface DiagLine {
+    diag_id: number
+    device_id: string
+    command_id: number | null // null = the unit said it on its own
+    line: string
+    received_at: string
+}
+
+export function sendDeviceCommand(
+    deviceId: string,
+    command: CheckName,
+    minutes?: number
+): Promise<DeviceCommand> {
+    return apiMutate<DeviceCommand>(`/admin/devices/${deviceId}/commands`, 'POST', {
+        command,
+        ...(minutes === undefined ? {} : { args: minutes }),
+    })
+}
+
+export function getDeviceCommands(deviceId: string): Promise<DeviceCommand[]> {
+    return apiGet<DeviceCommand[]>(`/admin/devices/${deviceId}/commands`)
+}
+
+// With `since` (the last diag_id you have): only newer lines. Without: the latest 200.
+export function getDeviceDiag(deviceId: string, since: number | null): Promise<DiagLine[]> {
+    const query = since === null ? '' : `?since=${since}`
+    return apiGet<DiagLine[]>(`/admin/devices/${deviceId}/diag${query}`)
+}
+
 export type UserRole = 'user' | 'driver' | 'transport_personnel'
 
 export interface UserSummary {
@@ -249,8 +336,15 @@ export interface UserSummary {
     is_admin: boolean
 }
 
-export function getUsers(filter: { role?: UserRole; search?: string }): Promise<UserSummary[]> {
-    const params = new URLSearchParams(filter)
+export function getUsers(filter: {
+    role?: UserRole
+    search?: string
+    withoutCard?: boolean // only accounts that have no active card
+}): Promise<UserSummary[]> {
+    const params = new URLSearchParams()
+    if (filter.role) params.set('role', filter.role)
+    if (filter.search) params.set('search', filter.search)
+    if (filter.withoutCard) params.set('without_card', '1')
     return apiGet<UserSummary[]>(`/admin/users?${params}`)
 }
 
@@ -560,19 +654,6 @@ export interface SimulatorState {
     runs: Simulation[]
 }
 
-// What a simulated tap did: ignored as a repeat, or the boarding result.
-export type SimulatedTapOutcome =
-    | { kind: 'repeat'; window_seconds: number }
-    | {
-          kind: 'result'
-          result: {
-              success: boolean
-              action?: 'tap_in' | 'tap_out'
-              reason?: 'unrecognized_or_inactive_card' | 'insufficient_credits'
-              student_name?: string
-          }
-      }
-
 export const getSimulator = () => apiGet<SimulatorState>('/admin/simulator')
 
 export function startSimulation(body: {
@@ -583,10 +664,64 @@ export function startSimulation(body: {
     return apiMutate<Simulation>('/admin/simulator/trips', 'POST', body)
 }
 
-export function simulateTap(tripId: string, uid: string): Promise<SimulatedTapOutcome> {
-    return apiMutate<SimulatedTapOutcome>(`/admin/simulator/trips/${tripId}/tap`, 'POST', { uid })
-}
-
 export function endSimulation(tripId: string): Promise<null> {
     return apiMutate<null>(`/admin/simulator/trips/${tripId}/end`, 'POST')
 }
+
+// ---- Cards: reading a card on a TapTrace unit, and linking it to an account
+
+// One card seen during a reading: how many separate taps, and who has it already.
+export interface EnrolTap {
+    uid: string
+    count: number
+    last_at: string
+    linked_to: string | null // username
+}
+
+export interface EnrolSession {
+    session_id: string
+    device_id: string
+    device_code: string
+    started_at: string
+    expires_at: string
+    ended_at: string | null // null while the reading is open
+    taps: EnrolTap[]
+    confirm_taps: number // separate taps that confirm a card
+}
+
+export const startEnrolSession = (deviceId: string) =>
+    apiMutate<EnrolSession>('/admin/enrol-sessions', 'POST', { device_id: deviceId })
+
+export const getEnrolSession = (sessionId: string) =>
+    apiGet<EnrolSession>(`/admin/enrol-sessions/${sessionId}`)
+
+export const stopEnrolSession = (sessionId: string) =>
+    apiMutate<EnrolSession>(`/admin/enrol-sessions/${sessionId}/stop`, 'POST', {})
+
+export const extendEnrolSession = (sessionId: string) =>
+    apiMutate<EnrolSession>(`/admin/enrol-sessions/${sessionId}/extend`, 'POST', {})
+
+// Shape of the private 'enrol:ended' socket event (admins only).
+export type EnrolEndReason = 'stopped' | 'expired' | 'trip_started'
+
+export interface Card {
+    credential_id: string
+    nfc_uid: string
+    registered_at: string // when it was linked
+    user_id: string
+    username: string
+    full_name: string | null
+    linked_by_username: string | null
+}
+
+export function getCards(search?: string): Promise<Card[]> {
+    const params = new URLSearchParams()
+    if (search) params.set('search', search)
+    return apiGet<Card[]>(`/admin/cards?${params}`)
+}
+
+export const linkCard = (card: { uid: string; user_id: string; session_id: string }) =>
+    apiMutate<Card>('/admin/cards', 'POST', card)
+
+export const unlinkCard = (credentialId: string) =>
+    apiMutate<Card>(`/admin/cards/${credentialId}/unlink`, 'POST', {})

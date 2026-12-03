@@ -1,6 +1,8 @@
 import type { Server } from 'socket.io';
 import { socketAuth } from './socketAuth';
 import { logger } from '../utils/logger';
+import { joinAdminsRoom } from './adminRoom';
+import { registerEnrolHandlers } from '../../features/cards/cards.socket';
 
 /**
  * Attaches Socket.io to the HTTP server. Kept intentionally thin for now -
@@ -13,6 +15,8 @@ export function initSocketManager(io: Server): void {
 
     io.on('connection', (socket) => {
         logger.info(`Client connected: ${socket.id}`);
+        registerEnrolHandlers(socket); // private rooms: admins only
+        void joinAdminsRoom(socket); // admins also get unit health
         socket.on('disconnect', () => {
             logger.info(`Client disconnected: ${socket.id}`);
         });
