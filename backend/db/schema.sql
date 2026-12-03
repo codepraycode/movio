@@ -39,12 +39,20 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS nfc_credentials (
     credential_id   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id         UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    nfc_uid         VARCHAR(64) UNIQUE NOT NULL, -- UID read from card or HCE token
+    nfc_uid         VARCHAR(64) NOT NULL, -- UID read from card or HCE token
     credential_type VARCHAR(20) NOT NULL CHECK (credential_type IN ('mifare_card', 'hce_phone')),
-    is_active       BOOLEAN NOT NULL DEFAULT true,
-    registered_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    is_active       BOOLEAN NOT NULL DEFAULT true, -- unlinking sets false (the row stays for history)
+    registered_at   TIMESTAMPTZ NOT NULL DEFAULT now(), -- when it was linked
+    linked_by       UUID REFERENCES users(user_id) ON DELETE SET NULL,
+    unlinked_at     TIMESTAMPTZ,
+    unlinked_by     UUID REFERENCES users(user_id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_nfc_credentials_uid ON nfc_credentials(nfc_uid);
+-- One ACTIVE row per card UID, and one active card per account; unlinked rows can repeat.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_nfc_credentials_active_uid
+    ON nfc_credentials (nfc_uid) WHERE is_active;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_nfc_credentials_active_card_per_user
+    ON nfc_credentials (user_id) WHERE is_active AND credential_type = 'mifare_card';
 
 -- ============================================================
 -- ROUTES
@@ -101,6 +109,31 @@ CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_code_idx ON taptrace_devices 
 -- A vehicle carries at most one registered reader (units with no vehicle are not limited).
 CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_one_registered_per_vehicle
     ON taptrace_devices (vehicle_id) WHERE status = 'registered';
+
+-- ============================================================
+-- CARD ENROLMENT SESSIONS (dashboard > Cards)
+-- A short "reading" window on a TapTrace unit: the taps it receives are counted per
+-- card UID (3 separate taps confirm a card) instead of being treated as boardings.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS enrol_sessions (
+    session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    device_id  UUID NOT NULL REFERENCES taptrace_devices(device_id) ON DELETE CASCADE,
+    started_by UUID REFERENCES users(user_id) ON DELETE SET NULL,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    ended_at   TIMESTAMPTZ -- NULL while open (an open session past expires_at is closed when next looked at)
+);
+-- One open session per unit.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_enrol_sessions_open_per_device
+    ON enrol_sessions (device_id) WHERE ended_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS enrol_taps (
+    session_id UUID NOT NULL REFERENCES enrol_sessions(session_id) ON DELETE CASCADE,
+    uid        VARCHAR(64) NOT NULL,
+    count      INTEGER NOT NULL DEFAULT 1,
+    last_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (session_id, uid)
+);
 
 -- ============================================================
 -- TRIPS
@@ -229,6 +262,8 @@ ALTER TABLE nfc_credentials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vehicles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE routes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE taptrace_devices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE enrol_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE enrol_taps ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trips ENABLE ROW LEVEL SECURITY;
 ALTER TABLE location_updates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE transit_wallets ENABLE ROW LEVEL SECURITY;

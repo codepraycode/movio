@@ -14,7 +14,7 @@ export async function findActiveCredentialByUid(uid: string): Promise<ActiveCred
                 COALESCE(u.full_name, u.username) AS display_name
          FROM nfc_credentials c
          JOIN users u ON u.user_id = c.user_id
-         WHERE c.nfc_uid = $1`,
+         WHERE c.nfc_uid = $1 AND c.is_active`, // an unlinked card's row stays for history; only one row per UID is active
         [uid]
     );
     return result.rows[0];

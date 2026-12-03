@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, CircleSlash, Cpu, Plus } from 'lucide-react'
 import {
@@ -26,7 +26,10 @@ import { Section } from '../components/ui/Section'
 import { EmptyState, LoadingRows } from '../components/ui/States'
 import { StatTile } from '../components/ui/StatTile'
 import { StatusChip } from '../components/ui/StatusChip'
+import { Tabs } from '../components/ui/Tabs'
+import FleetCards from './FleetCards'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { useQueryParam } from '../hooks/useQueryParam'
 import { useResource } from '../hooks/useResource'
 import { useSnackbar } from '../hooks/useSnackbar'
 import { VEHICLE_TYPE_LABEL } from '../lib/vehicle'
@@ -39,7 +42,25 @@ const loadFleet = () => Promise.all([getDevices(), getVehicles(), getDrivers(), 
 // The two unit actions that need a second look before they happen.
 type Confirmation = { kind: 'remove' | 'accept'; device: TapTraceDevice }
 
+const FLEET_TABS = ['units', 'cards'] as const
+
 export default function Fleet() {
+    const [tab, setTab] = useQueryParam('tab', FLEET_TABS)
+    const tabs = (
+        <Tabs
+            label="Fleet sections"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+                { value: 'units', label: 'Units & vehicles' },
+                { value: 'cards', label: 'Cards' },
+            ]}
+        />
+    )
+    return tab === 'cards' ? <FleetCards tabs={tabs} /> : <Units tabs={tabs} />
+}
+
+function Units({ tabs }: { tabs: ReactNode }) {
     const { data, error, refresh } = useResource(loadFleet, 'Could not load the fleet.')
     useAutoRefresh(refresh, REFRESH_MS)
     const showSnackbar = useSnackbar()
@@ -131,6 +152,8 @@ export default function Fleet() {
                 </Button>
             }
         >
+            {tabs}
+
             {error && <Banner>{error}</Banner>}
 
             {!data ? (

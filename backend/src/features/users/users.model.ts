@@ -3,7 +3,11 @@ import type { UserRole } from '../../types';
 import type { Profile, UpdateProfileDto, UserSummary } from './users.types';
 
 /** All users, or those with a role. With `search`, the first 20 matches. */
-export async function listUsersByRole(role?: UserRole, search?: string): Promise<UserSummary[]> {
+export async function listUsersByRole(
+    role?: UserRole,
+    search?: string,
+    withoutCard = false
+): Promise<UserSummary[]> {
     const result = await query<UserSummary>(
         `SELECT user_id, username, full_name, email, role, is_admin
          FROM users
@@ -11,9 +15,12 @@ export async function listUsersByRole(role?: UserRole, search?: string): Promise
            AND ($2::text IS NULL
                 OR username ILIKE $2 OR email ILIKE $2
                 OR full_name ILIKE $2 OR matric_no ILIKE $2)
+           AND (NOT $3::boolean OR NOT EXISTS (
+                SELECT 1 FROM nfc_credentials c
+                WHERE c.user_id = users.user_id AND c.is_active AND c.credential_type = 'mifare_card'))
          ORDER BY COALESCE(full_name, username)
          LIMIT CASE WHEN $2::text IS NULL THEN NULL ELSE 20 END`,
-        [role ?? null, search ? `%${search}%` : null]
+        [role ?? null, search ? `%${search}%` : null, withoutCard]
     );
     return result.rows;
 }

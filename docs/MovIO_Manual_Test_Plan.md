@@ -588,3 +588,34 @@ Local means: the built backend on a throwaway Postgres, an in-process `aedes` MQ
 | FLEET-14 | FLEET-13 | Click the "On trip" entry | Opens that trip in the Trips tab | | |
 | FLEET-15 | Dashboard open on Vehicles, real reader | Start a trip with the reader's button, then end it | The unit moves Ready → On trip → Ready within one refresh (10 s), faster when the socket event arrives | | |
 | FLEET-16 | Deployed | Open Control Room on a phone-width screen | Tabs and the list are usable | | |
+
+## 32. Card enrolment (3 Dec 2026, plan step B7)
+
+Local means: the built backend on a throwaway Postgres (the migration applied to the pre-B7 schema), an in-process `aedes` MQTT broker, a throwaway script playing registered units (one on a vehicle with a driver, one with no vehicle, one still waiting), an admin, a non-admin, and Socket.io clients. "Reading" = an enrolment session. UIDs are the bench cards.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| CARD-01 | Old schema | Run `2026-12-03_card_enrolment.sql` twice; also run `schema.sql` twice on an empty database | No errors; the old `UNIQUE (nfc_uid)` is gone; two partial unique indexes and the two tables exist; the migrated and the fresh database have the same indexes and columns | Local, 3 Dec | Pass (local) |
+| CARD-02 | | Start a reading: anonymous / non-admin / junk id / unknown unit / waiting unit | 401 / 403 / 422 / 404 / 409 | Local, 3 Dec | Pass (local) |
+| CARD-03 | Registered unit | Start a reading; start again | 201, open, lasts 5 min, 3 taps to confirm; the second call returns the same session | Local, 3 Dec | Pass (local) |
+| CARD-04 | Open reading | Anonymous socket, non-admin socket, junk id, unknown session, admin socket emit `enrol:join` | Refused, refused, refused, refused, accepted | Local, 3 Dec | Pass (local) |
+| CARD-05 | Admin joined | Unit sends the same card 3 times, another card twice | Live `enrol:tap` per tap with counts 1, 2, 3; `GET` shows 3 and 2; nothing charged, no boarding rows. An anonymous, a non-admin and an admin socket that did **not** join received nothing | Local, 3 Dec | Pass (local) |
+| CARD-06 | Unit with no vehicle | Start a reading on it, tap a card | Counted (a unit needs no vehicle to read cards) | Local, 3 Dec | Pass (local) |
+| CARD-07 | Card at 2/3, then 3/3 | Link at 2/3; link at 3/3; non-admin; lowercase UID; unknown account | 400 (needs 3 separate taps); 201 with owner and who linked; 403; 422; 404 | Local, 3 Dec | Pass (local) |
+| CARD-08 | Card linked to ada | Link it to bola; link a second card to ada | 409 naming `@ada`; 409 "already has an active card" | Local, 3 Dec | Pass (local) |
+| CARD-09 | | Tap the linked card during a reading; `GET` the session | Live event and `GET` show `linked_to: ada` | Local, 3 Dec | Pass (local) |
+| CARD-10 | | `GET /admin/users?without_card=1` (with and without `search`); plain users list; cards list with a UID search, a name search, as non-admin | ada excluded, bola and chi included; plain list still has ada; list shows 1 card; 403 for non-admin | Local, 3 Dec | Pass (local) |
+| CARD-11 | Reading open | `TRIP_START` from the unit | The reading ends (`enrol:ended`, reason `trip_started`) | Local, 3 Dec | Pass (local) |
+| CARD-12 | Trip running | Tap the linked card; start a reading; tap an unlinked card | Boards at once (tap_in, 1 credit); start refused 409; unlinked card refused, no boarding | Local, 3 Dec | Pass (local) |
+| CARD-13 | | Unlink: non-admin / unknown / ok / again | 403 / 404 / 200 / 409. Row kept with `is_active=false`, `unlinked_at`, `unlinked_by`; boarding history still points at it; gone from the list; the card is refused at the reader | Local, 3 Dec | Pass (local) |
+| CARD-14 | After CARD-13 | New reading; link the same UID to bola; give ada another card | Both 201. Two rows for the UID (one inactive); the card now charges bola, not ada | Local, 3 Dec | Pass (local) |
+| CARD-15 | Card read 3 times | Two links of it to two accounts at the same moment | Exactly one 201 and one 409; one active owner | Local, 3 Dec | Pass (local) |
+| CARD-16 | Reading just started | A tap made 10 min **before** it, arriving now; a tap made now; a `CARD` record | The old one is not counted; the others are | Local, 3 Dec | Pass (local) |
+| CARD-17 | Reading open, a trip row started elsewhere | Tap a linked card | A boarding (charged), not counted | Local, 3 Dec | Pass (local) |
+| CARD-18 | | Extend; stop; tap, extend and link after the stop | 5 min from now; `enrol:ended` reason `stopped`; not counted, 409, 409 | Local, 3 Dec | Pass (local) |
+| CARD-19 | Reading past its time | Tap; `GET` it; start a new one | Not counted; reads as ended and the screen is told `expired`; a new reading starts | Local, 3 Dec | Pass (local) |
+| CARD-20 | No reading | A `CARD` record; `GET` a junk session id; `GET` as non-admin | Nothing counted; 404; 403 | Local, 3 Dec | Pass (local) |
+| CARD-21 | Dashboard, Fleet > Cards, fake unit | Start a reading; tap 3 times; reload; Link (search "ad"); tap again; Stop; Unlink | Live 1/3, 3/3 without a reload; the same reading and counts after a reload; the card shows in Linked cards with the account; the next tap shows "Linked to @ada"; Ended; unlink removes it, the row stays inactive; no page errors | Local, 3 Dec (headless Chromium) | Pass (local) |
+| CARD-22 | Real reader (firmware 11), flespi, deployed | Plan T5c: start reading, tap a new card 3 times about 2 s apart, link it to a test account, ride a trip, then unlink | 1/3 → 2/3 → 3/3 live; the card boards on the next trip; after unlink it is refused | | |
+| CARD-23 | Deployed on Render | Keep the Cards page open for 5+ minutes | The live feed stays up, or the page says "Reconnecting…" and keeps counting by polling | | |
+| CARD-24 | Phone-width screen | Open Fleet > Cards | Usable | | |

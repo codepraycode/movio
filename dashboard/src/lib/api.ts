@@ -268,8 +268,15 @@ export interface UserSummary {
     is_admin: boolean
 }
 
-export function getUsers(filter: { role?: UserRole; search?: string }): Promise<UserSummary[]> {
-    const params = new URLSearchParams(filter)
+export function getUsers(filter: {
+    role?: UserRole
+    search?: string
+    withoutCard?: boolean // only accounts that have no active card
+}): Promise<UserSummary[]> {
+    const params = new URLSearchParams()
+    if (filter.role) params.set('role', filter.role)
+    if (filter.search) params.set('search', filter.search)
+    if (filter.withoutCard) params.set('without_card', '1')
     return apiGet<UserSummary[]>(`/admin/users?${params}`)
 }
 
@@ -536,3 +543,61 @@ export function addAdmin(email: string): Promise<AdminAccount> {
 export function removeAdmin(userId: string): Promise<AdminAccount> {
     return apiMutate<AdminAccount>(`/admin/admins/${userId}`, 'DELETE')
 }
+
+// ---- Cards: reading a card on a TapTrace unit, and linking it to an account
+
+// One card seen during a reading: how many separate taps, and who has it already.
+export interface EnrolTap {
+    uid: string
+    count: number
+    last_at: string
+    linked_to: string | null // username
+}
+
+export interface EnrolSession {
+    session_id: string
+    device_id: string
+    device_code: string
+    started_at: string
+    expires_at: string
+    ended_at: string | null // null while the reading is open
+    taps: EnrolTap[]
+    confirm_taps: number // separate taps that confirm a card
+}
+
+export const startEnrolSession = (deviceId: string) =>
+    apiMutate<EnrolSession>('/admin/enrol-sessions', 'POST', { device_id: deviceId })
+
+export const getEnrolSession = (sessionId: string) =>
+    apiGet<EnrolSession>(`/admin/enrol-sessions/${sessionId}`)
+
+export const stopEnrolSession = (sessionId: string) =>
+    apiMutate<EnrolSession>(`/admin/enrol-sessions/${sessionId}/stop`, 'POST', {})
+
+export const extendEnrolSession = (sessionId: string) =>
+    apiMutate<EnrolSession>(`/admin/enrol-sessions/${sessionId}/extend`, 'POST', {})
+
+// Shape of the private 'enrol:ended' socket event (admins only).
+export type EnrolEndReason = 'stopped' | 'expired' | 'trip_started'
+
+export interface Card {
+    credential_id: string
+    nfc_uid: string
+    registered_at: string // when it was linked
+    user_id: string
+    username: string
+    full_name: string | null
+    linked_by_username: string | null
+}
+
+export function getCards(search?: string): Promise<Card[]> {
+    const params = new URLSearchParams()
+    if (search) params.set('search', search)
+    return apiGet<Card[]>(`/admin/cards?${params}`)
+}
+
+export const linkCard = (card: { uid: string; user_id: string; session_id: string }) =>
+    apiMutate<Card>('/admin/cards', 'POST', card)
+
+export const unlinkCard = (credentialId: string) =>
+    apiMutate<Card>(`/admin/cards/${credentialId}/unlink`, 'POST', {})

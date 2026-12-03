@@ -24,6 +24,7 @@ import {
 } from './devices.model';
 import { recordStatus, withReadiness } from './devices.service';
 import { describeMissing } from './readiness';
+import { endSessionOfDevice, recordEnrolTap } from '../cards/cards.service';
 import { noteBridgeMessage, setBridgeState } from './bridge-status';
 import { getRepeatTapMs } from '../settings/settings.service';
 import {
@@ -207,6 +208,27 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
         );
         return;
     }
+
+    // When the record was MADE. A record that waited in the reader's queue (no signal)
+    // keeps its own time; without a sane reader time it gets the server's time.
+    const at = recordTime(record.ts);
+    if (record.ts > 0 && !at) {
+        logger.warn(`TapTrace ${deviceCode}: reader time ${record.ts} is not credible - using server time`);
+    }
+
+    // A unit that an admin is reading cards on (Dashboard > Cards) counts its taps for
+    // that screen instead of treating them as boardings. This needs no vehicle.
+    if (record.event === 'TAP' || record.event === 'CARD') {
+        const counted = await recordEnrolTap(
+            io,
+            { device_id: deviceId, device_code: deviceCode, vehicle_id: device.vehicle_id },
+            record.event,
+            record.uid,
+            at
+        );
+        if (counted) return;
+    }
+
     if (!device.vehicle_id) {
         logger.warn(
             `TapTrace ${deviceCode}: not assigned to a vehicle (Dashboard > Fleet) - record ignored`
@@ -215,13 +237,6 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
     }
 
     logger.info(`TapTrace ${deviceCode}: ${text}`);
-
-    // When the record was MADE. A record that waited in the reader's queue (no signal)
-    // keeps its own time; without a sane reader time it gets the server's time.
-    const at = recordTime(record.ts);
-    if (record.ts > 0 && !at) {
-        logger.warn(`TapTrace ${deviceCode}: reader time ${record.ts} is not credible - using server time`);
-    }
 
     switch (record.event) {
         case 'TRIP_START': {
@@ -245,6 +260,8 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
             const row = await findActiveTripRowById(trip.trip_id);
             if (row) emitTripStarted(io, row);
             logger.info(`TapTrace ${deviceCode}: trip ${trip.trip_id} started`);
+            // Reading cards and carrying passengers don't mix: the trip ends the reading.
+            await endSessionOfDevice(io, deviceId, 'trip_started');
             return;
         }
 
@@ -265,6 +282,12 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
             // Stored always, but only drawn live when fresh: a burst of old positions
             // after a gap in coverage would make the map flicker through the past.
             if (!at || Date.now() - at.getTime() < LIVE_LOCATION_MS) emitLocationUpdate(io, update);
+            return;
+        }
+
+        case 'CARD': {
+            // Only sent while reading cards; with no session open there is nothing to count.
+            logger.info(`TapTrace ${deviceCode}: card ${record.uid} outside a card-reading session - ignored`);
             return;
         }
 

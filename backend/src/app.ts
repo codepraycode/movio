@@ -14,6 +14,7 @@ import { adminVehiclesRouter } from './features/vehicles/vehicles.routes';
 import usersRoutes, { adminUsersRouter } from './features/users/users.routes';
 import { adminRoutesRouter, routesRouter } from './features/routes/routes.routes';
 import { adminDevicesRouter, adminFleetRouter } from './features/taptrace/devices.routes';
+import { adminCardsRouter, adminEnrolRouter } from './features/cards/cards.routes';
 import { adminAccessRouter } from './features/admins/admins.routes';
 import { adminSettingsRouter } from './features/settings/settings.routes';
 
@@ -52,6 +53,8 @@ app.use('/api/v1/admin/routes', adminRoutesRouter);
 app.use('/api/v1/admin/trips', adminTripsRouter);
 app.use('/api/v1/admin/devices', adminDevicesRouter);
 app.use('/api/v1/admin/fleet', adminFleetRouter);
+app.use('/api/v1/admin/enrol-sessions', adminEnrolRouter);
+app.use('/api/v1/admin/cards', adminCardsRouter);
 app.use('/api/v1/admin/admins', adminAccessRouter);
 app.use('/api/v1/admin/settings', adminSettingsRouter);
 app.use('/api/v1/trips', tripsRoutes);

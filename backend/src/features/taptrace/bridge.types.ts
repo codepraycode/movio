@@ -29,7 +29,7 @@ export function parseTopic(topic: string): ReaderTopic | null {
  *       LOCATION,,1,NOFIX,NOFIX,0,130000
  * CSV rather than JSON keeps each record small on 2G.
  */
-export type ReaderEvent = 'TAP' | 'TRIP_START' | 'TRIP_END' | 'LOCATION';
+export type ReaderEvent = 'TAP' | 'CARD' | 'TRIP_START' | 'TRIP_END' | 'LOCATION';
 
 export interface ReaderRecord {
     event: ReaderEvent;
@@ -57,7 +57,7 @@ export function recordTime(ts: number, nowMs: number = Date.now()): Date | undef
     return new Date(ms);
 }
 
-const EVENTS: ReaderEvent[] = ['TAP', 'TRIP_START', 'TRIP_END', 'LOCATION'];
+const EVENTS: ReaderEvent[] = ['TAP', 'CARD', 'TRIP_START', 'TRIP_END', 'LOCATION'];
 
 export function parseRecord(text: string): ReaderRecord | null {
     const parts = text.trim().split(',');
@@ -65,7 +65,7 @@ export function parseRecord(text: string): ReaderRecord | null {
     const [event, uid, , latText, lngText, sats, uptime, tsText] = parts;
     const ts = Math.floor(Number(tsText));
     if (!EVENTS.includes(event as ReaderEvent)) return null;
-    if (event === 'TAP' && !/^[0-9A-F]{8,20}$/.test(uid)) return null;
+    if ((event === 'TAP' || event === 'CARD') && !/^[0-9A-F]{8,20}$/.test(uid)) return null;
 
     const lat = Number(latText);
     const lng = Number(lngText);
