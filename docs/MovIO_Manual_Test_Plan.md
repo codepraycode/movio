@@ -755,5 +755,26 @@ The backend runs with `SIMULATOR_ENABLED=true`. "Local" = throwaway Postgres (+ 
 | FLT-9 | Vehicles | Look at the list; Add vehicle | Unit code or "No unit", "Needs a driver", usual route, status; filters; Add vehicle only on this tab | Local, 3 Dec | Pass (local) |
 | FLT-10 | Drivers | Look at the list; click a plate | Name/@username, email, vehicle, its unit, on a trip; the plate opens the vehicle form | Local, 3 Dec (list only) | Partly |
 | FLT-11 | Real backend + taptrace-01 + a real card | FLT-4 with firmware 11 | Owner shown after one physical tap | | |
-| FLT-12 | Phone-width screen | Open each tab and a unit's details | Usable | | |
+| FLT-12 | Phone-width screen | Open each tab and a unit's details | Usable | Local, 3 Dec (headless Chromium, 390 px, see §39) | Pass (emulated; a real phone is MOB-13) |
+
+## 39. Dashboard on a phone (3 Dec 2026)
+
+Phone layout = below the `lg` breakpoint (1024 px). From `lg` up nothing changed. Run so far: headless Chromium with touch emulation at 360, 390 and 430 px wide, a stub API and no map tiles (the container can't reach them). **Not run on a real phone.**
+
+| ID | Where | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| MOB-1 | Every page and tab (Control Room x4, trip detail, Fleet x3, Analytics x2, Sustainability, Settings x3) | Open at 360 / 390 / 430 px | No sideways page scroll; nothing cut off at the right edge | Local, 3 Dec (script) | Pass (emulated) |
+| MOB-2 | Any page | Look at the bottom of the screen | Bottom bar with Control Room, Fleet, Analytics, Sustainability, Settings; current one highlighted; red counts on Control Room (open complaints) and Settings (deletion requests). No hamburger | Local, 3 Dec | Pass (emulated) |
+| MOB-3 | Top bar | Look at it | Logo, Live/Reconnecting, "trips" and "aboard" counts, avatar; nothing clipped | Local, 3 Dec | Pass (emulated) |
+| MOB-4 | Avatar | Tap it | Bottom sheet: name, role, server status (refresh works), Close, Log out; Escape or tap outside closes it | Local, 3 Dec (log out itself not pressed) | Partly |
+| MOB-5 | Control Room | Open it | Map fills the page; the list is a sheet at half height with all four tabs visible; "all vehicles" button under the zoom buttons | Local, 3 Dec | Pass (emulated) |
+| MOB-6 | Sheet handle | Tap it three times | Half -> full -> peek (tabs only) -> half. While at peek the list can't be focused | Local, 3 Dec | Pass (emulated) |
+| MOB-7 | Sheet handle | Drag up, drag down, drag a few pixels | Follows the finger; settles on full / peek; a tiny drag returns to half | Local, 3 Dec (mouse as pointer) | Partly: a real finger and fast flicks not tried |
+| MOB-8 | Sheet | At peek, tap a tab; at full, tap a trip | Tab raises it to half; picking a trip lowers it to half and the map frames the vehicle above the sheet | Local, 3 Dec (framing seen with a stub trip) | Pass (emulated) |
+| MOB-9 | Routes > New route | Start a route; tap the map twice | Sheet drops to peek and says "Tap the map to place: Origin"; after both pins it returns to half; the form and buttons stay reachable | Local, 3 Dec | Pass (emulated) |
+| MOB-10 | Fleet > Vehicles, Drivers, Analytics tables | Look at the rows | Each row is a card (title, labelled values, Edit / Deactivate); no clipped columns | Local, 3 Dec | Pass (emulated) |
+| MOB-11 | Fleet > TapTrace units | Tap a unit | Card expands to the full details; Checks, Cards, Set up, Remove reachable | Local, 3 Dec (details opened, buttons not pressed) | Partly |
+| MOB-12 | Edit vehicle (any dialog) | Open it | Sheet anchored to the bottom edge, full width; Cancel / Save pinned below the scrolling fields; fields 16 px | Local, 3 Dec | Pass (emulated) |
+| MOB-13 | Real Android phone, deployed dashboard | Repeat MOB-2 to MOB-12 with a thumb; also rotate, open the keyboard in the route editor, pull down from the top of a list | Comfortable one-handed; no accidental page reload; the keyboard doesn't hide the buttons | | |
+| MOB-14 | Laptop (1280 px) | Compare every page with the earlier build | Same layout | Local, 3 Dec (pixel diff against the earlier build: only anti-aliasing noise, max 6/255) | Pass (local) |
 

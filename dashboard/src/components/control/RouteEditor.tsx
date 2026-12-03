@@ -15,6 +15,7 @@ import {
 } from '../../hooks/useRouteDraft'
 import { pinLabel, pinRole } from '../map/route-pins'
 import { isOnCampus } from '../map/campus'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { cn } from '../../lib/cn'
 
 // Draws a route: each point gets a label and a position, picked on the map.
@@ -27,6 +28,7 @@ export function RouteEditor({
 }) {
     const [formError, setFormError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
+    const verb = useMediaQuery('(pointer: coarse)') ? 'Tap' : 'Click'
     const { draft } = editor
     if (!draft) return null
     const count = draft.points.length
@@ -70,7 +72,7 @@ export function RouteEditor({
         <form onSubmit={handleSubmit} noValidate>
             <PanelHeader
                 title={draft.routeId ? 'Edit route' : 'New route'}
-                subtitle="Click the map to drop a pin. Drag a pin to adjust it."
+                subtitle={`${verb} the map to drop a pin. Drag a pin to adjust it.`}
                 onBack={editor.close}
             />
 
@@ -119,6 +121,7 @@ export function RouteEditor({
 // The road line: starts straight between the two end pins, then the admin bends it
 // onto the road on the map. Students see this line, not the straight one.
 function RoadLine({ editor }: { editor: RouteDraftEditor }) {
+    const verb = useMediaQuery('(pointer: coarse)') ? 'Tap' : 'Click'
     const { draft } = editor
     if (!draft) return null
     const line = draft.line
@@ -133,9 +136,9 @@ function RoadLine({ editor }: { editor: RouteDraftEditor }) {
             {line ? (
                 <>
                     <p className="text-on-surface-variant mt-1 text-xs">
-                        The line passes through your stops. Drag a round handle to bend it onto
-                        the road. Click the line to add a handle. Double-click a handle to
-                        remove it. To move the line at a stop, drag that stop's pin.
+                        The line passes through your stops. Drag a round handle to bend it onto the
+                        road. {verb} the line to add a handle. Double-{verb.toLowerCase()} a handle
+                        to remove it. To move the line at a stop, drag that stop's pin.
                     </p>
                     <p className="text-on-surface-variant mt-1 font-mono text-xs">
                         {bendsOf(line).length} bend{bendsOf(line).length === 1 ? '' : 's'}
@@ -188,6 +191,7 @@ function PointFields({
     count: number
     editor: RouteDraftEditor
 }) {
+    const verb = useMediaQuery('(pointer: coarse)') ? 'Tap' : 'Click'
     const title = pointTitle(index, count)
     const placing = editor.placing === point.key
     const position = positionOf(point)
@@ -257,7 +261,7 @@ function PointFields({
                 aria-pressed={placing}
                 onClick={() => editor.setPlacing(placing ? null : point.key)}
             >
-                {placing ? 'Click the map…' : position ? 'Move pin' : 'Pick on map'}
+                {placing ? `${verb} the map…` : position ? 'Move pin' : 'Pick on map'}
             </Button>
             {position && !isOnCampus(...position) && (
                 <p className="text-warning mt-1 text-xs">This point is off campus.</p>

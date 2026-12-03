@@ -100,7 +100,7 @@ export function DriversTab({
                                                 type="button"
                                                 title="Edit this vehicle"
                                                 onClick={() => onEditVehicle(v)}
-                                                className="hover:text-primary rounded font-mono hover:underline"
+                                                className="hover:text-primary inline-flex min-h-10 items-center rounded font-mono hover:underline lg:min-h-0"
                                             >
                                                 {v.plate_number}
                                                 {!v.is_active && ' (deactivated)'}

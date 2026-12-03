@@ -1,73 +1,80 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { IconButton } from '../ui/Button'
 import { LogoMark } from '../Logo'
+import { AccountSheet } from './AccountSheet'
+import { initialsOf } from './initials'
 import { useAuth } from '../../hooks/useAuth'
 import { useFleet } from '../../hooks/useFleet'
 import { useNow } from '../../hooks/useNow'
 import { freshnessOf } from '../../lib/freshness'
 import { cn } from '../../lib/cn'
 
-export function TopBar({
-    onMenu,
-    navOpen,
-    onToggleNav,
-}: {
-    onMenu: () => void
-    navOpen: boolean
-    onToggleNav: () => void
-}) {
+export function TopBar({ navOpen, onToggleNav }: { navOpen: boolean; onToggleNav: () => void }) {
     const { logout, user } = useAuth()
+    const [accountOpen, setAccountOpen] = useState(false)
     const name = user?.full_name ?? user?.username ?? ''
+    const role = user?.is_super_admin ? 'Super admin' : 'Admin'
 
     return (
-        <header className="border-outline-variant bg-surface-lowest flex h-16 shrink-0 items-center gap-3 border-b px-3 sm:px-6">
-            <div className="flex items-center gap-1 lg:hidden">
-                <IconButton icon={Menu} label="Open menu" onClick={onMenu} />
-                <LogoMark className="h-7 w-7" />
-            </div>
+        <header className="border-outline-variant bg-surface-lowest flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-6 lg:h-16">
+            {/* Phones: the logo; the modules are in the bottom bar. */}
+            <LogoMark className="h-8 w-8 shrink-0 lg:hidden" />
 
-            {/* Wide screens only: narrow screens have the slide-out menu above. */}
+            {/* Wide screens only: narrow screens have the bottom bar. */}
             <IconButton
                 icon={navOpen ? PanelLeftClose : PanelLeftOpen}
                 label={navOpen ? 'Hide sidebar' : 'Show sidebar'}
                 aria-expanded={navOpen}
                 aria-controls="main-sidebar"
                 onClick={onToggleNav}
-                className="hidden lg:inline-flex"
+                className="max-lg:hidden"
             />
 
             <LiveStrip />
 
             {user && (
-                <div className="ml-auto flex items-center gap-3">
-                    <div className="hidden text-right leading-tight md:block">
+                <div className="ml-auto flex shrink-0 items-center gap-3">
+                    <div className="text-right leading-tight max-md:hidden">
                         <p className="text-[13px] font-medium">{name}</p>
-                        <p className="text-on-surface-variant text-xs">
-                            {user.is_super_admin ? 'Super admin' : 'Admin'}
-                        </p>
+                        <p className="text-on-surface-variant text-xs">{role}</p>
                     </div>
+                    {/* Phones: the avatar opens the account sheet. */}
+                    <button
+                        type="button"
+                        aria-label="Account"
+                        aria-haspopup="dialog"
+                        onClick={() => setAccountOpen(true)}
+                        className="bg-primary-container text-on-primary-container flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold uppercase lg:hidden"
+                    >
+                        {initialsOf(name)}
+                    </button>
                     <span
                         aria-hidden="true"
-                        className="bg-primary-container text-on-primary-container flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold uppercase"
+                        className="bg-primary-container text-on-primary-container flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold uppercase max-lg:hidden"
                     >
                         {initialsOf(name)}
                     </span>
-                    <IconButton icon={LogOut} label="Log out" onClick={logout} />
+                    <IconButton
+                        icon={LogOut}
+                        label="Log out"
+                        onClick={logout}
+                        className="max-lg:hidden"
+                    />
                 </div>
+            )}
+
+            {accountOpen && (
+                <AccountSheet
+                    name={name}
+                    role={role}
+                    onClose={() => setAccountOpen(false)}
+                    onLogout={logout}
+                />
             )}
         </header>
     )
-}
-
-// "Ada Obi" -> "AO", "ada.obi" -> "AO", "ada" -> "A". Usernames are split on their
-// "." and "_" so they give two letters too.
-function initialsOf(name: string) {
-    const words = name.split(/[\s._-]+/).filter(Boolean)
-    return words
-        .slice(0, 2)
-        .map((word) => word[0])
-        .join('')
 }
 
 // What the fleet is doing right now, visible from every page.
@@ -79,14 +86,14 @@ function LiveStrip() {
     const reporting = trips?.filter((t) => freshnessOf(t.last_location_at, now) === 'live').length
 
     return (
-        <div className="flex min-w-0 items-center gap-5 overflow-x-auto">
+        <div className="flex min-w-0 items-center gap-3 overflow-hidden sm:gap-5">
             <span
                 title={
                     connected
                         ? 'Receiving live updates'
                         : 'Live updates interrupted. Figures refresh every 20 seconds.'
                 }
-                className="border-outline-variant inline-flex h-7 shrink-0 items-center gap-2 rounded-full border px-3 text-xs font-medium"
+                className="border-outline-variant inline-flex h-7 shrink-0 items-center gap-2 rounded-full border px-2.5 text-xs font-medium sm:px-3"
             >
                 <span className="relative flex h-2 w-2">
                     {connected && (
@@ -99,16 +106,23 @@ function LiveStrip() {
                         )}
                     />
                 </span>
-                {connected ? 'Live feed' : 'Reconnecting'}
+                {connected ? (
+                    <>
+                        <span className="sm:hidden">Live</span>
+                        <span className="max-sm:hidden">Live feed</span>
+                    </>
+                ) : (
+                    'Reconnecting'
+                )}
             </span>
-            <Metric label="Ongoing trips" value={trips?.length} />
-            <Metric label="On board" value={onBoard} />
+            <Metric label="Ongoing trips" short="trips" value={trips?.length} />
+            <Metric label="On board" short="aboard" value={onBoard} />
             <Metric
                 label="Reporting now"
                 value={trips && `${reporting}/${trips.length}`}
-                className="hidden sm:flex"
+                className="max-sm:hidden"
             />
-            <Link to="/?view=complaints" className="hidden rounded hover:underline sm:block">
+            <Link to="/?view=complaints" className="rounded hover:underline max-sm:hidden">
                 <Metric label="Open complaints" value={openComplaints ?? undefined} />
             </Link>
         </div>
@@ -117,17 +131,28 @@ function LiveStrip() {
 
 function Metric({
     label,
+    short,
     value,
     className,
 }: {
     label: string
+    short?: string // shown instead of `label` on a phone
     value: number | string | null | undefined
     className?: string
 }) {
     return (
         <span className={cn('flex shrink-0 items-baseline gap-1.5', className)}>
             <span className="font-mono text-[15px] font-medium">{value ?? '—'}</span>
-            <span className="text-on-surface-variant text-xs">{label}</span>
+            <span className="text-on-surface-variant text-xs">
+                {short ? (
+                    <>
+                        <span className="sm:hidden">{short}</span>
+                        <span className="max-sm:hidden">{label}</span>
+                    </>
+                ) : (
+                    label
+                )}
+            </span>
         </span>
     )
 }

@@ -80,7 +80,7 @@ export function ComplaintItem({
                 <button
                     type="button"
                     onClick={() => onOpenTrip(c.trip_id!)}
-                    className="text-primary mt-2 flex max-w-full items-center gap-1.5 rounded text-[13px] font-medium hover:underline"
+                    className="text-primary mt-1 flex min-h-10 max-w-full items-center gap-1.5 rounded text-[13px] font-medium hover:underline lg:mt-2 lg:min-h-0"
                 >
                     <span className="truncate">
                         Trip: <span className="font-mono">{c.plate_number}</span>

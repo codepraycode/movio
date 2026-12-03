@@ -212,7 +212,7 @@ export function TripDetail({
                 {trip.driver_phone && (
                     <a
                         href={`tel:${trip.driver_phone}`}
-                        className="text-primary mt-3 inline-flex items-center gap-1.5 rounded font-medium hover:underline"
+                        className="text-primary mt-2 inline-flex min-h-11 items-center gap-1.5 rounded font-medium hover:underline lg:mt-3 lg:min-h-0"
                     >
                         <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                         <span className="font-mono">{trip.driver_phone}</span>

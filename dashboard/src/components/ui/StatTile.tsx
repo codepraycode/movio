@@ -12,7 +12,7 @@ export function StatTile({
     note?: ReactNode
 }) {
     return (
-        <div className="bg-surface-lowest border-outline-variant min-w-0 rounded-2xl border px-5 py-4">
+        <div className="bg-surface-lowest border-outline-variant min-w-0 rounded-2xl border px-4 py-3 sm:px-5 sm:py-4">
             <p className="text-on-surface-variant text-[13px]">{label}</p>
             <p className="mt-1 text-2xl leading-tight font-semibold break-words sm:text-[28px]">
                 {value}

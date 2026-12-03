@@ -1,12 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Circle, Marker, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { divIcon, DomEvent, LineUtil } from 'leaflet'
-import type {
-    LatLng,
-    LatLngTuple,
-    Map as LeafletMap,
-    Marker as LeafletMarker,
-} from 'leaflet'
+import type { LatLng, LatLngTuple, Map as LeafletMap, Marker as LeafletMarker } from 'leaflet'
 import { LocateFixed, TriangleAlert, X, type LucideIcon } from 'lucide-react'
 import { CampusMap } from './CampusMap'
 import { RouteLayer } from './RouteLayer'
@@ -14,16 +9,11 @@ import { vehicleIcon } from './vehicle-marker'
 import { GlideMarker } from './GlideMarker'
 import { pinLabel, pinRole, routePin } from './route-pins'
 import { isOnCampus } from './campus'
-import type {
-    ActiveTrip,
-    RoutePoint,
-    RouteRecord,
-    RouteStop,
-    TripPosition,
-} from '../../lib/api'
+import type { ActiveTrip, RoutePoint, RouteRecord, RouteStop, TripPosition } from '../../lib/api'
 import { FRESHNESS_LABEL, freshnessOf, type Freshness } from '../../lib/freshness'
 import { distanceToCampusMetres, formatCoords, formatDistance } from '../../lib/geo'
 import { useUserLocation } from '../../lib/use-user-location'
+import { PEEK_PX, type Snap } from '../control/sheet-snap'
 
 // A bend in a route's road line (see EditorLayer).
 const LINE_HANDLE = divIcon({
@@ -87,6 +77,14 @@ interface ControlMapProps {
     // Each time this number goes up, the camera fits every located vehicle. The
     // button for it lives in the Control Room panel.
     showAllRequest: number
+    // Phones: how high the Control Room's sheet stands over the map (null = no sheet).
+    sheet: Snap | null
+}
+
+// The part of the map the sheet covers, in pixels, so the camera can keep clear of it.
+function coveredByTheSheet(map: LeafletMap, sheet: Snap | null) {
+    if (sheet === null) return 0
+    return sheet === 'peek' ? PEEK_PX : Math.round(map.getSize().y * 0.52)
 }
 
 export function ControlMap({
@@ -102,6 +100,7 @@ export function ControlMap({
     editing,
     frame,
     showAllRequest,
+    sheet,
 }: ControlMapProps) {
     const [map, setMap] = useState<LeafletMap | null>(null)
     const located = trips.filter(isLocated)
@@ -137,7 +136,8 @@ export function ControlMap({
         notice =
             "Location is turned off for this site. The map uses it to show where you are and to tell you when you're off campus. Allow it in the browser's site settings, then press My location again."
     else if (me.status === 'unavailable')
-        notice = "Couldn't work out where you are. Check that location is turned on, then try again."
+        notice =
+            "Couldn't work out where you are. Check that location is turned on, then try again."
     else if (me.status === 'unsupported') notice = "This browser can't share your location."
     else if (me.status === 'ready' && me.position && !meOnCampus)
         notice = `You're off campus · ${formatDistance(
@@ -150,7 +150,11 @@ export function ControlMap({
         if (!map || showAllRequest === 0 || located.length === 0) return
         map.fitBounds(
             located.map((t) => [t.latitude, t.longitude]),
-            { padding: [60, 60], maxZoom: 17 }
+            {
+                paddingTopLeft: [60, 60],
+                paddingBottomRight: [60, 60 + coveredByTheSheet(map, sheet)],
+                maxZoom: 17,
+            }
         )
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [map, showAllRequest])
@@ -159,7 +163,7 @@ export function ControlMap({
         // `isolate` keeps Leaflet's large z-indexes inside this box.
         <div className="relative isolate h-full w-full">
             <CampusMap onReady={setMap}>
-                <Camera frame={frame} />
+                <Camera frame={frame} sheet={sheet} />
 
                 {otherRoutes?.map((route) => (
                     <Polyline
@@ -231,41 +235,6 @@ export function ControlMap({
                 </MapButton>
             </div>
 
-            {notice && !noticeDismissed && (
-                <p
-                    role="status"
-                    className={`shadow-float absolute right-3 bottom-14 left-3 z-[1000] flex max-w-md items-start gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-medium ${
-                        me.status === 'locating'
-                            ? 'bg-surface-lowest'
-                            : 'bg-warning-container text-on-warning-container'
-                    }`}
-                >
-                    <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{notice}</span>
-                    {me.status !== 'locating' && (
-                        <button
-                            type="button"
-                            onClick={() => setNoticeDismissed(true)}
-                            aria-label="Dismiss"
-                            className="ml-auto shrink-0"
-                        >
-                            <X className="h-3.5 w-3.5" />
-                        </button>
-                    )}
-                </p>
-            )}
-
-            {me.position && (
-                <p className="bg-surface-lowest shadow-float absolute right-3 bottom-3 z-[1000] rounded-full px-3.5 py-2 text-xs">
-                    <span className="font-medium">{meOnCampus ? "You're on campus" : "You're off campus"}</span>
-                    <span className="text-on-surface-variant font-mono">
-                        {' '}
-                        · {formatCoords(me.position.lat, me.position.lng)} · ±
-                        {Math.round(me.position.accuracy)} m
-                    </span>
-                </p>
-            )}
-
             {!editing && offCampus.length > 0 && (
                 <p className="bg-warning-container text-on-warning-container shadow-float absolute top-15 left-3 z-[1000] flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium">
                     <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
@@ -273,25 +242,71 @@ export function ControlMap({
                 </p>
             )}
 
-            {!editing && (
-                <ul className="bg-surface-lowest shadow-float absolute bottom-3 left-3 z-[1000] flex gap-4 rounded-full px-4 py-2 text-xs">
-                    {(Object.keys(FRESHNESS_LABEL) as Freshness[]).map((state) => (
-                        <li key={state} className="flex items-center gap-1.5">
-                            <span className={LEGEND_SWATCH[state]} aria-hidden="true" />
-                            {FRESHNESS_LABEL[state]}
-                        </li>
-                    ))}
-                </ul>
-            )}
+            {/* Notes along the bottom. On a phone they stack in one column that rides on the
+                sheet's top edge (and steps aside when the sheet is full). From `lg` up the
+                wrapper disappears and each note sits in its own corner, as before. */}
+            <div className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--sheet-h,0px)+0.75rem)] z-[1000] flex flex-col items-start gap-2 transition-[bottom] duration-200 group-data-[sheet=full]:hidden lg:contents">
+                {notice && !noticeDismissed && (
+                    <p
+                        role="status"
+                        className={`shadow-float pointer-events-auto absolute right-3 bottom-14 left-3 z-[1000] flex max-w-md items-start gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-medium max-lg:static max-lg:w-full ${
+                            me.status === 'locating'
+                                ? 'bg-surface-lowest'
+                                : 'bg-warning-container text-on-warning-container'
+                        }`}
+                    >
+                        <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{notice}</span>
+                        {me.status !== 'locating' && (
+                            <button
+                                type="button"
+                                onClick={() => setNoticeDismissed(true)}
+                                aria-label="Dismiss"
+                                className="ml-auto shrink-0"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                            </button>
+                        )}
+                    </p>
+                )}
+
+                {me.position && (
+                    <p className="bg-surface-lowest shadow-float pointer-events-auto absolute right-3 bottom-3 z-[1000] rounded-2xl px-3.5 py-2 text-xs max-lg:static lg:rounded-full">
+                        <span className="font-medium">
+                            {meOnCampus ? "You're on campus" : "You're off campus"}
+                        </span>
+                        <span className="text-on-surface-variant font-mono">
+                            {' '}
+                            · {formatCoords(me.position.lat, me.position.lng)} · ±
+                            {Math.round(me.position.accuracy)} m
+                        </span>
+                    </p>
+                )}
+
+                {!editing && (
+                    <ul className="bg-surface-lowest shadow-float pointer-events-auto absolute bottom-3 left-3 z-[1000] flex gap-4 rounded-full px-4 py-2 text-xs max-lg:static">
+                        {(Object.keys(FRESHNESS_LABEL) as Freshness[]).map((state) => (
+                            <li key={state} className="flex items-center gap-1.5">
+                                <span className={LEGEND_SWATCH[state]} aria-hidden="true" />
+                                {FRESHNESS_LABEL[state]}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </div>
         </div>
     )
 }
 
-function Camera({ frame }: { frame: ControlMapProps['frame'] }) {
+function Camera({ frame, sheet }: { frame: ControlMapProps['frame']; sheet: Snap | null }) {
     const map = useMap()
     useEffect(() => {
         if (!frame || frame.points.length === 0) return
-        map.fitBounds(frame.points, { padding: [50, 50], maxZoom: 17 })
+        map.fitBounds(frame.points, {
+            paddingTopLeft: [50, 50],
+            paddingBottomRight: [50, 50 + coveredByTheSheet(map, sheet)],
+            maxZoom: 17,
+        })
         // Only a new key moves the camera: new positions of the same thing don't.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [map, frame?.key])
@@ -418,7 +433,7 @@ function MapButton({
     return (
         <button
             type="button"
-            className="bg-surface-lowest shadow-float hover:bg-surface-low inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium disabled:opacity-50"
+            className="bg-surface-lowest shadow-float hover:bg-surface-low inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium disabled:opacity-50 lg:h-9"
             {...props}
         >
             <Icon className="h-4 w-4" aria-hidden="true" />

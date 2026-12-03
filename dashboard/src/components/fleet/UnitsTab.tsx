@@ -1,7 +1,8 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ChevronDown, Cpu } from 'lucide-react'
 import type { FleetUnit, TapTraceDevice, Vehicle } from '../../lib/api'
+import { useIsSmUp } from '../../hooks/useMediaQuery'
 import { cn } from '../../lib/cn'
 import { Card } from '../ui/Page'
 import { Segmented } from '../ui/Segmented'
@@ -32,6 +33,7 @@ export function UnitsTab({
     actions: UnitActions
 }) {
     const [params] = useSearchParams()
+    const wide = useIsSmUp()
     const [filter, setFilter] = useState<Filter>('all')
     // Waiting units start open: their details are what the admin checks before setting them up.
     // So does a unit whose card reading is in the address (a reload resumes it).
@@ -108,6 +110,67 @@ export function UnitsTab({
                             ? 'No unit is in this state.'
                             : 'Give a unit its code and flespi token, then switch it on.'}
                     </EmptyState>
+                ) : !wide ? (
+                    <ul className="divide-outline-variant border-outline-variant divide-y border-t">
+                        {shown.map((d) => {
+                            const vehicle = vehicles.find((v) => v.vehicle_id === d.vehicle_id)
+                            const unitFleet = fleet.find((f) => f.device_id === d.device_id)
+                            const isOpen = open.has(d.device_id)
+                            return (
+                                <li key={d.device_id}>
+                                    <button
+                                        type="button"
+                                        aria-expanded={isOpen}
+                                        onClick={() => toggle(d.device_id)}
+                                        className={cn(
+                                            'active:bg-surface-low flex w-full items-start gap-3 px-4 py-3.5 text-left focus-visible:-outline-offset-2',
+                                            d.status === 'removed' && 'text-on-surface-variant'
+                                        )}
+                                    >
+                                        <span className="min-w-0 flex-1">
+                                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                <span className="font-mono font-medium">
+                                                    {d.device_code}
+                                                </span>
+                                                <RegistrationChip status={d.status} />
+                                            </span>
+                                            <span className="mt-2 block">
+                                                <StateChips device={d} fleet={unitFleet} />
+                                            </span>
+                                            <span className="text-on-surface-variant mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs">
+                                                <span>
+                                                    <VehicleCell vehicle={vehicle} inline />
+                                                </span>
+                                                <span>
+                                                    <LastSeen at={d.last_seen} />
+                                                </span>
+                                                {d.firmware_version && (
+                                                    <span>fw {d.firmware_version}</span>
+                                                )}
+                                            </span>
+                                        </span>
+                                        <ChevronDown
+                                            className={cn(
+                                                'text-on-surface-variant mt-1 h-5 w-5 shrink-0 transition-transform',
+                                                isOpen && 'rotate-180'
+                                            )}
+                                            aria-hidden="true"
+                                        />
+                                    </button>
+                                    {isOpen && (
+                                        <div className="px-2 pb-3">
+                                            <UnitDetails
+                                                device={d}
+                                                vehicle={vehicle}
+                                                fleet={unitFleet}
+                                                actions={actions}
+                                            />
+                                        </div>
+                                    )}
+                                </li>
+                            )
+                        })}
+                    </ul>
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="data-table">
@@ -149,40 +212,10 @@ export function UnitsTab({
                                                     </span>
                                                 </td>
                                                 <td>
-                                                    <span className="flex flex-wrap gap-1">
-                                                        {d.status !== 'removed' && (
-                                                            <OnlineChip
-                                                                online={d.online}
-                                                                reportsHealth={!!d.health_at}
-                                                            />
-                                                        )}
-                                                        <TripReadinessChip
-                                                            device={d}
-                                                            fleet={unitFleet}
-                                                        />
-                                                        {d.pending_hardware &&
-                                                            d.status === 'registered' && (
-                                                                <StatusChip tone="warning">
-                                                                    Hardware changed
-                                                                </StatusChip>
-                                                            )}
-                                                    </span>
+                                                    <StateChips device={d} fleet={unitFleet} />
                                                 </td>
                                                 <td className="whitespace-nowrap">
-                                                    {vehicle ? (
-                                                        <>
-                                                            <span className="font-mono">
-                                                                {vehicle.plate_number}
-                                                            </span>
-                                                            <span className="text-on-surface-variant block text-xs">
-                                                                {vehicle.driver_name ?? 'No driver'}
-                                                            </span>
-                                                        </>
-                                                    ) : (
-                                                        <span className="text-on-surface-variant">
-                                                            —
-                                                        </span>
-                                                    )}
+                                                    <VehicleCell vehicle={vehicle} />
                                                 </td>
                                                 <td className="whitespace-nowrap">
                                                     <LastSeen at={d.last_seen} />
@@ -236,6 +269,47 @@ export function UnitsTab({
                     </div>
                 )}
             </Card>
+        </>
+    )
+}
+
+// Online / readiness / hardware chips of a unit, in the table's State column and on a phone's card.
+function StateChips({ device, fleet }: { device: TapTraceDevice; fleet: FleetUnit | undefined }) {
+    return (
+        <span className="flex flex-wrap gap-1">
+            {device.status !== 'removed' && (
+                <OnlineChip online={device.online} reportsHealth={!!device.health_at} />
+            )}
+            <TripReadinessChip device={device} fleet={fleet} />
+            {device.pending_hardware && device.status === 'registered' && (
+                <StatusChip tone="warning">Hardware changed</StatusChip>
+            )}
+        </span>
+    )
+}
+
+// The vehicle a unit is fitted to and its driver: two lines in the table, one on a phone.
+function VehicleCell({
+    vehicle,
+    inline,
+}: {
+    vehicle: Vehicle | undefined
+    inline?: boolean
+}): ReactNode {
+    if (!vehicle)
+        return <span className="text-on-surface-variant">{inline ? 'No vehicle' : '—'}</span>
+    return (
+        <>
+            <span className={cn('font-mono', inline && 'text-on-surface')}>
+                {vehicle.plate_number}
+            </span>
+            {inline ? (
+                <> · {vehicle.driver_name ?? 'No driver'}</>
+            ) : (
+                <span className="text-on-surface-variant block text-xs">
+                    {vehicle.driver_name ?? 'No driver'}
+                </span>
+            )}
         </>
     )
 }

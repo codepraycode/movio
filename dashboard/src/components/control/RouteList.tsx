@@ -1,6 +1,7 @@
 import { CircleSlash, Plus, Route } from 'lucide-react'
 import type { RouteRecord, TripRow } from '../../lib/api'
 import { Button } from '../ui/Button'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { EmptyState, LoadingRows } from '../ui/States'
 import { StatusChip } from '../ui/StatusChip'
 
@@ -15,11 +16,12 @@ export function RouteList({
     onSelect: (routeId: string) => void
     onNew: () => void
 }) {
+    const verb = useMediaQuery('(pointer: coarse)') ? 'Tap' : 'Click'
     return (
         <>
             <div className="border-outline-variant flex items-center justify-between gap-3 border-b px-5 py-3">
                 <p className="text-on-surface-variant text-xs">
-                    Click a route here or its line on the map.
+                    {verb} a route here or its line on the map.
                 </p>
                 <Button size="sm" icon={Plus} onClick={onNew}>
                     New route
