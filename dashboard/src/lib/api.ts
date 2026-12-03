@@ -211,6 +211,7 @@ export interface TapTraceDevice {
     // 'pending' = reached the system, waiting for an admin
     status: 'pending' | 'registered' | 'removed'
     first_seen_at: string
+    registered_at: string | null // when an admin last registered it; null = never
     // Worked out by the backend (readiness.ts): a registered unit on an active
     // vehicle that has a driver is ready for trips; `missing` says what it lacks.
     ready: boolean

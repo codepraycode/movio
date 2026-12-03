@@ -740,3 +740,20 @@ The backend runs with `SIMULATOR_ENABLED=true`. "Local" = throwaway Postgres (+ 
 | SIM-10 | Real reader path | Registered unit: TRIP_START, TAP, same TAP, unknown TAP, TRIP_END over MQTT | Same results as §30; the reader's trip is not flagged simulated | Earlier version passed locally 3 Dec (Mosquitto); re-run after the merge | |
 | SIM-11 | Engineer's local backend on the shared database | Run a simulated trip, watch it on the app | Vehicle moves on the app map (the app has no SIM label yet) | | |
 
+## 38. Fleet tabs and card owner by one tap (3 Dec 2026)
+
+| ID | Where | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| FLT-1 | Dashboard, Fleet | Open Fleet | Tabs TapTrace units (count of waiting units), Vehicles, Drivers; no Cards tab, no linked-cards list | Local, 3 Dec (headless Chromium, stub API) | Pass (local) |
+| FLT-2 | TapTrace units | Look at the list with a registered, a waiting, a removed and a registered-without-vehicle unit | All four listed, waiting first; chips Registered / Waiting for setup / Removed, Ready for trips, Needs a vehicle, Hardware changed; last active and firmware per row | Local, 3 Dec | Pass (local) |
+| FLT-3 | TapTrace units | Click a row; use the filter chips | Details: identity (first reached, registered, last active, system ID, SIM), hardware IDs, vehicle/driver/route, health; Removed shows only removed units | Local, 3 Dec | Pass (local) |
+| FLT-4 | A registered unit's Cards | Read cards; tap a linked card once | Owner's name, @username, linked when and by whom, Unlink | Local, 3 Dec (stub session) | Pass (local) |
+| FLT-5 | Same | Tap an unlinked card | "Not linked", n/3, "x more taps to link"; at 3/3 Link to an account | Local, 3 Dec (2/3 shown) | Partly (3/3 and Link not driven) |
+| FLT-6 | Same | Unlink a linked card (confirm) | Card shows "Not linked" on the next refresh; the account can be given another card | | |
+| FLT-7 | Same | Reload during a reading | The same unit's row opens with the reading and counts | Local, 3 Dec | Pass (local) |
+| FLT-8 | Fleet | Open an old link `/fleet?tab=cards` | Opens TapTrace units | Local, 3 Dec | Pass (local) |
+| FLT-9 | Vehicles | Look at the list; Add vehicle | Unit code or "No unit", "Needs a driver", usual route, status; filters; Add vehicle only on this tab | Local, 3 Dec | Pass (local) |
+| FLT-10 | Drivers | Look at the list; click a plate | Name/@username, email, vehicle, its unit, on a trip; the plate opens the vehicle form | Local, 3 Dec (list only) | Partly |
+| FLT-11 | Real backend + taptrace-01 + a real card | FLT-4 with firmware 11 | Owner shown after one physical tap | | |
+| FLT-12 | Phone-width screen | Open each tab and a unit's details | Usable | | |
+

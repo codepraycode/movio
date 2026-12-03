@@ -1,6 +1,7 @@
 import { WifiOff } from 'lucide-react'
 import type { UnitHealth as Health } from '../../lib/api'
 import { StatusChip } from '../ui/StatusChip'
+import { Fact } from './Fact'
 import { LastSeen } from './LastSeen'
 import { formatUptime, signalBars } from './health-format'
 import { formatDateTime, timeAgo } from '../../lib/format'
@@ -30,15 +31,6 @@ function SignalBars({ csq }: { csq: number }) {
                 />
             ))}
         </span>
-    )
-}
-
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-    return (
-        <div>
-            <dt className="text-on-surface-variant text-xs">{label}</dt>
-            <dd className="mt-0.5 text-sm">{children}</dd>
-        </div>
     )
 }
 
