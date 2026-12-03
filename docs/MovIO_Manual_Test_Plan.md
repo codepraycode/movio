@@ -827,3 +827,16 @@ The Android app is published as a GitHub Release (`mobile/release.sh publish`). 
 | USR-A1 | 7 accounts (4 passengers, one created 60 days ago; driver; desk staff; admin), 2 active cards + 1 unlinked, 2 passengers topped up (one without a card), boardings: passenger 1 on 3 days (one 50 days ago), passenger 2 today, passenger 3 only on a simulated trip | Call the report with `days=30` and `days=all` | 30 days: 7 accounts, 3 new, riders 2, came back 1, first rides 1, boardings 4; progress 4 / card 2 / top-up 2 / boarded 2; all: first rides 2, boardings 5; daily series 30 days (all: from the first day with data) | Local, 3 Dec (throwaway Postgres, service called directly) | Pass (local) |
 | USR-A2 | Dashboard signed in as admin | Analytics › Users, change the period | Four tiles, two daily charts, Daily figures, progress bars with "N of M (P%)", accounts by kind; the address shows `?tab=users` | | Not run (no browser check) |
 | USR-A3 | Non-admin token | `GET /admin/reports/users` | 403 | | Not run (same middleware as the other reports) |
+
+## 43. People page, super admin (3 Dec 2026)
+
+`GET /admin/people/summary` and `GET /admin/people` (super admin only) and the dashboard's **People** page.
+
+| ID | Setup | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| PPL-1 | Tokens: none, normal user, admin (not super), super admin | Call both endpoints | 401, 403, 403, 200 | Local, 3 Dec (built backend, throwaway Postgres) | Pass (local) |
+| PPL-2 | 9 accounts with backdated sign-ups, cards, top-ups, boardings (one only on a simulated trip) | Summary for 7 / 30 / all days | Joined and "before" counts per period; progress counts only passengers who joined in the period; simulated boarding not counted; median days to first ride 1 (30 days) and 30.5 (all) | Local, 3 Dec | Pass (local) |
+| PPL-3 | Same data | List with each `kind`, each `stage`, search by name, matric (`csc/`), phone, page 2, bad `kind`/`stage`/`page`/`days`, a quote-and-semicolon search | Right rows and totals; 400 with the allowed values for bad input; the odd search finds nothing and changes nothing | Local, 3 Dec | Pass (local) |
+| PPL-4 | Dashboard as super admin, 1280 and 390 px | Open People; All time → Passengers → Never boarded; search "bola" | Tiles, chart, bars, list; "1–3 of 3", then "1–1 of 1"; no sideways overflow; People in the sidebar (wide) and in the account sheet (phone), not in the bottom bar | Local, 3 Dec (headless Chromium) | Pass (local) |
+| PPL-5 | Dashboard as a plain admin | Open `/people` | No People in the navigation; notice "Only the super admin can see the people who joined." | Local, 3 Dec | Pass (local) |
+| PPL-6 | Deployed, real phone | PPL-4 on the phone | Same | | Not run |

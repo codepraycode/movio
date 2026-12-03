@@ -1,19 +1,23 @@
 import { useEffect, useRef } from 'react'
-import { LogOut } from 'lucide-react'
+import { ChevronRight, LogOut, Users } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { SystemStatus } from './SystemStatus'
 import { initialsOf } from './initials'
 
 // Phones only: the account menu, a bottom sheet. It holds what the sidebar and top bar
-// show on a laptop: who is signed in, the server's health, and Log out.
+// show on a laptop: who is signed in, the server's health, and Log out. The super
+// admin's People page is here too: a sixth tab would squeeze the bottom bar's labels.
 export function AccountSheet({
     name,
     role,
+    isSuperAdmin,
     onClose,
     onLogout,
 }: {
     name: string
     role: string
+    isSuperAdmin: boolean
     onClose: () => void
     onLogout: () => void
 }) {
@@ -50,6 +54,21 @@ export function AccountSheet({
                         <p className="text-on-surface-variant text-xs">{role}</p>
                     </div>
                 </div>
+
+                {isSuperAdmin && (
+                    <Link
+                        to="/people"
+                        onClick={onClose}
+                        className="border-outline-variant hover:bg-surface-low flex h-12 items-center gap-3 rounded-2xl border px-4 font-medium"
+                    >
+                        <Users className="h-5 w-5" aria-hidden="true" />
+                        <span className="flex-1">People</span>
+                        <ChevronRight
+                            className="text-on-surface-variant h-4 w-4"
+                            aria-hidden="true"
+                        />
+                    </Link>
+                )}
 
                 <SystemStatus />
 

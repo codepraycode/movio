@@ -1,4 +1,13 @@
-import { BarChart3, Bus, FlaskConical, Leaf, Map, Settings, type LucideIcon } from 'lucide-react'
+import {
+    BarChart3,
+    Bus,
+    FlaskConical,
+    Leaf,
+    Map,
+    Settings,
+    Users,
+    type LucideIcon,
+} from 'lucide-react'
 
 export interface NavItem {
     label: string
@@ -21,4 +30,16 @@ export const SIMULATOR_NAV_ITEM: NavItem = {
     label: 'Simulator',
     to: '/simulator',
     icon: FlaskConical,
+}
+
+// Everyone who joined, with contact details: shown to the super admin only (the
+// backend refuses anyone else too).
+export const PEOPLE_NAV_ITEM: NavItem = { label: 'People', to: '/people', icon: Users }
+
+// The navigation for this admin: People after Analytics for the super admin.
+export function navItemsFor(isSuperAdmin: boolean, simulator: boolean): NavItem[] {
+    const items = [...NAV_ITEMS]
+    if (isSuperAdmin) items.splice(3, 0, PEOPLE_NAV_ITEM)
+    if (simulator) items.push(SIMULATOR_NAV_ITEM)
+    return items
 }

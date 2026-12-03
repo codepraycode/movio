@@ -6,6 +6,7 @@ import ControlRoom from './pages/ControlRoom'
 import Fleet from './pages/Fleet'
 import Unit from './pages/Unit'
 import Analytics from './pages/Analytics'
+import People from './pages/People'
 import Sustainability from './pages/Sustainability'
 import Settings from './pages/Settings'
 import Simulator from './pages/Simulator'
@@ -34,6 +35,7 @@ function App() {
                     <Route path="/fleet/units/:deviceId" element={<Unit />} />
                     <Route path="/fleet/checks-guide" element={<ChecksGuide />} />
                     <Route path="/analytics" element={<Analytics />} />
+                    <Route path="/people" element={<People />} />
                     <Route path="/sustainability" element={<Sustainability />} />
                     <Route path="/settings" element={<Settings />} />
                     <Route path="/simulator" element={<Simulator />} />

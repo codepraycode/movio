@@ -550,6 +550,69 @@ export interface UsersReport {
     daily: { day: string; new_accounts: number; riders: number }[]
 }
 
+// ---- People (super admin only) ----
+
+export interface PeopleSummary {
+    totals: { accounts: number; joined: number; joined_before: number | null }
+    kinds: { passengers: number; drivers: number; transport_personnel: number; admins: number }
+    progress: {
+        passengers: number
+        profile_complete: number
+        with_card: number
+        topped_up: number
+        boarded: number
+        median_days_to_first_ride: number | null
+    }
+    daily: { day: string; joined: number }[]
+}
+
+export type PersonKind = 'all' | 'passenger' | 'driver' | 'transport_personnel' | 'admin'
+export type PersonStage = 'all' | 'no_card' | 'no_topup' | 'never_boarded'
+
+export interface Person {
+    user_id: string
+    username: string
+    full_name: string | null
+    email: string
+    matric_no: string | null
+    phone: string | null
+    role: UserRole
+    is_admin: boolean
+    joined_at: string
+    has_card: boolean
+    balance_credits: number
+    top_ups: number
+    boardings: number
+    last_boarded_at: string | null
+}
+
+export interface PeoplePage {
+    total: number
+    page: number
+    page_size: number
+    people: Person[]
+}
+
+export const getPeopleSummary = (days: PeriodDays) =>
+    apiGet<PeopleSummary>(`/admin/people/summary?days=${days}`)
+
+export function getPeople(filter: {
+    days: PeriodDays
+    search: string
+    kind: PersonKind
+    stage: PersonStage
+    page: number
+}) {
+    const params = new URLSearchParams({
+        days: filter.days,
+        kind: filter.kind,
+        stage: filter.stage,
+        page: String(filter.page),
+    })
+    if (filter.search.trim()) params.set('search', filter.search.trim())
+    return apiGet<PeoplePage>(`/admin/people?${params}`)
+}
+
 export type FuelType = 'petrol' | 'diesel'
 
 export interface VehicleFuel {

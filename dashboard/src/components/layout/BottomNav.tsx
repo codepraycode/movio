@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom'
-import { NAV_ITEMS, SIMULATOR_NAV_ITEM } from './nav-items'
+import { navItemsFor } from './nav-items'
 import { useFleet } from '../../hooks/useFleet'
 import { useSimulatorEnabled } from '../../hooks/useSimulatorEnabled'
 import { cn } from '../../lib/cn'
@@ -9,7 +9,8 @@ import { cn } from '../../lib/cn'
 export function BottomNav() {
     const { openComplaints, deletionRequests } = useFleet()
     const counts = { openComplaints, deletionRequests }
-    const items = useSimulatorEnabled() ? [...NAV_ITEMS, SIMULATOR_NAV_ITEM] : NAV_ITEMS
+    // People (super admin) lives in the account sheet on phones: six tabs don't fit.
+    const items = navItemsFor(false, useSimulatorEnabled())
 
     return (
         <nav

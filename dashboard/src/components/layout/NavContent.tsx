@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom'
-import { NAV_ITEMS, SIMULATOR_NAV_ITEM } from './nav-items'
+import { navItemsFor } from './nav-items'
+import { useAuth } from '../../hooks/useAuth'
 import { SystemStatus } from './SystemStatus'
 import { LogoMark, Wordmark } from '../Logo'
 import { useFleet } from '../../hooks/useFleet'
@@ -10,7 +11,8 @@ import { cn } from '../../lib/cn'
 export function NavContent() {
     const { openComplaints, deletionRequests } = useFleet()
     const counts = { openComplaints, deletionRequests }
-    const items = useSimulatorEnabled() ? [...NAV_ITEMS, SIMULATOR_NAV_ITEM] : NAV_ITEMS
+    const { user } = useAuth()
+    const items = navItemsFor(!!user?.is_super_admin, useSimulatorEnabled())
 
     return (
         <div className="flex h-full flex-col">

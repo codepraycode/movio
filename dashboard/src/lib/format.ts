@@ -62,3 +62,9 @@ export const formatMinutes = (minutes: number) =>
     minutes < 60
         ? `${Math.round(minutes)}m`
         : `${Math.floor(minutes / 60)}h ${Math.round(minutes % 60)}m`
+
+// "3 of 12 (25%)"; no percentage when there is nothing to divide by.
+export const formatShare = (part: number, whole: number) =>
+    whole > 0
+        ? `${formatNumber(part)} of ${formatNumber(whole)} (${Math.round((part / whole) * 100)}%)`
+        : formatNumber(part)

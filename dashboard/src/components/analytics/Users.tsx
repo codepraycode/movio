@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { getUsersReport, type PeriodDays, type UsersReport } from '../../lib/api'
+import { getUsersReport, type PeriodDays } from '../../lib/api'
 import { Bars } from '../charts/Bars'
 import { SERIES } from '../charts/series'
 import { Banner } from '../ui/Banner'
@@ -8,46 +8,9 @@ import { Section } from '../ui/Section'
 import { LoadingRows } from '../ui/States'
 import { StatTile } from '../ui/StatTile'
 import { DailyFigures } from './DailyFigures'
+import { ShareBars } from './ShareBars'
 import { useResource } from '../../hooks/useResource'
-import { formatDay, formatNumber } from '../../lib/format'
-
-// "3 of 12 (25%)"; no percentage when there is nothing to divide by.
-function share(part: number, whole: number) {
-    return whole > 0
-        ? `${formatNumber(part)} of ${formatNumber(whole)} (${Math.round((part / whole) * 100)}%)`
-        : formatNumber(part)
-}
-
-// One bar per step, as a share of all passenger accounts.
-function Progress({ progress }: { progress: UsersReport['progress'] }) {
-    const steps = [
-        { label: 'Signed up', value: progress.signed_up },
-        { label: 'Have a card linked', value: progress.with_card },
-        { label: 'Topped up at least once', value: progress.topped_up },
-        { label: 'Boarded at least once', value: progress.rode },
-    ]
-    const whole = progress.signed_up
-    return (
-        <ul className="space-y-3 px-5 pb-5">
-            {steps.map((step) => (
-                <li key={step.label}>
-                    <div className="flex items-baseline justify-between gap-3 text-sm">
-                        <span>{step.label}</span>
-                        <span className="text-on-surface-variant font-mono text-xs">
-                            {share(step.value, whole)}
-                        </span>
-                    </div>
-                    <div className="bg-surface-container mt-1 h-2 overflow-hidden rounded-full">
-                        <div
-                            className="bg-primary h-full rounded-full"
-                            style={{ width: whole > 0 ? `${(step.value / whole) * 100}%` : 0 }}
-                        />
-                    </div>
-                </li>
-            ))}
-        </ul>
-    )
-}
+import { formatDay, formatNumber, formatShare } from '../../lib/format'
 
 export function Users({ days }: { days: PeriodDays }) {
     const load = useCallback(() => getUsersReport(days), [days])
@@ -80,7 +43,7 @@ export function Users({ days }: { days: PeriodDays }) {
                 <StatTile
                     label="Came back"
                     value={formatNumber(r.repeat_riders)}
-                    note={`Riders who boarded on 2+ days: ${share(r.repeat_riders, r.riders)}`}
+                    note={`Riders who boarded on 2+ days: ${formatShare(r.repeat_riders, r.riders)}`}
                 />
                 <StatTile
                     label="First rides"
@@ -133,7 +96,15 @@ export function Users({ days }: { days: PeriodDays }) {
                     title="How far passengers have got"
                     description="All passenger accounts, all time (not only this period). Each step is counted on its own: a cash top-up can come before a card."
                 >
-                    <Progress progress={data.progress} />
+                    <ShareBars
+                        whole={data.progress.signed_up}
+                        steps={[
+                            { label: 'Signed up', value: data.progress.signed_up },
+                            { label: 'Have a card linked', value: data.progress.with_card },
+                            { label: 'Topped up at least once', value: data.progress.topped_up },
+                            { label: 'Boarded at least once', value: data.progress.rode },
+                        ]}
+                    />
                 </Section>
                 <Section
                     title="Accounts by kind"
@@ -154,7 +125,7 @@ export function Users({ days }: { days: PeriodDays }) {
                             Passengers with name and matric no.
                         </dt>
                         <dd className="text-right font-mono">
-                            {share(a.profiles_complete, a.passengers)}
+                            {formatShare(a.profiles_complete, a.passengers)}
                         </dd>
                     </dl>
                 </Section>

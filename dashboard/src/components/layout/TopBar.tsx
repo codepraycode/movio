@@ -69,6 +69,7 @@ export function TopBar({ navOpen, onToggleNav }: { navOpen: boolean; onToggleNav
                 <AccountSheet
                     name={name}
                     role={role}
+                    isSuperAdmin={!!user?.is_super_admin}
                     onClose={() => setAccountOpen(false)}
                     onLogout={logout}
                 />
