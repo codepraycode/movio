@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/network/connectivity_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_system_ui.dart';
 import '../../core/theme/app_typography.dart';
 
 /// Global connectivity notice (MOB-9). Wraps the whole app (installed via
@@ -90,7 +92,17 @@ class _ConnectivityBannerState extends State<ConnectivityBanner> {
               child: AnimatedOpacity(
                 duration: const Duration(milliseconds: 200),
                 opacity: visible ? 1 : 0,
-                child: _Bar(online: _online, topInset: topInset),
+                // Both bar colours are dark, so while the bar is showing the
+                // status-bar icons must be light. The screen underneath asks for
+                // dark icons (pale background); this region sits on top of it
+                // and wins. When hidden we don't claim the status bar, so the
+                // screen's own style applies again.
+                child: visible
+                    ? AnnotatedRegion<SystemUiOverlayStyle>(
+                        value: AppSystemUi.light,
+                        child: _Bar(online: _online, topInset: topInset),
+                      )
+                    : _Bar(online: _online, topInset: topInset),
               ),
             ),
           ),

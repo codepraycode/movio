@@ -14,7 +14,7 @@ import 'package:flutter/foundation.dart';
 /// each other rather than overlap.
 class ConnectivityProvider extends ChangeNotifier {
   ConnectivityProvider({Connectivity? connectivity})
-      : _connectivity = connectivity ?? Connectivity() {
+    : _connectivity = connectivity ?? Connectivity() {
     _init();
   }
 
@@ -32,17 +32,14 @@ class ConnectivityProvider extends ChangeNotifier {
     } catch (_) {
       // If the platform check fails, stay optimistic rather than block the UI.
     }
-    _sub = _connectivity.onConnectivityChanged.listen(
-      _apply,
-      onError: (_) {},
-    );
+    _sub = _connectivity.onConnectivityChanged.listen(_apply, onError: (_) {});
   }
 
   /// A phone is "online" if it has any interface other than `none`. We don't try
   /// to distinguish Wi-Fi vs mobile here — any usable link counts.
   void _apply(List<ConnectivityResult> results) {
-    final online = results.isNotEmpty &&
-        results.any((r) => r != ConnectivityResult.none);
+    final online =
+        results.isNotEmpty && results.any((r) => r != ConnectivityResult.none);
     if (online == _isOnline) return;
     _isOnline = online;
     notifyListeners();

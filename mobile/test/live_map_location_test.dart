@@ -119,6 +119,14 @@ Future<void> _tapLocate(WidgetTester tester) async {
   }
 }
 
+/// The summary lives in a bottom sheet behind the bus button.
+Future<void> _openSheet(WidgetTester tester) async {
+  await tester.tap(find.byIcon(Icons.directions_bus_filled_rounded));
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   group('campus geometry', () {
     test('the campus fence', () {
@@ -195,8 +203,9 @@ void main() {
     await _open(tester, [], phone, () async {
       await _tapLocate(tester);
       expect(find.text("You're off campus"), findsOneWidget);
-      expect(find.textContaining('from the FUTA map'), findsOneWidget);
-      // ...and the summary bar repeats it with the coordinates.
+      expect(find.textContaining('from the campus premises'), findsOneWidget);
+      // ...and the info sheet repeats it with the coordinates.
+      await _openSheet(tester);
       expect(find.textContaining("You're off campus ·"), findsOneWidget);
       expect(find.textContaining('7.30420° N, 5.16000° E'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -213,6 +222,7 @@ void main() {
     await _open(tester, [], phone, () async {
       await _tapLocate(tester);
       expect(find.text("You're off campus"), findsNothing);
+      await _openSheet(tester);
       expect(find.text("You're on campus"), findsOneWidget);
       expect(
         find.textContaining('7.30420° N, 5.13910° E · ±15 m'),
@@ -235,6 +245,7 @@ void main() {
         trips,
         _FakeLocation(LocationAccess.undecided),
         () async {
+          await _openSheet(tester);
           expect(find.text('3 vehicles on a trip'), findsOneWidget);
           expect(
             find.textContaining('1 vehicle waiting for a GPS fix'),
