@@ -15,7 +15,7 @@ import '../auth/state/auth_provider.dart';
 import 'widgets/onboarding_illustrations.dart';
 
 /// First-run intro. Three slides, each grounded in the real survey findings
-/// (see docs/project_brief.md §3): live tracking, cashless tap-to-board, and the
+/// (see docs/internal/project_brief.md §3): live tracking, cashless tap-to-board, and the
 /// smarter-campus/SDG angle. Shown once — `completeOnboarding` persists a flag.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});

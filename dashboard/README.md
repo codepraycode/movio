@@ -1,77 +1,55 @@
-# React + TypeScript + Vite
+# MovIO dashboard
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The admin dashboard for MovIO: the operations room for the campus shuttle service.
 
-Currently, two official plugins are available:
+**React · TypeScript · Vite · Tailwind CSS · Leaflet / OpenStreetMap · Recharts · Socket.io client**
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| Page | What it's for |
+| --- | --- |
+| **Control Room** | One live map with tabs for *Vehicles* (TapTrace units on a trip or ready), *Trips* (passengers, route, end trip), *Routes* (place stops with map pins, draw the road line) and *Complaints* |
+| **Fleet** | *TapTrace units* (register, health, online status), *Vehicles*, *Drivers*. Each unit has its own live screen: signal in dBm, GPS, card-reader health, suggested remote checks, a console, and card linking |
+| **Analytics** | Operations (trips, boardings, load) and finance (cash vs app top-ups, credits used) |
+| **Sustainability** | Measured trips, distance and boardings by SDG; fuel and CO₂ estimates from admin-entered figures with their source |
+| **Settings** | Fare, repeat-tap window, admins and staff roles, account-deletion requests, system status |
 
-## React Compiler
+It works on phones too: below 1024 px the navigation moves to a bottom bar and the Control Room becomes a full-screen map with a draggable sheet.
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+## Run locally
 
-Note: This will impact Vite dev & build performances.
+Needs Node 22, yarn 1, and the [backend](../backend/README.md) running.
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+yarn install
+cp .env.example .env.local     # VITE_API_BASE_URL=http://localhost:4000/api/v1
+yarn dev                       # http://localhost:5173
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Sign in with an admin account. The super admin is created by the backend from `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Scripts
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+| Command | What it does |
+| --- | --- |
+| `yarn dev` | Development server with hot reload |
+| `yarn build` | Type-check and build to `dist/` |
+| `yarn lint` / `yarn lint:fix` | ESLint |
+| `yarn format` / `yarn format:check` | Prettier |
+| `yarn preview` | Serve the production build |
+
+## Layout
 
 ```
+src/
+├── pages/        one file per screen (ControlRoom, Fleet, Unit, Analytics, Sustainability, Settings, …)
+├── components/   UI building blocks, grouped by area (control/, unit/, …)
+├── hooks/        data hooks (fleet data, editing, live updates)
+├── contexts/     auth and app-wide state
+├── lib/          API client, socket, helpers
+└── routes/       routing and guards
+```
+
+Live data: pages reload from REST on a timer and immediately on Socket.io events (see [docs/API.md](../docs/API.md#socketio-events)).
+
+## Deployment
+
+Vercel, root directory `dashboard`, with `VITE_API_BASE_URL` set to the deployed backend. SPA rewrites are in `vercel.json`. Full runbook: [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md). Look and feel: [docs/DESIGN_SYSTEM.md](../docs/DESIGN_SYSTEM.md).

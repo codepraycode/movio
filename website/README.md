@@ -1,19 +1,18 @@
-# Movio Page
+# MovIO website
 
-The landing page + research survey for **Movio** — a smart campus transportation
-management system for the Federal University of Technology, Akure (FUTA). Movio
-brings real-time GPS tracking and NFC tap-to-pay to all three campus transport
-modes — the **shuttle (campus bus)**, **Keke (tricycle)** and **cab** — so
-students stop guessing when their next ride is coming.
+The public face of **MovIO**, smart campus transport for the Federal University of Technology, Akure (FUTA). Live at **[movioapp.vercel.app](https://movioapp.vercel.app)**.
 
-This site does two jobs:
+| Page | Purpose |
+| --- | --- |
+| `/` | Landing page: the problem, what MovIO does, honest *Live* / *Coming* badges, SDG alignment |
+| `/live` | Public live map of shuttles on a trip (no driver names) |
+| `/download` | Android app download (the latest GitHub Release) with install steps; shows "coming soon" until a release exists |
+| `/topup` | Transit Credit top-up with Paystack, by username, matric number or email; no login needed |
+| `/complaint`, `/delete-account` | Guest complaints and account-deletion requests |
+| `/survey` | The needs-assessment survey (104 responses, June 2026) and waitlist |
+| `/privacy`, `/terms` | Legal pages |
 
-1. **Collects needs-assessment data** from FUTA students (cited in Chapter 3 of
-   the final-year project report, "Requirements Elicitation").
-2. **Captures a waitlist** of students interested in Movio, as early demand
-   validation.
-
-> 🎓 Movio is a final year Software Engineering project at FUTA.
+The live map, top-up and complaints use the [MovIO backend](../backend/README.md). The survey and waitlist write directly to Supabase, gated by row-level security.
 
 ---
 
@@ -23,39 +22,22 @@ This site does two jobs:
 | ----------- | --------------------------------------- |
 | Framework   | React 19 + Vite (Rolldown, React Compiler) |
 | Language    | TypeScript                              |
-| Styling     | Tailwind CSS v4                         |
-| Routing     | React Router                            |
-| Backend/DB  | Supabase (Postgres + REST + RLS)        |
+| Styling     | Tailwind CSS v4, IBM Plex (self-hosted) |
+| Routing     | React Router 7                          |
+| Maps        | Leaflet / OpenStreetMap                 |
+| Data        | MovIO backend (REST + Socket.io); Supabase for survey and waitlist |
 | Hosting     | Vercel                                  |
 | Payments    | Paystack (`@paystack/inline-js`) — Transit Credit top-up |
 | Tooling     | ESLint + Prettier, yarn                 |
 
-### Notes on choices (deviations from the original spec)
-
-The original build spec (`CLAUDE.md`) suggested plain JSX, shadcn/ui, and React
-Router v6. The actual implementation differs slightly, on purpose:
-
-- **TypeScript instead of plain JS** — the project was scaffolded with the Vite
-  React-TS template, and typed survey answers map cleanly to the database columns.
-- **Hand-rolled Tailwind components instead of shadcn/ui** — keeps the dependency
-  surface small and avoids a non-interactive `shadcn init`. The components in
-  `src/components/ui/` (Button, Card, Input, RadioGroup, Progress, Toast, …)
-  cover everything the spec needed.
-- **React Router 7** — current major; the two-route API used here is identical
-  to v6.
-
-Everything the spec asked for — the multi-step survey, the "Never" conditional
-exit, the max-3 feature-select validation, the waitlist with duplicate-email
-handling, loading/success/error states — is implemented, and the survey has since
-grown into an 18-question, one-question-at-a-time conversational flow covering all
-three transport modes (see [The survey](#the-survey)).
+UI components in `src/components/ui/` are hand-rolled with Tailwind to keep dependencies small. The look follows [docs/DESIGN_SYSTEM.md](../docs/DESIGN_SYSTEM.md).
 
 ---
 
 ## Project structure
 
 ```
-movio-survey/
+website/
 ├── public/
 │   └── favicon.svg
 ├── src/

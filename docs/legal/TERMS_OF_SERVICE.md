@@ -11,7 +11,7 @@ piloted.
 > (`mobile/lib/features/legal/legal_content.dart`). Keep the two in sync when you
 > edit either. It has **not** been legally reviewed — have it reviewed before any
 > public release and host a canonical copy at a stable URL (see
-> `docs/MOBILE_PRODUCTION_READINESS.md`).
+> `docs/internal/MOBILE_PRODUCTION_READINESS.md`).
 
 ## 1. Who can use MovIO
 

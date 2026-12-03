@@ -2,7 +2,7 @@ import { IsIn, IsInt, IsOptional } from 'class-validator';
 
 /**
  * The fixed list of remote checks (nothing else is ever sent to a unit). Firmware 12 answers
- * each on .../diag (docs/plans/finish-line.md F4). `enrol` exists on the reader too but is
+ * each on .../diag (docs/internal/plans/finish-line.md F4). `enrol` exists on the reader too but is
  * started by a card-reading session, not from the Checks dialog, so it is not here.
  */
 export const COMMANDS = ['status', 'gps', 'nfc', 'test', 'retune', 'stop', 'restart'] as const;

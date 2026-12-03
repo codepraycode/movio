@@ -9,4 +9,4 @@ The most important rules, repeated here for tools that only read this file:
 3. **Only claim what was actually run and observed.** Otherwise say "implemented, not verified".
 4. **Ground decisions in FUTA/Nigeria reality.** Don't invent prices, dates, fares or free-tier terms; ask instead.
 
-The July 2026 per-feature development log is archived at `docs/DEVELOPMENT_LOG_2026-07.md`.
+The July 2026 per-feature development log is archived at `docs/internal/DEVELOPMENT_LOG_2026-07.md`.

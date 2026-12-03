@@ -1,5 +1,5 @@
 // TapTrace 12 - Reader CLOUD. Starts as firmware 11.1 ("let the tap tap, let the trace trace") split
-// into files; later steps add what the backend tells the unit (docs/plans/finish-line.md §3).
+// into files; later steps add what the backend tells the unit (docs/internal/plans/finish-line.md §3).
 // The reader only DETECTS and SENDS. Every verdict (credits, trip running, duplicates, refusals)
 // belongs to the backend.
 //   loop()     (core 1): card reader, button, GPS, lights, buzzer -> records into the send queue

@@ -7,7 +7,7 @@ import 'screens/document_screen.dart';
 /// money) — so it's honest and defensible rather than boilerplate. It is NOT a
 /// lawyer-reviewed document; before any public release the project team should
 /// have it reviewed and host a canonical copy at a stable URL (see
-/// docs/MOBILE_PRODUCTION_READINESS.md).
+/// docs/internal/MOBILE_PRODUCTION_READINESS.md).
 class LegalContent {
   LegalContent._();
 

@@ -1,7 +1,7 @@
 # TapTrace firmware (ESP32)
 
 Firmware for the TapTrace vehicle reader: ESP32 + PN532 (NFC, I2C) + NEO-6M (GPS) + SIM7070G (MTN 2G, MQTT).
-Full hardware details, the pin map, measured results and the integration plan are in the root `CLAUDE.md` (§5, §6, §9).
+Hardware, pin map, power and measured results: [docs/HARDWARE.md](../docs/HARDWARE.md). MQTT topics and payloads: [docs/ARCHITECTURE.md › MQTT contract](../docs/ARCHITECTURE.md#mqtt-contract).
 
 ## Build and upload
 Requirements: VS Code + PlatformIO, Linux user in the `dialout` group, ModemManager disabled.

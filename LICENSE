@@ -1,0 +1,44 @@
+Copyright (c) 2026 codepraycode. All rights reserved.
+
+MovIO, including the TapTrace reader design and firmware, the backend, the
+admin dashboard, the public website and the mobile app in this repository
+(the "Software"), is proprietary.
+
+The source code is published so that it can be read and evaluated, for
+example by prospective partners, sponsors, reviewers and employers.
+Publication does not grant a licence. Without the prior written permission
+of the copyright holder, you may not:
+
+  - copy, modify, merge or create derivative works of the Software;
+  - deploy, host or run the Software, or any part of it, for anyone other
+    than yourself for the purpose of evaluating it;
+  - publish, distribute, sublicense or sell copies of the Software; or
+  - use the names "MovIO" or "TapTrace", or the MovIO logo, for any product
+    or service.
+
+Viewing the source on GitHub and forking it within GitHub, as allowed by
+GitHub's Terms of Service, are permitted.
+
+To request permission, contact the copyright holder through
+https://github.com/codepraycode.
+
+THIRD-PARTY COMPONENTS
+
+Some files in this repository belong to others and remain under their own
+licences, which take precedence over this notice for those files:
+
+  - firmware/lib/PN532 and firmware/lib/PN532_I2C: PN532 NFC library,
+    Copyright (c) 2012 Adafruit Industries and (c) 2013 Seeed Technology Inc.,
+    BSD licence (firmware/lib/PN532/license.txt).
+  - IBM Plex fonts (website/src/assets/fonts, mobile/assets/fonts):
+    Copyright IBM Corp., SIL Open Font License 1.1 (LICENSE-IBM-Plex.txt in
+    each folder).
+  - Packages installed by yarn, pub and PlatformIO are not part of this
+    repository and are covered by their own licences.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

@@ -1,10 +1,11 @@
 # MovIO backend
 
-REST API + Socket.io for MovIO, and the MQTT bridge to the TapTrace readers (so far: unit registration).
+REST API + Socket.io for MovIO, and the MQTT bridge to the TapTrace readers (registration, taps, trips, locations, health, remote checks, card linking).
 TypeScript · Express · raw `pg` on Supabase Postgres · Socket.io · JWT/bcryptjs · winston · Paystack.
 
-- Architecture, endpoints, socket events, data model: root `CLAUDE.md` §3, §7
-- Deploying, env vars in production, troubleshooting: `docs/DEPLOYMENT.md`
+- Architecture, MQTT contract, data model: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)
+- Endpoints and socket events: [docs/API.md](../docs/API.md)
+- Deploying, env vars in production, troubleshooting: [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md)
 
 ## Run locally
 Requires Node 22 (`engines` in `package.json`) and yarn 1.

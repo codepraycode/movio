@@ -9,7 +9,7 @@ what the app needs to run — and deliberately do not collect a profile photo.
 > (`mobile/lib/features/legal/legal_content.dart`). Keep the two in sync when you
 > edit either. It has **not** been legally reviewed — have it reviewed before any
 > public release and host a canonical copy at a stable URL (the Play Console
-> requires a public Privacy Policy URL; see `docs/MOBILE_PRODUCTION_READINESS.md`).
+> requires a public Privacy Policy URL; see `docs/internal/MOBILE_PRODUCTION_READINESS.md`).
 
 ## Information you provide
 

@@ -1,0 +1,47 @@
+name: Bug report
+description: Something in MovIO doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. **Security problems:** don't file them here; see SECURITY.md.
+        Please don't paste passwords, tokens, card UIDs or personal data.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - Student app (Android)
+        - Website (live map, top-up, complaints)
+        - Admin dashboard
+        - Backend / API
+        - TapTrace reader (hardware or firmware)
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to …
+        2. Tap …
+        3. See …
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Device, browser or firmware version
+      placeholder: e.g. Tecno Spark 10 (Android 13), Chrome 131, or fw 12.1
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or logs
