@@ -2,8 +2,9 @@
 #
 # Checks the MQTT broker and the two logins from the laptop:
 #   1. reader  -> backend   (a record reaches the backend)
-#   2. backend -> reader    (a reply reaches the reader)
+#   2. backend -> reader    (a command on <device>/cmd reaches the reader)
 #   3. the reader may NOT publish under another device's topic
+#   4. the reader may NOT publish its own config (only the backend sets a unit's registration)
 #
 # Usage:  scripts/mqtt-check.sh            # asks for the two tokens (typing is hidden)
 # Or set MQTT_BACKEND_TOKEN and MQTT_READER_TOKEN in your shell.
@@ -36,12 +37,15 @@ run_id="check-$$-$RANDOM" # unique, so an old message can't count as a pass
 
 echo "Connecting to $HOST:$PORT ..."
 "$BIN/mqtt_sub" "${conn[@]}" -u "$BACKEND" -t 'movio/taptrace/+/+' -v >"$OUT/backend.log" 2>&1 &
-"$BIN/mqtt_sub" "${conn[@]}" -u "$READER" -t "movio/taptrace/$DEVICE/reply" -v >"$OUT/reader.log" 2>&1 &
+"$BIN/mqtt_sub" "${conn[@]}" -u "$READER" -t "movio/taptrace/$DEVICE/cmd" -v >"$OUT/reader.log" 2>&1 &
 sleep 4 # let both subscriptions settle
 
 publish "$READER" "movio/taptrace/$DEVICE/status" "$run_id-up"
-publish "$BACKEND" "movio/taptrace/$DEVICE/reply" "$run_id-down"
+# The test command is not retained, and no firmware treats "check-…" as a command.
+publish "$BACKEND" "movio/taptrace/$DEVICE/cmd" "$run_id-down"
 publish "$READER" "movio/taptrace/other-device/status" "$run_id-blocked"
+# Not retained either, so even if the rule were wrong it could not replace the unit's real config.
+publish "$READER" "movio/taptrace/$DEVICE/config" "$run_id-selfconfig"
 sleep 4
 
 failed=0
@@ -56,6 +60,13 @@ elif seen blocked backend; then
   result no "topic limit: the reader CAN publish under another device - tighten its token"
 else
   result ok "topic limit: reader blocked from another device's topic"
+fi
+if ! seen up backend; then
+  result no "config limit: not tested (the reader's allowed message did not arrive)"
+elif seen selfconfig backend; then
+  result no "config limit: the reader CAN publish its own config - publish only events, status, health, diag"
+else
+  result ok "config limit: reader cannot set its own config"
 fi
 
 if [ "$failed" -ne 0 ]; then
