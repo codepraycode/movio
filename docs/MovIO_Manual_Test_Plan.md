@@ -678,3 +678,22 @@ Local means: the built backend on a throwaway Postgres (the migration applied to
 | RC-23 | Real reader | Send a diagnostic while a trip is running | The button is off; if sent anyway the unit answers `err trip running` | | |
 | RC-24 | Deployed on Render | Keep a console open for 10 min with a GPS check running | Lines keep arriving (socket), or the 5 s polling keeps the console current | | |
 | RC-25 | Phone-width screen | Open Fleet > Checks | The buttons wrap and the console is readable | | |
+
+## 35. Operator console script (3 Dec 2026, plan step B4)
+
+Local means: `scripts/taptrace-console.sh` run against a local `aedes` broker (`MQTT_HOST=localhost MQTT_PORT=1884 MQTT_PROTOCOL=mqtt`, a made-up token), a throwaway script playing a firmware-12 unit that answers every `cmd` on `diag` and has a retained `config`, and the built backend on a throwaway Postgres with that unit registered.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| CON-01 | | Run with no unit code; with `Bad Code/#` | Usage message and exit 2; refused | Local, 3 Dec | Pass (local) |
+| CON-02 | | Run with no token available (empty input) | Exit 1, "The operator token is needed" | Local, 3 Dec | Pass (local) |
+| CON-03 | Nothing listening on the port | Run | "Could not subscribe" and exit 1 | Local, 3 Dec | Pass (local) |
+| CON-04 | Unit with a retained `config` | Start the console | Connects, prints `config {...}` first, then "Ready." | Local, 3 Dec | Pass (local) |
+| CON-05 | | Type `help` | The command list is printed | Local, 3 Dec | Pass (local) |
+| CON-06 | | Type `status` | `sent  <id> status` where the id has 9 digits and starts with 9; the unit received exactly `<id> status`; its `ok`, output line and `done` appear as `diag ...` lines | Local, 3 Dec | Pass (local) |
+| CON-07 | | Type `gps 5`, then `set loc 30`, then `stop`, `restart` | Sent as `<id+1> gps 5`, `<id+2> set loc 30`, `<id+3> stop`, `<id+4> restart` | Local, 3 Dec | Pass (local) |
+| CON-08 | | Type `rm -rf /`, `gps 0`, `gps 61`, `gps abc`, `status now`, `set loc 4`, `set loc 301`, `set speed 5`, `stop; reboot` | Each answered "Not a command I can send"; none reaches the unit | Local, 3 Dec | Pass (local) |
+| CON-09 | | Type `quit`; separately end the input (Ctrl-D) after `status` | Exit code 0; with Ctrl-D the late answer is still printed first. No `mqtt_sub` processes remain | Local, 3 Dec | Pass (local) |
+| CON-10 | Unit registered in the backend | After CON-06, read `device_diag` and `device_commands` | The unit's answers are stored as plain lines (the `9xxxxxxxx` id kept in the text, no command attached); no command rows exist | Local, 3 Dec | Pass (local) |
+| CON-11 | flespi, `movio-operator` token created | `scripts/taptrace-console.sh taptrace-01` from the laptop, token typed hidden | Connects over TLS; the unit's `config` is shown; a command reaches the unit (the unit logs it) and its answers come back | | |
+| CON-12 | Same token | Try to send as that token to another topic family (e.g. publish to `.../events`) | Refused by flespi (the token may only publish `cmd`) | | |
