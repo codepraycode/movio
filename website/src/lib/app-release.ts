@@ -34,7 +34,9 @@ interface GithubRelease {
     assets: { name: string; size: number }[]
 }
 
-// One lookup per hour per browser, so a busy day doesn't use up the API limit.
+// A found release is remembered for an hour per browser, so a busy day doesn't
+// use up the API limit. "No release yet" is never remembered: a visitor who
+// came before the first release must see it as soon as it's published.
 const CACHE_KEY = 'movio.appRelease'
 const CACHE_MS = 60 * 60 * 1000
 
@@ -44,7 +46,13 @@ async function lookUpRelease(): Promise<AppRelease> {
             at: number
             release: AppRelease
         } | null
-        if (cached && Date.now() - cached.at < CACHE_MS) return cached.release
+        if (
+            cached &&
+            cached.release.state === 'available' &&
+            Date.now() - cached.at < CACHE_MS
+        ) {
+            return cached.release
+        }
     } catch {
         // Unreadable cache (private mode, old format): just ask again.
     }
@@ -75,7 +83,11 @@ async function lookUpRelease(): Promise<AppRelease> {
     }
 
     try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), release }))
+        if (release.state === 'available') {
+            localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), release }))
+        } else {
+            localStorage.removeItem(CACHE_KEY) // also clears a "none" saved by the old code
+        }
     } catch {
         // Storage full or disabled: fine, we'll ask again next time.
     }
