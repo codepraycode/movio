@@ -16,6 +16,23 @@ enum PhoneLinkState {
   otherPhone,
 }
 
+/// The account's MovIO card, as the app may show it: only the UID's last 4
+/// characters (the backend never sends the whole UID).
+class LinkedCard {
+  const LinkedCard({required this.uidHint, this.linkedAt});
+
+  final String uidHint;
+  final DateTime? linkedAt;
+}
+
+/// Everything that boards on this account ("Ways to board").
+class MyCredentials {
+  const MyCredentials({this.card, required this.phone});
+
+  final LinkedCard? card;
+  final PhoneLinkStatus phone;
+}
+
 class PhoneLinkStatus {
   const PhoneLinkStatus(this.state, {this.linkedAt});
 
@@ -52,6 +69,33 @@ class PhoneLinkRepository {
     return PhoneLinkStatus(
       mine ? PhoneLinkState.thisPhone : PhoneLinkState.otherPhone,
       linkedAt: DateTime.tryParse('${data['linked_at']}'),
+    );
+  }
+
+  /// The account's card and Phone Pass in one call (GET /users/me/credentials).
+  /// Same "is it this phone?" rule as [status], without dropping anything:
+  /// this is a read for display only.
+  Future<MyCredentials> credentials(String token) async {
+    final data = await _client.get(ApiRoutes.myCredentials, token: token);
+    final card = data['card'];
+    final phone = data['phone'] is Map ? data['phone'] as Map : const {};
+    final linked = phone['linked'] == true;
+    final mine = linked && (await _localHint()) == phone['token_hint'];
+    return MyCredentials(
+      card: card is Map
+          ? LinkedCard(
+              uidHint: '${card['uid_hint']}',
+              linkedAt: DateTime.tryParse('${card['linked_at']}'),
+            )
+          : null,
+      phone: PhoneLinkStatus(
+        !linked
+            ? PhoneLinkState.notLinked
+            : mine
+            ? PhoneLinkState.thisPhone
+            : PhoneLinkState.otherPhone,
+        linkedAt: DateTime.tryParse('${phone['linked_at']}'),
+      ),
     );
   }
 

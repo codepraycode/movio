@@ -18,7 +18,7 @@ import 'api_exception.dart';
 /// otherwise — including a friendly message when the server can't be reached.
 class ApiClient {
   ApiClient({http.Client? httpClient, this.baseUrl = Env.apiBaseUrl})
-      : _http = httpClient ?? http.Client();
+    : _http = httpClient ?? http.Client();
 
   final http.Client _http;
   final String baseUrl;
@@ -66,10 +66,18 @@ class ApiClient {
     return (data as Map<String, dynamic>?) ?? const {};
   }
 
-  /// DELETE [path]. Returns the decoded `data` object.
-  Future<Map<String, dynamic>> delete(String path, {String? token}) async {
+  /// DELETE [path], with an optional JSON [body]. Returns the decoded `data` object.
+  Future<Map<String, dynamic>> delete(
+    String path, {
+    String? token,
+    Map<String, dynamic>? body,
+  }) async {
     final data = await _send(
-      () => _http.delete(_uri(path), headers: _headers(token)),
+      () => _http.delete(
+        _uri(path),
+        headers: _headers(token),
+        body: body == null ? null : jsonEncode(body),
+      ),
       authed: token != null,
     );
     return (data as Map<String, dynamic>?) ?? const {};
@@ -97,10 +105,10 @@ class ApiClient {
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
 
   Map<String, String> _headers(String? token) => {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-      };
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    if (token != null) 'Authorization': 'Bearer $token',
+  };
 
   /// Runs [request], maps transport failures to [ApiException.network], and
   /// unwraps the success/error envelope. Returns the raw `data` payload (an

@@ -249,9 +249,7 @@ class _NfcSetupScreenState extends State<NfcSetupScreen>
             child: Column(
               children: [
                 _Header(
-                  title: widget.statusMode
-                      ? 'Tap-to-board status'
-                      : 'Set up tap-to-board',
+                  title: widget.statusMode ? 'Phone Pass' : 'Set up Phone Pass',
                 ),
                 Expanded(
                   child: SingleChildScrollView(
@@ -650,7 +648,7 @@ class _ResultBody extends StatelessWidget {
             delay: const Duration(milliseconds: 240),
             // Honest: TapTrace readers need a firmware update to read phones.
             child: Text(
-              'Phone tapping is coming to TapTrace readers. Hold your phone '
+              'Phone Pass is coming to TapTrace readers. Hold your phone '
               'unlocked, NFC on. If a reader doesn’t respond to it, tap your '
               'MovIO card.',
               textAlign: TextAlign.center,
@@ -815,8 +813,9 @@ class _PhoneLinkCard extends StatelessWidget {
         Icons.add_link_rounded,
         AppColors.brand600,
         'Not linked yet',
-        'Link this phone so a tap on TapTrace is charged to your account. '
-            'One phone per account; your card keeps working too.',
+        'Link this phone to make it your Phone Pass: a tap on TapTrace is '
+            'charged to your account. One phone per account; your card keeps '
+            'working too.',
       ),
       null => (
         Icons.link_rounded,
@@ -897,11 +896,11 @@ _ReadinessStyle _readinessStyle(NfcReadiness readiness) {
       return const _ReadinessStyle(
         accent: AppColors.brand600,
         icon: Icons.check_rounded,
-        headline: 'Your phone can tap to board',
+        headline: 'This phone can be a Phone Pass',
         diagnostic: 'NFC available — HCE mode supported',
         explanation:
-            'Link it to your account, then hold it to the TapTrace reader on '
-            'a shuttle: one Transit Credit is deducted from your wallet.',
+            'Link it to your account, then hold it, unlocked, to the TapTrace '
+            'reader on a shuttle: one Transit Credit pays for the trip.',
       );
     case NfcReadiness.nfcOff:
       return const _ReadinessStyle(

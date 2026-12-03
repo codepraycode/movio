@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Internet: backend API + WebSocket + map tiles -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 13+: needed to show tap results (push notifications). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- NFC: for TapTrace boarding authentication.
          required="false" on purpose: only ~39% of FUTA students have NFC phones

@@ -16,8 +16,7 @@ import '../../../shared/widgets/screen_header.dart';
 import '../../auth/data/auth_models.dart';
 import '../../auth/state/auth_provider.dart';
 import '../../legal/legal_content.dart';
-import '../../nfc/data/nfc_capability_service.dart';
-import '../../nfc/screens/nfc_setup_screen.dart';
+import '../../nfc/screens/ways_to_board_screen.dart';
 import '../../routes/screens/routes_screen.dart';
 import '../../support/screens/help_screen.dart';
 import '../../trips/screens/my_trips_screen.dart';
@@ -61,15 +60,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _push(BuildContext context, Widget screen) {
     HapticFeedback.selectionClick();
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
-  }
-
-  Future<void> _openNfcStatus(BuildContext context) async {
-    HapticFeedback.selectionClick();
-    final done = await NfcCapabilityService().isSetupDone();
-    if (!context.mounted) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => NfcSetupScreen(statusMode: done)),
-    );
   }
 
   Future<void> _confirmLogout() async {
@@ -195,8 +185,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           children: [
                             _LinkRow(
                               icon: Icons.contactless_rounded,
-                              label: 'Tap-to-board status',
-                              onTap: () => _openNfcStatus(context),
+                              label: 'Ways to board',
+                              onTap: () => _push(context, WaysToBoardScreen()),
                             ),
                             _LinkRow(
                               icon: Icons.receipt_long_rounded,

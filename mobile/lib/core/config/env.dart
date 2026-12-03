@@ -55,6 +55,8 @@ class ApiRoutes {
   /// The phone linked to the account for tap-to-board (GET status, POST link,
   /// DELETE unlink; JWT-required).
   static const String myPhone = '/users/me/phone';
+  static const String myPushToken = '/users/me/push-token';
+  static const String myCredentials = '/users/me/credentials';
 
   /// All currently active trips with their latest known location (JWT-required).
   static const String trackingActive = '/tracking/active';

@@ -73,6 +73,14 @@ Android only accepts an update to an installed app if it's signed with the same 
 3. `./release.sh build`. The Gradle warning about the debug key should be gone.
 4. **Back up** the `.jks` file and both passwords somewhere off this laptop. If they're lost, existing installs can never be updated.
 
+## Push notifications
+
+Tap results (boarded, already on this trip, no credits) arrive as notifications through Firebase Cloud Messaging (`lib/features/notifications/push_service.dart`). The app registers the phone after sign-in and removes it on sign-out.
+
+- Needs `android/app/google-services.json` from the Firebase console (gitignored; steps in [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md) §4.9). Without it the build prints a Gradle warning and runs with push off.
+- With the app open, Android doesn't show the notification; the home screen shows a snackbar and the new balance instead.
+- Android 13+ asks "Allow notifications?" once. If the student says no, taps still work; they just aren't told.
+
 ## Checks
 
 ```bash

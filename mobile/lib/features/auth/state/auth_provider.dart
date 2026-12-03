@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/storage/token_storage.dart';
 import '../../nfc/data/phone_link_repository.dart';
+import '../../notifications/push_service.dart';
 import '../data/auth_models.dart';
 import '../data/auth_repository.dart';
 
@@ -29,9 +30,11 @@ class AuthProvider extends ChangeNotifier {
     AuthRepository? repository,
     TokenStorage? storage,
     PhoneLinkRepository? phoneLink,
-  })  : _repo = repository ?? AuthRepository(),
-        _storage = storage ?? TokenStorage(),
-        _phoneLink = phoneLink ?? PhoneLinkRepository() {
+    PushService? push,
+  }) : _repo = repository ?? AuthRepository(),
+       _storage = storage ?? TokenStorage(),
+       _phoneLink = phoneLink ?? PhoneLinkRepository(),
+       push = push ?? PushService() {
     // Self-register the 401 hook so any expired-token response from any feature's
     // ApiClient routes back here to sign out cleanly. Single AuthProvider, so a
     // single static callback is enough.
@@ -44,6 +47,10 @@ class AuthProvider extends ChangeNotifier {
   /// Tap-to-board phone link: unlinked on sign-out, checked after sign-in, so a
   /// phone never boards on an account that isn't signed in on it.
   final PhoneLinkRepository _phoneLink;
+
+  /// Tap results as notifications: started for the signed-in account, stopped on
+  /// sign-out. Screens listen to [PushService.boardings] while the app is open.
+  final PushService push;
 
   AuthStatus _status = AuthStatus.unknown;
   AuthUser? _user;
@@ -77,6 +84,7 @@ class AuthProvider extends ChangeNotifier {
       _token = token;
       _user = user;
       _status = AuthStatus.authenticated;
+      push.start(token); // not awaited: the app shouldn't wait on Firebase
     } else {
       _status = AuthStatus.unauthenticated;
     }
@@ -111,11 +119,10 @@ class AuthProvider extends ChangeNotifier {
     required String email,
     required String password,
   }) {
-    return _run(() => _repo.register(
-          username: username,
-          email: email,
-          password: password,
-        ));
+    return _run(
+      () =>
+          _repo.register(username: username, email: email, password: password),
+    );
   }
 
   /// Saves the profile fields and updates the stored user, so every screen shows
@@ -142,6 +149,7 @@ class AuthProvider extends ChangeNotifier {
   Future<void> logout() async {
     // Before the token is dropped: it is needed to unlink on the backend.
     await _phoneLink.forgetOnSignOut(_token);
+    await push.stop(_token);
     await _storage.clear();
     _token = null;
     _user = null;
@@ -192,6 +200,7 @@ class AuthProvider extends ChangeNotifier {
       // A boarding token left here by an earlier account must not board on
       // this one. Not awaited: sign-in shouldn't wait on it.
       _phoneLink.reconcileAfterSignIn(result.token);
+      push.start(result.token); // ask for notifications, register this phone
       return true;
     } on ApiException catch (e) {
       _errorMessage = e.message;

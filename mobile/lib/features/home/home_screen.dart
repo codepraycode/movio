@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -14,13 +16,14 @@ import '../../shared/widgets/entrance.dart';
 import '../../shared/widgets/loaders/shimmer_box.dart';
 import '../auth/state/auth_provider.dart';
 import '../complaints/screens/complaint_screen.dart';
-import '../nfc/data/nfc_capability_service.dart';
-import '../nfc/screens/nfc_setup_screen.dart';
+import '../nfc/data/phone_link_repository.dart';
+import '../nfc/screens/ways_to_board_screen.dart';
 import '../profile/screens/profile_screen.dart';
 import '../routes/screens/routes_screen.dart';
 import '../tracking/screens/live_map_screen.dart';
 import '../trips/screens/my_trips_screen.dart';
 import '../wallet/data/topup_launcher.dart';
+import '../notifications/push_service.dart';
 import '../wallet/data/wallet_repository.dart';
 import '../wallet/screens/credit_history_screen.dart';
 
@@ -65,6 +68,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
     });
     _loadWallet();
+    _loadWays();
+    // A tap on TapTrace while the app is open: say what happened and show the
+    // new balance (with the app closed, Android shows the notification itself).
+    _boardingSub =
+        context.read<AuthProvider>().push.boardings.listen(_onBoarding);
+  }
+
+  StreamSubscription<BoardingPush>? _boardingSub;
+
+  // What boards on this account, for the "Board a trip" card's summary line.
+  // Null while loading or when it couldn't be read (the card then says how
+  // boarding works instead).
+  MyCredentials? _ways;
+
+  Future<void> _loadWays() async {
+    final token = context.read<AuthProvider>().token;
+    if (token == null) return;
+    try {
+      final ways = await PhoneLinkRepository().credentials(token);
+      if (mounted) setState(() => _ways = ways);
+    } catch (_) {
+      // Offline or an older backend: keep the generic line.
+    }
+  }
+
+  void _onBoarding(BoardingPush push) {
+    if (!mounted) return;
+    final text = '${push.title}. ${push.body}';
+    if (push.refused) {
+      AppSnackbar.error(context, text);
+    } else if (push.charged) {
+      AppSnackbar.success(context, text);
+    } else {
+      AppSnackbar.info(context, text);
+    }
+    if (push.balance != null) {
+      setState(() => _credits = push.balance);
+    } else {
+      _loadWallet();
+    }
   }
 
   /// Fetches the live balance. Pull-to-refresh re-runs this — that's how the
@@ -111,6 +154,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _boardingSub?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -156,7 +200,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   const SizedBox(height: AppSpacing.lg),
                   Entrance(
                     delay: const Duration(milliseconds: 120),
-                    child: const _BoardTripCard(),
+                    child: _BoardTripCard(ways: _ways, onReturn: _loadWays),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   Entrance(
@@ -448,27 +492,39 @@ class _HeroButton extends StatelessWidget {
 
 // ─── Board a trip (NFC) ──────────────────────────────────────────────────────
 
-/// The key everyday action. Boarding is a tap-to-pay gesture: hold the phone to
-/// the shuttle's NFC reader and 1 credit is deducted automatically. The reader
-/// flow ships with the TapTrace hardware; until then this card routes into the
-/// NFC/HCE setup flow (PSD-104): first tap runs setup, later taps open status.
+/// The key everyday action. Shows what boards on this account (card, Phone
+/// Pass) at a glance and opens "Ways to board" to see or add more.
 class _BoardTripCard extends StatelessWidget {
-  const _BoardTripCard();
+  const _BoardTripCard({required this.ways, required this.onReturn});
+
+  final MyCredentials? ways;
+
+  /// Called when "Ways to board" closes: something may have been linked.
+  final VoidCallback onReturn;
+
+  /// One line: what this account taps with, or what to do first.
+  String get _summary {
+    final w = ways;
+    if (w == null) return 'Tap your card or phone on TapTrace. 1 credit per trip.';
+    final parts = <String>[
+      if (w.card != null) 'Card •••• ${w.card!.uidHint}',
+      switch (w.phone.state) {
+        PhoneLinkState.thisPhone => 'Phone Pass on this phone',
+        PhoneLinkState.otherPhone => 'Phone Pass on another phone',
+        PhoneLinkState.notLinked => '',
+      },
+    ].where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return 'Nothing linked yet. Set up Phone Pass or get a card.';
+    if (w.card == null) parts.add('no card yet');
+    return parts.join(' · ');
+  }
 
   Future<void> _open(BuildContext context) async {
     HapticFeedback.selectionClick();
-    // Already set up? Reopen as a status/re-check screen instead of setup.
-    final setupDone = await NfcCapabilityService().isSetupDone();
-    if (!context.mounted) return;
-    final justFinished = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => NfcSetupScreen(statusMode: setupDone),
-      ),
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => WaysToBoardScreen()),
     );
-    if (justFinished == true && context.mounted) {
-      AppSnackbar.success(
-          context, 'You’re set — tap-to-board launches with TapTrace');
-    }
+    onReturn();
   }
 
   @override
@@ -505,7 +561,7 @@ class _BoardTripCard extends StatelessWidget {
                     Text('Board a trip', style: AppTypography.titleMd),
                     const SizedBox(height: 3),
                     Text(
-                      'Hold your phone to TapTrace — 1 credit is deducted automatically.',
+                      _summary,
                       style: AppTypography.caption.copyWith(color: AppColors.brand800),
                     ),
                   ],

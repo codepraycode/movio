@@ -12,3 +12,7 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Firebase project config (push notifications). Not a password, but it names our
+# Firebase project and API key; kept out of the public repo. See mobile/README.md.
+app/google-services.json

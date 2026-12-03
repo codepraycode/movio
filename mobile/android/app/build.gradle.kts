@@ -7,6 +7,15 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Firebase (push notifications) only when google-services.json is present, the same
+// way as the signing key below: a clone without it still builds, with push off.
+// The file comes from the Firebase console and is gitignored (see mobile/README.md).
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+} else {
+    logger.warn("android/app/google-services.json missing: push notifications are off in this build.")
+}
+
 // Release signing key. android/key.properties (gitignored) points at the keystore
 // and holds its passwords; neither file is ever committed. See mobile/README.md.
 val keystorePropertiesFile = rootProject.file("key.properties")

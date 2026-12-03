@@ -16,7 +16,7 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.1+2002
+version: 1.2.0+2004
 
 environment:
     sdk: ^3.12.2
@@ -69,6 +69,12 @@ dependencies:
 
     # Opens the website's top-up page in the phone's browser ("Add Transit Credit").
     url_launcher: ^6.3.1
+
+    # Push notifications (Firebase Cloud Messaging): each tap's result reaches the
+    # student's phone, even with the app closed. Needs android/app/google-services.json
+    # (gitignored); without it the app runs with push off. See mobile/README.md.
+    firebase_core: ^5.2.0
+    firebase_messaging: ^17.1.0
 
 dev_dependencies:
     flutter_test:
