@@ -76,7 +76,7 @@ flowchart LR
 | Signal | Meaning |
 | --- | --- |
 | Green + quick double beep | Card tap queued to send (or already waiting) |
-| Red + long beep | Tap could not be queued (queue full), or the unit is out of service |
+| Red + long beep | Tap could not be queued (queue full), or the unit is out of service. Firmware 12.2 also: a phone with the MovIO app that isn't linked, or a phone tapped while reading cards for linking |
 | 1 beep / 3 beeps on the button | Trip started / trip ended |
 | White LED steady, short blink-offs | On a trip; position sent |
 | White LED flashing at 2 Hz | On a trip, no GPS fix |
@@ -84,7 +84,7 @@ flowchart LR
 | White LED: two short blinks every 2 s | Out of service (waiting for registration, or removed) |
 | Low-pitched (1 kHz) alarms | Fault watch: a part restarted or stopped sending data. Never confused with the normal 2.7 kHz sounds |
 
-What happens to each kind of item on the lid (cards, phones, bank cards, stickers), and what the backend then does: [TAPPING.md](TAPPING.md). Reading linked phones is planned, not yet in the firmware.
+What happens to each kind of item on the lid (cards, phones, bank cards, stickers), and what the backend then does: [TAPPING.md](TAPPING.md). Firmware 12.2 reads linked phones (written and compiled, not yet run on the board).
 
 ## Firmware
 

@@ -27,7 +27,7 @@
 #include "maintenance.h"
 #include "watch.h"
 
-const char *FW_VERSION = "12.1";
+const char *FW_VERSION = "12.2"; // 12.2: reads linked phones (docs/TAPPING.md)
 
 TinyGPSPlus gps;
 TinyGPSCustom satsInView(gps, "GPGSV", 3);
@@ -215,13 +215,22 @@ void loop()
     }
 
     // ---- a new tap: queue it and say so ----
-    String uid;
-    uint32_t pollMs;
-    if (nfcPoll(uid, pollMs))
+    NfcTap tap;
+    if (nfcPoll(tap))
     {
-        Serial.printf("[NFC] card read in %u ms\n", (unsigned)pollMs);
+        const String &uid = tap.id; // card UID, or a linked phone's token
+        if (tap.kind == TAP_PHONE)
+            Serial.printf("[NFC] phone read in %u ms, answered in %u ms\n", (unsigned)tap.readMs, (unsigned)tap.phoneMs);
+        else
+            Serial.printf("[NFC] card read in %u ms\n", (unsigned)tap.readMs);
         if (mode == MODE_GPS || mode == MODE_NFC)
-            checkTap(uid, pollMs); // a check: the card is read, not sent
+            checkTap(tap); // a check: the card is read, not sent
+        else if (tap.kind == TAP_PHONE_NOT_LINKED)
+        { // the MovIO app is on this phone but it isn't linked: nobody to charge. The red light
+          // tells the driver "ask them to link the phone in the app".
+            Serial.printf("PHONE_NOT_LINKED,%s\n", uid.c_str());
+            refuse();
+        }
         else if (!inService())
         {
             Serial.printf("TAP_REFUSED_OUT_OF_SERVICE,%s\n", uid.c_str());
@@ -229,7 +238,12 @@ void loop()
         }
         else if (mode == MODE_ENROL)
         { // reading cards for linking: sent as CARD, never charged
-            if (queueTap(uid, "CARD"))
+            if (tap.kind == TAP_PHONE)
+            { // phones are linked by their owner in the app, never from the dashboard
+                Serial.printf("CARD_REFUSED_PHONE,%s\n", uid.c_str());
+                refuse();
+            }
+            else if (queueTap(uid, "CARD"))
                 showCard();
             else
                 refuse();

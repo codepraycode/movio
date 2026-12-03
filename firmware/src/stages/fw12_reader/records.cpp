@@ -7,7 +7,7 @@ volatile unsigned long sentCount = 0, droppedCount = 0;
 // Taps waiting in the send queue. Used only to answer "is this card already queued?".
 // Both cores touch it (reader adds, modem task removes after sending), so it is guarded.
 static const int MAX_PENDING = 40;
-static char pendingUid[MAX_PENDING][16];
+static char pendingUid[MAX_PENDING][34]; // card UID (up to 20 hex) or phone token (33)
 static int pendingCount = 0;
 static portMUX_TYPE pendingMux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -27,7 +27,7 @@ void pendingRemove(const char *uid)
     {
         pendingCount--;
         if (i != pendingCount)
-            strcpy(pendingUid[i], pendingUid[pendingCount]);
+            memcpy(pendingUid[i], pendingUid[pendingCount], sizeof(pendingUid[i]));
     }
     portEXIT_CRITICAL(&pendingMux);
 }
@@ -67,8 +67,8 @@ bool queueTap(const String &uid, const char *event)
     bool room = pendingCount < MAX_PENDING;
     if (!already && room)
     {
-        strncpy(pendingUid[pendingCount], uid.c_str(), 15);
-        pendingUid[pendingCount][15] = 0;
+        strncpy(pendingUid[pendingCount], uid.c_str(), sizeof(pendingUid[0]) - 1);
+        pendingUid[pendingCount][sizeof(pendingUid[0]) - 1] = 0;
         pendingCount++;
     }
     portEXIT_CRITICAL(&pendingMux);
@@ -82,8 +82,8 @@ bool queueTap(const String &uid, const char *event)
 
     Msg m;
     buildLine(m, event, uid);
-    strncpy(m.uid, uid.c_str(), 15);
-    m.uid[15] = 0;
+    strncpy(m.uid, uid.c_str(), sizeof(m.uid) - 1);
+    m.uid[sizeof(m.uid) - 1] = 0;
     Serial.println(m.line);
     if (xQueueSend(outQ, &m, 0) != pdTRUE)
     { // queue full: undo, report failure

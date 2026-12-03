@@ -37,7 +37,8 @@ extern volatile bool gpsFixNow, gpsHadFix, gpsNoData;
 void handleCommand(const char *text);          // a message from .../cmd
 void maintenanceLoop();                        // call every loop(): health timer, check timers, restart
 void endCheck(const char *why);                // end the running check (e.g. a trip starts)
-void checkTap(const String &uid, uint32_t ms); // a card arrived during a GPS or NFC check
+struct NfcTap;
+void checkTap(const NfcTap &tap); // a card or phone arrived during a GPS or NFC check
 
 // Send one console line "<id> <text>" (also printed on serial). Dropped, and counted, if the
 // line queue is full.

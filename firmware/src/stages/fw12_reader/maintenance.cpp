@@ -152,16 +152,26 @@ static void nfcCheckLeave(const char *uid, unsigned long dwellMs, uint32_t seen,
              (unsigned)checks, checks ? (unsigned)(100 * seen / checks) : 0);
 }
 
-void checkTap(const String &uid, uint32_t ms)
+void checkTap(const NfcTap &tap)
 {
     if (mode == MODE_NFC)
-    {
-        diagSend(modeId, "ARRIVE %s read in %u ms", uid.c_str(), (unsigned)ms);
+    { // the NFC check is the bench tool for phones too: kind, SAK, and how long the phone took
+        if (tap.kind == TAP_PHONE)
+            diagSend(modeId, "ARRIVE phone %s read in %u ms, answered in %u ms (SAK %02X)", tap.id.c_str(),
+                     (unsigned)tap.readMs, (unsigned)tap.phoneMs, tap.sak);
+        else if (tap.kind == TAP_PHONE_NOT_LINKED)
+            diagSend(modeId, "ARRIVE phone with MovIO, NOT LINKED (UID %s) answered in %u ms (SAK %02X)",
+                     tap.id.c_str(), (unsigned)tap.phoneMs, tap.sak);
+        else if (tap.phoneMs)
+            diagSend(modeId, "ARRIVE %s read in %u ms (SAK %02X: accepts commands, no MovIO answer in %u ms)",
+                     tap.id.c_str(), (unsigned)tap.readMs, tap.sak, (unsigned)tap.phoneMs);
+        else
+            diagSend(modeId, "ARRIVE %s read in %u ms (SAK %02X)", tap.id.c_str(), (unsigned)tap.readMs, tap.sak);
         play(SND_BLIP);
     }
     else
     { // GPS check: the tap is read but not sent (it's a check, not service)
-        diagSend(modeId, "card %s not sent (GPS check running)", uid.c_str());
+        diagSend(modeId, "card %s not sent (GPS check running)", tap.id.c_str());
         play(SND_PROBLEM);
     }
 }

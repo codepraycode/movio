@@ -2,6 +2,22 @@
 
 How the whole tap path works, with diagrams: [../../TAPPING.md](../../TAPPING.md). This file is the firmware's to-do list.
 
+## Status: written in firmware 12.2 (3 Dec 2026), compiled, not run on the board
+
+| Requirement | Where | Notes |
+| --- | --- | --- |
+| 1 SAK | `lib/PN532`: `lastSak()`; `readPassiveTargetID()` now also keeps the target number (`inListedTag`), without which `inDataExchange()` addressed an unset target | Library changes are additive; all 9 environments using it compile |
+| 2 SELECT | `nfc.cpp` `askPhone()` | `inDataExchange()` got a timeout parameter (it was a fixed 1 s); 400 ms used (`PHONE_ANSWER_TIMEOUT_MS`) |
+| 3 Record | `main.cpp` → `queueTap(token)` | Id buffers 16 → 34 characters (`records.*`, `nfc.cpp`) |
+| 4 Answers | `main.cpp` | `69 85` → `PHONE_NOT_LINKED`, red + long beep, nothing sent. Anything else → the UID, as a card |
+| 5 Presence by token | `nfc.cpp` `Present.uid` (id) + `Present.rawUid` (last UID seen) | A resting phone is asked again only if its UID changes |
+| 6 Speed | measured separately (`phoneMs`), excluded from the "checks stalled" rule | Budget still to be measured on the bench |
+| 7 Core 1 | unchanged | The exchange runs in the card check, as the UID read does |
+| 8 Bench tool | the remote `nfc` check (`maintenance.cpp`) instead of a new `03n_nfc_lab` key | `ARRIVE phone P… read in N ms, answered in N ms (SAK 20)` |
+| Extra | `main.cpp` | A linked phone in card-reading mode: red + long beep, not sent (phones link in the app) |
+
+Also fixed on the way: `readPassiveTargetID()` copied as many UID bytes as the card claimed into a 7-byte buffer (a 10-byte UID would overrun it); it now stops at 10 and firmware 12 uses 10-byte buffers. The older stages still pass 7-byte buffers (unchanged, as `fw11_reader` is the untouched fallback).
+
 Written 3 Dec 2026. The backend and the app are built (branch `feat/hce-phone-link`); this is
 what TapTrace must do so a phone tap resolves to the person. **Not built in firmware yet.**
 

@@ -71,7 +71,7 @@ static uint32_t timeEmptyChecks()
 { // average of up to 3 checks; stop early if clearly slow
     uint32_t sum = 0;
     int n = 0;
-    uint8_t u[7], l;
+    uint8_t u[10], l; // room for the longest UID (10 bytes)
     for (; n < 3; n++)
     {
         unsigned long t0 = millis();
@@ -194,16 +194,67 @@ void nfcBegin()
     tuneNfc();
 }
 
+// ---------- phones (Android HCE) ----------
+// A phone acting as a card shows a new random UID on every tap, so the UID says nothing about who
+// it is. For an item that accepts commands (SAK bit 0x20) we send ONE command, a SELECT of MovIO's
+// application ID, and the MovIO app answers with the phone's token. Bytes:
+//   00 A4 04 00   SELECT by name          06 = name length
+//   F0 4D 4F 56 49 4F   MovIO's AID: F0 (private range) + "MOVIO"      00 = any answer length
+// Must match MovioHceService.AID and apduservice.xml in the app.
+static uint8_t SELECT_MOVIO[] = {0x00, 0xA4, 0x04, 0x00, 0x06, 0xF0, 0x4D, 0x4F, 0x56, 0x49, 0x4F, 0x00};
+static const uint8_t SAK_ACCEPTS_COMMANDS = 0x20;
+// How long to wait for the phone. A phone usually answers in tens of ms; the first tap after the
+// app was closed can take longer while Android starts MovIO's service. Longer would hold up card
+// checks; shorter would miss slow phones (they then count as an unknown card). Measure on the bench.
+static const uint16_t PHONE_ANSWER_TIMEOUT_MS = 400;
+static const size_t TOKEN_LEN = 33; // "P" + 32 hex
+
+enum PhoneAnswer
+{
+    PHONE_TOKEN,      // a linked MovIO phone: token + 90 00
+    PHONE_NOT_LINKED, // MovIO app, phone not linked: 69 85
+    PHONE_NONE,       // no answer, Android's own 6A 82 (no MovIO app), or anything else
+};
+
+static bool isTokenChar(uint8_t c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'); }
+
+static PhoneAnswer askPhone(String &token)
+{
+    // InDataExchange's answer: the PN532's status byte is removed by the library, then the
+    // phone's bytes. Room for the token, 90 00, and a little more.
+    uint8_t answer[48];
+    uint8_t len = sizeof(answer);
+    if (!nfc.inDataExchange(SELECT_MOVIO, sizeof(SELECT_MOVIO), answer, &len, PHONE_ANSWER_TIMEOUT_MS))
+        return PHONE_NONE;
+    if (len == 2 && answer[0] == 0x69 && answer[1] == 0x85)
+        return PHONE_NOT_LINKED;
+    if (len != TOKEN_LEN + 2 || answer[TOKEN_LEN] != 0x90 || answer[TOKEN_LEN + 1] != 0x00 || answer[0] != 'P')
+        return PHONE_NONE;
+    for (size_t i = 1; i < TOKEN_LEN; i++)
+        if (!isTokenChar(answer[i]))
+            return PHONE_NONE;
+    token = "";
+    for (size_t i = 0; i < TOKEN_LEN; i++)
+        token += (char)answer[i];
+    return PHONE_TOKEN;
+}
+
 // ---------- card presence ----------
-// A card resting on the lid is seen on EVERY poll. One physical tap = one event: a UID counts as a
-// new tap when it ARRIVES, and stays "present" until it has been missed for at least ABSENT_POLLS
+// A card resting on the lid is seen on EVERY poll. One physical tap = one event: an item counts as
+// a new tap when it ARRIVES, and stays "present" until it has been missed for at least ABSENT_POLLS
 // polls AND ABSENT_MS milliseconds (both, so it works whether polling is fast or slow). Several
-// cards at once are tracked separately (each gets its own beep).
+// items at once are tracked separately (each gets its own beep).
+// An item is known by its id (card UID or phone token). A phone may show a different random UID
+// on later checks while it rests on the lid, so the last UID it showed is kept too: a check that
+// sees that UID again needs no new SELECT, and a new UID that answers with the same token is
+// still the same phone, not a new tap.
 static const int MAX_PRESENT = 4, ABSENT_POLLS = 3;
 static const unsigned long ABSENT_MS = 400; // a card must be gone this long to count as lifted
+static const size_t ID_SIZE = 34;           // a phone token (33) or a UID (up to 20 hex) + end mark
 struct Present
 {
-    char uid[16];
+    char uid[ID_SIZE];    // the id: card UID or phone token
+    char rawUid[21];      // the UID it showed on its last check (the same as uid for a card)
     int missed;
     unsigned long lastSeen;
     unsigned long arrivedAt; // for the NFC check: how long it stayed
@@ -224,14 +275,15 @@ uint32_t nfcReadsLast10s() { return lastReads; }
 uint32_t nfcRestarts() { return restarts; }
 int nfcCardsPresent() { return presentCount; }
 
-bool nfcPoll(String &uid, uint32_t &pollMs)
+bool nfcPoll(NfcTap &tap)
 {
-    uint8_t raw[7];
+    uint8_t raw[10];
     uint8_t len = 0;
     unsigned long pollStart = millis();
     bool gotCard = nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, raw, &len, nfcReadTimeoutMs);
-    pollMs = millis() - pollStart;
-    String id = gotCard ? uidToHex(raw, len) : "";
+    uint32_t pollMs = millis() - pollStart; // the check only: a phone's answer time is kept apart
+    String rawUid = gotCard ? uidToHex(raw, len) : "";
+    uint8_t sak = gotCard ? nfc.lastSak() : 0;
 
     // Self-healing: a normal check takes ~20 ms. If the PN532 or its I2C bus gets stuck, every
     // check stalls for seconds and taps are lost. Two slow checks in a row -> restart the PN532
@@ -268,6 +320,9 @@ bool nfcPoll(String &uid, uint32_t &pollMs)
 
     // ---- presence: is this a NEW arrival? ----
     bool newTap = false;
+    String id = rawUid;
+    TapKind kind = TAP_CARD;
+    uint32_t phoneMs = 0;
     for (int i = 0; i < presentCount; i++)
         present[i].checks++;
     if (gotCard)
@@ -275,26 +330,50 @@ bool nfcPoll(String &uid, uint32_t &pollMs)
         misses = 0;
         int found = -1;
         for (int i = 0; i < presentCount; i++)
-            if (id == present[i].uid)
-                found = i;
+            if (rawUid == present[i].rawUid)
+                found = i; // the same item as on its last check: no need to ask again
+
+        if (found < 0 && (sak & SAK_ACCEPTS_COMMANDS))
+        { // an item that accepts commands and wasn't here a moment ago: is it a MovIO phone?
+            unsigned long askStart = millis();
+            String token;
+            PhoneAnswer answer = askPhone(token);
+            phoneMs = millis() - askStart;
+            if (answer == PHONE_TOKEN)
+            {
+                id = token;
+                kind = TAP_PHONE;
+            }
+            else if (answer == PHONE_NOT_LINKED)
+                kind = TAP_PHONE_NOT_LINKED;
+            for (int i = 0; i < presentCount; i++)
+                if (id == present[i].uid)
+                    found = i; // a phone still resting here, showing a new UID
+        }
+
         if (found >= 0)
         { // still present
             present[found].missed = -1;
             present[found].lastSeen = millis();
             present[found].seen++;
+            strncpy(present[found].rawUid, rawUid.c_str(), sizeof(present[found].rawUid) - 1);
+            present[found].rawUid[sizeof(present[found].rawUid) - 1] = 0;
         }
         else
         {
             newTap = true;
             if (presentCount < MAX_PRESENT)
             {
-                strncpy(present[presentCount].uid, id.c_str(), 15);
-                present[presentCount].uid[15] = 0;
-                present[presentCount].missed = -1;
-                present[presentCount].lastSeen = millis();
-                present[presentCount].arrivedAt = millis();
-                present[presentCount].checks = 1;
-                present[presentCount].seen = 1;
+                Present &p = present[presentCount];
+                strncpy(p.uid, id.c_str(), sizeof(p.uid) - 1);
+                p.uid[sizeof(p.uid) - 1] = 0;
+                strncpy(p.rawUid, rawUid.c_str(), sizeof(p.rawUid) - 1);
+                p.rawUid[sizeof(p.rawUid) - 1] = 0;
+                p.missed = -1;
+                p.lastSeen = millis();
+                p.arrivedAt = millis();
+                p.checks = 1;
+                p.seen = 1;
                 presentCount++;
             }
         }
@@ -311,7 +390,7 @@ bool nfcPoll(String &uid, uint32_t &pollMs)
         }
     }
     for (int i = presentCount - 1; i >= 0; i--)
-    { // forget cards that have been lifted away
+    { // forget items that have been lifted away
         if (++present[i].missed >= ABSENT_POLLS && millis() - present[i].lastSeen >= ABSENT_MS)
         {
             if (nfcOnLeave)
@@ -325,6 +404,12 @@ bool nfcPoll(String &uid, uint32_t &pollMs)
     }
 
     if (newTap)
-        uid = id;
+    {
+        tap.id = id;
+        tap.kind = kind;
+        tap.readMs = pollMs;
+        tap.phoneMs = phoneMs;
+        tap.sak = sak;
+    }
     return newTap;
 }
