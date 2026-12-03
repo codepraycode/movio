@@ -9,6 +9,7 @@ import Analytics from './pages/Analytics'
 import Sustainability from './pages/Sustainability'
 import Settings from './pages/Settings'
 import Simulator from './pages/Simulator'
+import ChecksGuide from './pages/ChecksGuide'
 
 // Addresses from before the screens were combined into modules, kept for bookmarks.
 const MOVED: [from: string, to: string][] = [
@@ -31,6 +32,7 @@ function App() {
                     <Route path="/" element={<ControlRoom />} />
                     <Route path="/fleet" element={<Fleet />} />
                     <Route path="/fleet/units/:deviceId" element={<Unit />} />
+                    <Route path="/fleet/checks-guide" element={<ChecksGuide />} />
                     <Route path="/analytics" element={<Analytics />} />
                     <Route path="/sustainability" element={<Sustainability />} />
                     <Route path="/settings" element={<Settings />} />
