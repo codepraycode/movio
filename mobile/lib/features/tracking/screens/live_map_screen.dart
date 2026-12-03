@@ -20,6 +20,7 @@ import '../../auth/state/auth_provider.dart';
 import '../data/campus_geo.dart';
 import '../../routes/data/routes_repository.dart';
 import '../data/freshness.dart';
+import '../data/tile_cache.dart';
 import '../data/tracking_repository.dart';
 import '../data/user_location.dart';
 
@@ -116,12 +117,17 @@ class LiveMapScreen extends StatefulWidget {
     String? socketUrl,
     UserLocationSource? location,
     this.followPause = const Duration(seconds: 6),
+    this.tileProvider,
   }) : socketUrl = socketUrl ?? Env.socketUrl,
        location = location ?? GeolocatorLocationSource();
 
   /// How long following waits after the user touches the map before it resumes.
   /// A parameter so tests don't need to wait six real seconds.
   final Duration followPause;
+
+  /// Where map tiles come from. Null = the on-phone cache (the app); tests pass
+  /// a plain network provider so they don't touch the file system.
+  final TileProvider? tileProvider;
 
   @override
   State<LiveMapScreen> createState() => _LiveMapScreenState();
@@ -158,6 +164,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
   String? _error;
   bool _firstFitDone = false;
   bool _tileError = false; // map tiles failed to load (offline / OSM blocked)
+  TileProvider? _tiles; // null until the cache folder is open
   int _tileEpoch = 0; // bump to force the tile layer to remount and retry
   bool _disposed = false; // guards late socket/timer callbacks during teardown
   Timer? _pollTimer;
@@ -202,6 +209,12 @@ class _LiveMapScreenState extends State<LiveMapScreen>
   @override
   void initState() {
     super.initState();
+    _tiles = widget.tileProvider;
+    if (_tiles == null) {
+      buildTileProvider().then((provider) {
+        if (mounted) setState(() => _tiles = provider);
+      });
+    }
     _ticker = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 1),
@@ -823,27 +836,24 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         },
       ),
       children: [
-        TileLayer(
-          key: ValueKey(_tileEpoch),
-          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'com.movio.app',
-          // OSM's tile policy rejects requests without a descriptive User-Agent;
-          // set one explicitly (kept via putIfAbsent by flutter_map).
-          // NOTE: not a const map — flutter_map calls putIfAbsent on it.
-          tileProvider: NetworkTileProvider(
-            headers: {
-              'User-Agent':
-                  'MovIO/1.0 (FUTA campus transit; final-year project)',
+        // Drawn once the cache folder is open (a few milliseconds).
+        if (_tiles != null)
+          TileLayer(
+            key: ValueKey(_tileEpoch),
+            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            userAgentPackageName: 'com.movio.app',
+            // OSM's tile policy rejects requests without a descriptive User-Agent;
+            // set one explicitly (kept via putIfAbsent by flutter_map).
+            // NOTE: not a const map — flutter_map calls putIfAbsent on it.
+            tileProvider: _tiles!,
+            // Surface tile failures (offline / blocked) as an on-screen indicator
+            // instead of a silently blank map.
+            errorTileCallback: (tile, error, stackTrace) {
+              if (mounted && !_tileError) {
+                setState(() => _tileError = true);
+              }
             },
           ),
-          // Surface tile failures (offline / blocked) as an on-screen indicator
-          // instead of a silently blank map.
-          errorTileCallback: (tile, error, stackTrace) {
-            if (mounted && !_tileError) {
-              setState(() => _tileError = true);
-            }
-          },
-        ),
         ..._routeLayers(),
         if (_me != null && isOnCampus(_me!.point)) ...[
           CircleLayer(

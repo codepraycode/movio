@@ -13,6 +13,7 @@ import 'package:movio_mobile/core/theme/app_theme.dart';
 import 'package:movio_mobile/features/auth/state/auth_provider.dart';
 import 'package:movio_mobile/features/tracking/data/campus_geo.dart';
 import 'package:movio_mobile/features/tracking/data/user_location.dart';
+import 'package:movio_mobile/features/tracking/data/tile_cache.dart';
 import 'package:movio_mobile/features/tracking/screens/live_map_screen.dart';
 
 class _SignedInStorage extends TokenStorage {
@@ -91,6 +92,7 @@ Future<void> _open(
             theme: AppTheme.light(),
             home: LiveMapScreen(
               socketUrl: 'http://127.0.0.1:9',
+              tileProvider: plainTileProvider(),
               location: location,
             ),
           ),

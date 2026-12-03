@@ -11,6 +11,7 @@ import 'package:movio_mobile/core/storage/token_storage.dart';
 import 'package:movio_mobile/core/theme/app_theme.dart';
 import 'package:movio_mobile/features/auth/state/auth_provider.dart';
 import 'package:movio_mobile/features/tracking/data/freshness.dart';
+import 'package:movio_mobile/features/tracking/data/tile_cache.dart';
 import 'package:movio_mobile/features/tracking/screens/live_map_screen.dart';
 import 'package:movio_mobile/shared/widgets/vehicle_marker.dart';
 
@@ -138,6 +139,7 @@ Future<void> _openMap(
           theme: AppTheme.light(),
           home: LiveMapScreen(
             socketUrl: 'http://127.0.0.1:9',
+            tileProvider: plainTileProvider(),
             followPause: followPause,
           ),
         ),
@@ -185,7 +187,10 @@ void main() {
             child: MaterialApp(
               theme: AppTheme.light(),
               // Nothing listens here: the screen works from the roster request.
-              home: LiveMapScreen(socketUrl: 'http://127.0.0.1:9'),
+              home: LiveMapScreen(
+                socketUrl: 'http://127.0.0.1:9',
+                tileProvider: plainTileProvider(),
+              ),
             ),
           ),
         );
@@ -250,7 +255,10 @@ void main() {
           value: auth,
           child: MaterialApp(
             theme: AppTheme.light(),
-            home: LiveMapScreen(socketUrl: 'http://127.0.0.1:9'),
+            home: LiveMapScreen(
+              socketUrl: 'http://127.0.0.1:9',
+              tileProvider: plainTileProvider(),
+            ),
           ),
         ),
       );
@@ -285,7 +293,10 @@ void main() {
           value: auth,
           child: MaterialApp(
             theme: AppTheme.light(),
-            home: LiveMapScreen(socketUrl: 'http://127.0.0.1:9'),
+            home: LiveMapScreen(
+              socketUrl: 'http://127.0.0.1:9',
+              tileProvider: plainTileProvider(),
+            ),
           ),
         ),
       );
