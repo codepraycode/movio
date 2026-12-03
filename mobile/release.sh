@@ -81,6 +81,16 @@ $ready"
   echo "$ready"
 }
 
+# Runs one `flutter build apk` and makes sure it really wrote $APK. The old file is
+# deleted first: on 3 Dec 2026 a build ended without writing a new APK and the
+# script copied a leftover 1.1.0 file as the 1.2.0 universal download (caught only
+# by the versionCode check at the end).
+flutter_build_apk() {
+  rm -f "$APK"
+  flutter build apk --release "$@"
+  [ -f "$APK" ] || die "flutter build finished but wrote no $APK. Scroll up for Gradle's error."
+}
+
 # Gradle keeps a background process holding a few GB of RAM after a build.
 stop_gradle() { (cd android && ./gradlew --stop >/dev/null 2>&1) || true; }
 
@@ -95,7 +105,7 @@ build_apk() {
   trap stop_gradle EXIT # runs even if the build fails or you press Ctrl+C
 
   # Phones are ARM; skipping x86_64 (emulators) makes the build quicker and smaller.
-  flutter build apk --release \
+  flutter_build_apk \
     --target-platform android-arm,android-arm64 \
     --dart-define="API_BASE_URL=$API_URL" \
     --dart-define="APP_VERSION=$APP_VERSION"
@@ -142,7 +152,7 @@ publish_release() {
   # Not --split-per-abi: that would add 2000 to this file's versionCode, and then
   # phones with it would refuse the universal file of a later release.
   echo "Building the smaller 64-bit file"
-  flutter build apk --release \
+  flutter_build_apk \
     --target-platform android-arm64 \
     --dart-define="API_BASE_URL=$API_URL" \
     --dart-define="APP_VERSION=$APP_VERSION"
