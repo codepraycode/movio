@@ -1,0 +1,117 @@
+# Android app: checks on every mobile change, and a GitHub Release when the version
+# in mobile/pubspec.yaml is new. Runbook: mobile/README.md "Releasing from GitHub".
+#
+#   1. check    analyze + tests; reads the version; is release v<version> new?
+#   2. publish  only for a new version. Waits for YOUR approval (the "release"
+#               environment's required reviewer), then runs mobile/release.sh publish:
+#               same checks as on the laptop (build number above the last release,
+#               release key, versionCode of both files), same download file names.
+#
+# Secrets live in the "release" environment, so they exist only in an approved job.
+name: mobile-release
+
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/mobile-release.yml']
+  workflow_dispatch: # Actions tab > mobile-release > Run workflow (e.g. to retry)
+
+# One release at a time; a newer push waits instead of racing it.
+concurrency:
+  group: mobile-release
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.44.4' # the version the app is developed with (flutter --version)
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is_new: ${{ steps.version.outputs.is_new }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Analyze
+        run: flutter analyze
+      - name: Test
+        run: flutter test
+      - name: Is this version already released?
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "is_new=false" >> "$GITHUB_OUTPUT"
+            echo "v$version is already released: nothing to publish. Raise 'version:' in mobile/pubspec.yaml to release." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "is_new=true" >> "$GITHUB_OUTPUT"
+            echo "v$version is new: the publish job waits for approval." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  publish:
+    needs: check
+    if: needs.check.outputs.is_new == 'true'
+    runs-on: ubuntu-latest
+    # Required reviewer = the human check before a public download goes out.
+    environment: release
+    permissions:
+      contents: write # create the tag and the release
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # release.sh reads the last release's pubspec.yaml from its tag
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # Written to the runner's temp folder, deleted when the job ends.
+      - name: Release key and Firebase config from secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GOOGLE_SERVICES_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_PASSWORD KEY_ALIAS GOOGLE_SERVICES_BASE64; do
+            [ -n "${!name}" ] || { echo "::error::Secret for $name is missing in the release environment"; exit 1; }
+          done
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          {
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyPassword=$KEY_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "storeFile=$RUNNER_TEMP/upload.jks"
+          } > android/key.properties
+          echo "$GOOGLE_SERVICES_BASE64" | base64 -d > android/app/google-services.json
+
+      - name: Build and publish (mobile/release.sh)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_APPROVED: 'yes'
+        run: ./release.sh publish
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks" android/key.properties android/app/google-services.json

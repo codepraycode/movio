@@ -178,8 +178,15 @@ $sums
   echo
   ls -lh "$OUT"/*.apk | awk '{ print "  " $5 "  " $NF }'
   echo "$sums" | sed 's/^/  /'
-  read -r -p "Publish $tag to GitHub (public download)? [y/N] " answer
-  [[ "$answer" =~ ^[Yy]$ ]] || die "Not published. The files are in $OUT."
+  # On GitHub Actions the human check is the "release" environment's Approve button
+  # (.github/workflows/mobile-release.yml), given before this job starts; the
+  # workflow says so with RELEASE_APPROVED=yes. Everywhere else: ask.
+  if [ "${RELEASE_APPROVED:-}" = "yes" ] && [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    echo "Approved in GitHub Actions: publishing $tag."
+  else
+    read -r -p "Publish $tag to GitHub (public download)? [y/N] " answer
+    [[ "$answer" =~ ^[Yy]$ ]] || die "Not published. The files are in $OUT."
+  fi
 
   gh release create "$tag" "$OUT/movio-arm64.apk" "$OUT/movio-universal.apk" \
     --title "MovIO $APP_VERSION for Android" --notes "$notes" --latest
@@ -191,6 +198,9 @@ $sums
 check_version_codes() {
   local aapt2 f code
   aapt2="$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1 || true)"
+  if [ -z "$aapt2" ] && [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    die "aapt2 not found on the build machine: refusing to publish unchecked files."
+  fi
   if [ -z "$aapt2" ]; then
     echo "! aapt2 not found (set ANDROID_HOME): the files' versionCode was not checked."
     return

@@ -54,6 +54,30 @@ It refuses to publish a build for a non-`https` backend, a debug-signed build (n
 
 `MOVIO_API_URL=… ./release.sh` targets a different backend. The APK is sideloaded; there is no store listing yet. The application ID is `com.movioapp.app`. Release builds are signed with the key in `android/key.properties` (see *Release signing key* below); without it they fall back to the debug key, which must never be shared (see [docs/internal/MOBILE_PRODUCTION_READINESS.md](../docs/internal/MOBILE_PRODUCTION_READINESS.md)).
 
+### Releasing from GitHub (automatic)
+
+`.github/workflows/mobile-release.yml` does the same as `./release.sh publish`, on GitHub's machines:
+
+1. Every push to `main` that touches `mobile/` runs `flutter analyze` and `flutter test`.
+2. If the version in `pubspec.yaml` has **no release yet**, a publish job starts and **waits for your approval** (Actions tab → the run → *Review deployments* → *Approve*). That's the `release` environment's required reviewer: nothing goes public without it.
+3. After approval it runs `./release.sh publish` with the release key: the same checks (build number above the last release and at least `MIN_BUILD`, both files' versionCode) and the same file names, then publishes `v<version>`.
+
+So releasing = raise `version:` (both numbers, e.g. `1.2.0+2004` → `1.2.1+2005`), commit, push, approve.
+
+**One-time setup: secrets** (Settings → Environments → `release` → Environment secrets). They are only given to an approved job:
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 ~/keys/movio-upload.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | `storePassword` from `android/key.properties` |
+| `ANDROID_KEY_PASSWORD` | `keyPassword` from `android/key.properties` |
+| `ANDROID_KEY_ALIAS` | `keyAlias` from `android/key.properties` (`movio`) |
+| `GOOGLE_SERVICES_JSON_BASE64` | `base64 -w0 android/app/google-services.json` |
+
+Or from this folder with the GitHub CLI (nothing is printed): `base64 -w0 ~/keys/movio-upload.jks | gh secret set ANDROID_KEYSTORE_BASE64 --env release`, and so on.
+
+The keystore on GitHub is a trade-off: anyone who can push workflow changes to this repo could read it. Only the owner can push today; keep it that way, and keep the local backup.
+
 ## Release signing key
 
 Android only accepts an update to an installed app if it's signed with the same key, so the key is created once and kept for good.
