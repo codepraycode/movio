@@ -7,8 +7,8 @@ Follow `CLAUDE.md` (no AI attribution, the engineer commits, verified claims onl
 
 ## 0. Rules for this work
 
-- `firmware/src/stages/11_reader_queue` stays **untouched** (known-good fallback). New work goes in `12_reader_cloud`.
-- One step at a time. After each step: backend `yarn tsc --noEmit && yarn lint && yarn build`; firmware `pio run -e 12_reader_cloud`
+- `firmware/src/stages/fw11_reader` stays **untouched** (known-good fallback). New work goes in `fw12_reader`.
+- One step at a time. After each step: backend `yarn tsc --noEmit && yarn lint && yarn build`; firmware `pio run -e fw12_reader`
   (compile only; the engineer uploads). Stop at the end of each step for review.
 - The reader stays naive about **cards**: it never judges a tap. The only state it knows is its own registration.
 - Tokens never in code, logs, serial output or chat.
@@ -173,7 +173,7 @@ Server:
   increasing id. Uses `backend/node_modules/.bin/mqtt_*` like `mqtt-check.sh`. `quit` exits.
 - `scripts/taptrace-fake.sh`: send the 8th field.
 
-## 3. Firmware `12_reader_cloud` (starts as a copy of `11_reader_queue` v11.1)
+## 3. Firmware `fw12_reader` (starts as a copy of `fw11_reader` v11.1)
 
 New env in `platformio.ini`; new library `bblanchon/ArduinoJson@^7` (config parsing only).
 
@@ -208,7 +208,7 @@ Files: `main.cpp` (setup/loop), `nfc.*` (PN532, presence, tuning, self-heal), `f
   | --- | --- | --- |
   | `gps` | `stages/05f_gps_field` | Same LED/beep meanings (3 long beeps at first fix, 2 quick every 30 s while it holds). Not its deep-sleep or flash-summary parts |
   | `nfc` | `stages/03n_nfc_lab` | ARRIVE/LEAVE with read ms, dwell and hit rate; checks per 10 s; green on while a card is in range |
-  | `retune` | `tuneNfc()` in `stages/11_reader_queue` | As is, including the "retries ≥ 2" rule and the step-timing line |
+  | `retune` | `tuneNfc()` in `stages/fw11_reader` | As is, including the "retries ≥ 2" rule and the step-timing line |
   | `test` | `stages/06_outputs` | One pass of each light and sound |
   Keep 11's self-healing PN532 restart and the 2 Dec library fix in every mode.
 
