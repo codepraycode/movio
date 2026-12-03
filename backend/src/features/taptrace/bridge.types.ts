@@ -5,13 +5,13 @@ import { readinessOf } from './readiness';
 // What arrives from a reader is untrusted input: everything is checked here before it
 // gets near the database. No database or network code, so it is easy to test.
 
-const TOPIC = /^movio\/taptrace\/([^/]+)\/(status|events|health)$/;
+const TOPIC = /^movio\/taptrace\/([^/]+)\/(status|events|health|diag)$/;
 const PRINTABLE = /^[\x20-\x7e]+$/;
 export const MAX_PAYLOAD_BYTES = 512;
 
 export interface ReaderTopic {
     deviceCode: string;
-    kind: 'status' | 'events' | 'health';
+    kind: 'status' | 'events' | 'health' | 'diag';
 }
 
 /** The unit and message kind from a topic a reader publishes to, otherwise null. */

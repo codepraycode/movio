@@ -628,7 +628,7 @@ Local means: the built backend on a throwaway Postgres (the migration applied to
 |---|---|---|---|---|---|
 | HLTH-01 | Pre-B5 schema | Run `2026-12-03_taptrace_health.sql` twice; run `schema.sql` on an empty database | No errors; `health` and `health_at` exist; the migrated and the fresh database have the same `taptrace_devices` columns | Local, 3 Dec | Pass (local) |
 | HLTH-02 | | Parse a full report; one with every field invalid; one with a mix of valid, invalid and unknown fields; `{"csq":0}`; non-JSON, an array, a string, `{}`; `rst` of 25 characters | Full report read; all-invalid gives nothing; only the valid fields kept (unknown ones dropped); partial accepted; the rest give nothing; long `rst` dropped | Local, 3 Dec | Pass (local) |
-| HLTH-03 | | `health` is a known topic; `config`, `cmd`, `diag` still ignored by the bridge | As written | Local, 3 Dec | Pass (local) |
+| HLTH-03 | | `health` is a known topic; `config` and `cmd` still ignored by the bridge (`diag` joined in B6) | As written | Local, 3 Dec | Pass (local) |
 | HLTH-04 | Unit never seen before | It publishes `health` first | A `pending` row appears; the report is stored; `GET /admin/devices` returns `health`, `health_at`, `last_seen`, `online:true` | Local, 3 Dec | Pass (local) |
 | HLTH-05 | HLTH-04 | An admin socket, an anonymous one, a student's, and an admin-in-token-but-not-in-database socket are connected | Only the admin gets `device:health` (device id and code, report, times, `online`); the other three get nothing | Local, 3 Dec | Pass (local) |
 | HLTH-06 | | A second report with other fields | It replaces the first (fields the new one lacks are gone) | Local, 3 Dec | Pass (local) |
@@ -646,3 +646,35 @@ Local means: the built backend on a throwaway Postgres (the migration applied to
 | HLTH-18 | Real reader, firmware 12 | Power it on, wait 2 min, then unplug its power | Online with real signal/GPS/NFC figures within a minute; Offline about 3 min after the unplug | | |
 | HLTH-19 | Deployed on Render | Keep Fleet open for 10 min | The live updates keep arriving (long-lived websocket through the proxy), or the 5 s polling keeps the page current | | |
 | HLTH-20 | Phone-width screen | Open Fleet | The health row is readable | | |
+
+## 34. Remote checks from the dashboard (3 Dec 2026, plan step B6)
+
+Local means: the built backend on a throwaway Postgres (the migration applied to the pre-B6 schema), an in-process `aedes` MQTT broker, a throwaway script playing a firmware-12 unit that records every `cmd` it receives and answers on `diag` as scripted, an admin, a student, an admin whose database flag was cleared after login, an anonymous client, and headless Chromium on the dashboard. Firmware 12 does not exist yet, so nothing here has met a real unit.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| RC-01 | Pre-B6 schema | Run `2026-12-03_device_commands.sql` twice; run `schema.sql` twice on an empty database | No errors; same columns, indexes and row-level security in both databases | Local, 3 Dec | Pass (local) |
+| RC-02 | | Parse diag lines: plain, `ok`, `done`, `err why`, bare `err`, `- ok`, no id, empty, control characters, 11-digit id, 400 characters | Control lines recognised only with an id; `- ok` is plain text; bad lines rejected; long line cut to 300 | Local, 3 Dec | Pass (local) |
+| RC-03 | | Send a command as anonymous / student / admin-only-in-token; unknown unit; junk id | 401 / 403 / 403 / 404 / 404 | Local, 3 Dec | Pass (local) |
+| RC-04 | Online registered unit | Send `rm`, `enrol`, `status;x`, nothing; `gps` with 3 or `"10"` minutes; `test` with 5 minutes | 422, 422, 422, 422; 422, 422; 400. Nothing sent | Local, 3 Dec | Pass (local) |
+| RC-05 | | Send to a pending unit and a removed unit | 409 both | Local, 3 Dec | Pass (local) |
+| RC-06 | Registered unit, last heard 4 min ago | Send `status` | 409 "offline"; no row saved; nothing published (never queued) | Local, 3 Dec | Pass (local) |
+| RC-07 | Online unit that answers `ok`, a line, `done` | Send `status` | 201 `sent`; the unit received exactly `<id> status`, not retained; the command goes running → done; the line is stored for that command; `last_seen` moves; the admin socket got `sent`, `running`, `done` and the line; the anonymous, student and demoted-admin sockets got nothing | Local, 3 Dec | Pass (local) |
+| RC-08 | | `gps` with 10 minutes; then `nfc`; then `status`; then `stop` | `gps` is received as `<id> gps 10` and is running; `nfc` 409; `status` 201 while it runs; `stop` answered `done` also finishes the `gps`; a new diagnostic is accepted after | Local, 3 Dec | Pass (local) |
+| RC-09 | Unit answers `<id> err trip running` | Send `retune` | `failed`; "retune failed: trip running" on the console; the slot is free again | Local, 3 Dec | Pass (local) |
+| RC-10 | Unit stays silent | Send `nfc` 5; move its time back 61 s; read the list | `expired` with a finish time; the admin socket was told; a new diagnostic is accepted | Local, 3 Dec | Pass (local) |
+| RC-11 | Running checks | A running `nfc` 5 at 9 min; a running `gps` 10 at 10 min 30 s; the same `gps` at 12 min with nobody asking | Expired; still running; expired by the 15 s timer on its own | Local, 3 Dec | Pass (local) |
+| RC-12 | Trip running on the unit's vehicle | Send `gps`, `nfc`, `test`, `retune`; send `status`; send `restart` answered `ok` | 409 ×4; 201; `restart` is done on its `ok` | Local, 3 Dec | Pass (local) |
+| RC-13 | A diagnostic running | Send `restart` (unit says `ok`) | The running diagnostic becomes `expired` (the unit lost its mode) | Local, 3 Dec | Pass (local) |
+| RC-14 | | Unit sends `- text`, `999999 text`, no id, a control character; then `<id> done` for an expired command; then diag from a pending and a removed unit | The first two are stored without a command (the second whole); the others dropped; the expired command stays expired; the pending and removed units' lines ignored | Local, 3 Dec | Pass (local) |
+| RC-15 | | `?since=<diag_id>`; no `since`; as a student / anonymous; 520 lines sent in a burst | Only newer, oldest first; the latest 200; 403 / 401; exactly 500 kept, the newest | Local, 3 Dec | Pass (local) |
+| RC-16 | | A second client subscribes to `cmd` after a command was sent | It receives nothing (not retained) | Local, 3 Dec | Pass (local) |
+| RC-17 | Broker stopped | Send `status` | 409 "broker is not reachable"; the command is saved as `failed`, not left `sent` | Local, 3 Dec | Pass (local) |
+| RC-18 | B1, B2, B3, B5, B7, B8 | Re-run their scripts against the new build | All pass (B5's topic check updated: `diag` is now a known topic) | Local, 3 Dec (B1 in no-key dev mode only) | Pass (local) |
+| RC-19 | Dashboard, Fleet, a firmware-12 fake unit and a firmware-11 one | Open Checks on the first; Check status; GPS check 10 min; Stop | Buttons on; the status line and "Done" appear; GPS shows Running and lines arrive live; while it runs the other diagnostics are off with a reason, Check status and Stop stay on; Stop ends it and the diagnostics come back | Local, 3 Dec (headless Chromium) | Pass (local) |
+| RC-20 | RC-19 | Restart then Cancel; Restart then confirm; the unit reports a trip running; the unit goes silent for 5 min | Cancel sends nothing; confirmed restart shows Done; diagnostics off with "only between trips"; every button off with the offline message | Local, 3 Dec (headless Chromium) | Pass (local) |
+| RC-21 | RC-19 | Open Checks on the firmware-11 unit | "…runs firmware 11, which doesn't listen for commands"; buttons off | Local, 3 Dec (headless Chromium) | Pass (local) |
+| RC-22 | Real reader, firmware 12, flespi | Plan T5b: Check status, GPS check, NFC check (tap a card), Retune, Test, Stop, Restart | Each answers within a few seconds; lines read sensibly; the lights and sounds match; the unit comes back online after the restart | | |
+| RC-23 | Real reader | Send a diagnostic while a trip is running | The button is off; if sent anyway the unit answers `err trip running` | | |
+| RC-24 | Deployed on Render | Keep a console open for 10 min with a GPS check running | Lines keep arriving (socket), or the 5 s polling keeps the console current | | |
+| RC-25 | Phone-width screen | Open Fleet > Checks | The buttons wrap and the console is readable | | |

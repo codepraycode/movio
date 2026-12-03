@@ -1,8 +1,11 @@
 import type { Request, Response, NextFunction } from 'express';
+import type { Server } from 'socket.io';
 import * as devicesService from './devices.service';
+import * as commandsService from './commands.service';
 import { sendSuccess } from '../../shared/utils/ApiResponse';
 import { publishConfig } from './bridge';
 import type { DeviceDetailsDto } from './devices.types';
+import type { CommandDto } from './commands.types';
 
 /**
  * GET /api/v1/admin/devices
@@ -102,6 +105,43 @@ export async function acceptHardware(
     try {
         const device = await devicesService.acceptHardware(req.params.id);
         sendSuccess(res, device, 'New hardware accepted');
+    } catch (err) {
+        next(err);
+    }
+}
+
+const ioOf = (req: Request) => req.app.get('io') as Server | undefined;
+
+/** POST /api/v1/admin/devices/:id/commands  {command, args?} - send a remote check. */
+export async function createCommand(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+        const row = await commandsService.requestCommand(
+            ioOf(req),
+            req.params.id,
+            req.body as CommandDto,
+            req.user!.user_id
+        );
+        sendSuccess(res, row, 'Command sent', 201);
+    } catch (err) {
+        next(err);
+    }
+}
+
+/** GET /api/v1/admin/devices/:id/commands - the unit's recent commands, newest first. */
+export async function listCommands(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+        sendSuccess(res, await commandsService.listCommands(ioOf(req), req.params.id), 'Commands retrieved');
+    } catch (err) {
+        next(err);
+    }
+}
+
+/** GET /api/v1/admin/devices/:id/diag?since=<diag_id> - the unit's console lines. */
+export async function listDiag(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+        const raw = typeof req.query.since === 'string' ? Number(req.query.since) : NaN;
+        const since = Number.isInteger(raw) && raw >= 0 ? raw : null;
+        sendSuccess(res, await commandsService.listDiag(req.params.id, since), 'Lines retrieved');
     } catch (err) {
         next(err);
     }

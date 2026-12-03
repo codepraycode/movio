@@ -28,6 +28,7 @@ import { isOnline } from './online';
 import { describeMissing } from './readiness';
 import { endSessionOfDevice, recordEnrolTap } from '../cards/cards.service';
 import { emitDeviceHealth } from './devices.socket';
+import { recordDiag } from './commands.service';
 import { noteBridgeMessage, setBridgeState } from './bridge-status';
 import { getRepeatTapMs } from '../settings/settings.service';
 import {
@@ -54,7 +55,7 @@ import {
  * where the unit stands to .../config, RETAINED, so the unit gets it on every connect
  * even if the change happened while it was offline (firmware 11 doesn't listen yet).
  * Our own config/cmd/diag traffic comes back on the same wildcard subscription and is
- * ignored: parseTopic only accepts status and events.
+ * ignored: parseTopic only accepts a unit's own topics (status, events, health, diag).
  *
  * The reader is deliberately naive: it reports every physical tap. Everything a tap
  * MEANS is decided here:
@@ -98,6 +99,23 @@ export async function publishConfig(deviceCode: string): Promise<void> {
     } catch (err) {
         logger.error(`TapTrace ${deviceCode}: config not published: ${(err as Error).message}`);
     }
+}
+
+/**
+ * Sends a remote check to a unit on .../cmd (QoS 1, NOT retained: a command must never be
+ * replayed to a unit that connects later). Rejects when the broker connection is down, so a
+ * command is never left waiting in the client for a reconnect.
+ */
+export function publishCommand(deviceCode: string, text: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+        if (!client?.connected) {
+            reject(new Error('the MQTT bridge is not connected'));
+            return;
+        }
+        client.publish(`movio/taptrace/${deviceCode}/cmd`, text, { qos: 1, retain: false }, (err) =>
+            err ? reject(err) : resolve()
+        );
+    });
 }
 
 /** The unit fitted to this vehicle (if any) hears about a change to the vehicle. */
@@ -194,6 +212,11 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
 
     if (kind === 'health') {
         await handleHealth(io, deviceCode, text);
+        return;
+    }
+
+    if (kind === 'diag') {
+        await recordDiag(io, deviceCode, text);
         return;
     }
 

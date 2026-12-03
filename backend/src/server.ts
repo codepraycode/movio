@@ -10,6 +10,7 @@ import { pool } from './config/db';
 import { corsOrigin } from './config/security.config';
 import { syncSuperAdmin } from './features/admins/admins.service';
 import { startTaptraceBridge, stopTaptraceBridge } from './features/taptrace/bridge';
+import { startCommandExpiry } from './features/taptrace/commands.service';
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -19,6 +20,7 @@ const io = new Server(server, {
 app.set('io', io);
 initSocketManager(io);
 startTaptraceBridge(io); // TapTrace readers over MQTT (off when MQTT_BROKER_URL is empty)
+startCommandExpiry(io); // remote checks nobody answered become 'expired'
 
 server.listen(env.PORT, () => {
     const localhost = `http://localhost:${env.PORT}`;

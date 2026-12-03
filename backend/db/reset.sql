@@ -16,6 +16,8 @@
 -- silently deleting it too.
 DROP TABLE IF EXISTS
     system_settings,
+    device_diag,
+    device_commands,
     enrol_taps,
     enrol_sessions,
     complaints,

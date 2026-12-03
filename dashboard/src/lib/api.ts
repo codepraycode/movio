@@ -281,6 +281,49 @@ export function acceptDeviceHardware(deviceId: string): Promise<TapTraceDevice> 
     return apiMutate<TapTraceDevice>(`/admin/devices/${deviceId}/accept-hardware`, 'POST', {})
 }
 
+// Remote checks (B6): what an admin asked a unit to do, and the lines it sent back.
+export type CheckName = 'status' | 'gps' | 'nfc' | 'test' | 'retune' | 'stop' | 'restart'
+export type CheckStatus = 'queued' | 'sent' | 'running' | 'done' | 'failed' | 'expired'
+
+export interface DeviceCommand {
+    command_id: number
+    device_id: string
+    command: CheckName
+    args: number | null // minutes, for gps / nfc
+    status: CheckStatus
+    created_at: string
+    finished_at: string | null
+}
+
+export interface DiagLine {
+    diag_id: number
+    device_id: string
+    command_id: number | null // null = the unit said it on its own
+    line: string
+    received_at: string
+}
+
+export function sendDeviceCommand(
+    deviceId: string,
+    command: CheckName,
+    minutes?: number
+): Promise<DeviceCommand> {
+    return apiMutate<DeviceCommand>(`/admin/devices/${deviceId}/commands`, 'POST', {
+        command,
+        ...(minutes === undefined ? {} : { args: minutes }),
+    })
+}
+
+export function getDeviceCommands(deviceId: string): Promise<DeviceCommand[]> {
+    return apiGet<DeviceCommand[]>(`/admin/devices/${deviceId}/commands`)
+}
+
+// With `since` (the last diag_id you have): only newer lines. Without: the latest 200.
+export function getDeviceDiag(deviceId: string, since: number | null): Promise<DiagLine[]> {
+    const query = since === null ? '' : `?since=${since}`
+    return apiGet<DiagLine[]>(`/admin/devices/${deviceId}/diag${query}`)
+}
+
 export type UserRole = 'user' | 'driver' | 'transport_personnel'
 
 export interface UserSummary {

@@ -71,6 +71,8 @@ Supabase → SQL Editor.
 
 When a reset ships with new code (a changed schema), do steps 2–4 and push straight away: between the two, the deployed backend doesn't match the database. Then check the Render deploy succeeded, let Vercel rebuild, and install a new APK (`mobile/release.sh`).
 
+**Existing database, remote checks (3 Dec 2026):** run `backend/db/migrations/2026-12-03_device_commands.sql` in the Supabase SQL Editor **before** pushing the code that needs it. It adds two tables (`device_commands`, `device_diag`); the old backend keeps working. Safe to run twice. The flespi tokens must also allow `cmd` (backend publishes) and `diag` (units publish), as in CLAUDE.md §9.5.
+
 **Existing database, unit health (3 Dec 2026):** run `backend/db/migrations/2026-12-03_taptrace_health.sql` in the Supabase SQL Editor **before** pushing the code that needs it. It adds two nullable columns to `taptrace_devices` (the latest `health` report and when it came) and is safe to run twice; the old backend keeps working.
 
 **Existing database, card enrolment (3 Dec 2026):** run `backend/db/migrations/2026-12-03_card_enrolment.sql` in the Supabase SQL Editor **before** pushing the code that needs it. It replaces the one-row-per-card rule with "one active row per card UID and one active card per account" (so unlinking can keep history), adds the history columns and the two reading-session tables. Safe to run twice. If its last statement fails, an account has two active cards: the file's header shows the query to find them.
@@ -181,7 +183,7 @@ yarn admin sync     # apply SUPER_ADMIN_* now, without restarting a server
 | Change an env var | Render → Environment → edit → Save (restarts the service; no rebuild) |
 | Redeploy without a code change | Render → **Manual Deploy → Deploy latest commit** |
 | Roll back | **Preferred:** `git revert <bad-commit> && git push`. It goes through CI like any change and history stays true. **Emergency:** Render → Events → an earlier deploy → **Rollback**, then fix forward with a revert, and check that Auto-Deploy is still enabled in Settings. |
-| Change the schema | Edit `backend/db/schema.sql` (it creates a fresh database). For a live database with data worth keeping, also write an idempotent `ALTER` script and run it in the Supabase SQL Editor **before** pushing code that needs it. Scripts are in `backend/db/migrations/` (latest: `2026-12-03_taptrace_health.sql`). |
+| Change the schema | Edit `backend/db/schema.sql` (it creates a fresh database). For a live database with data worth keeping, also write an idempotent `ALTER` script and run it in the Supabase SQL Editor **before** pushing code that needs it. Scripts are in `backend/db/migrations/` (latest: `2026-12-03_device_commands.sql`). |
 | Add or remove an admin | Dashboard → **Admins** (super admin), or `yarn admin` (§4.8) |
 | Make someone a driver / transport desk | `backend/db/roles.sql` |
 

@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import type { TapTraceDevice, Vehicle } from '../../lib/api'
 import { Button } from '../ui/Button'
@@ -6,6 +6,7 @@ import { StatusChip } from '../ui/StatusChip'
 import { VEHICLE_TYPE_LABEL } from '../../lib/vehicle'
 import { LastSeen } from './LastSeen'
 import { HealthDetails, OnlineChip } from './UnitHealth'
+import { UnitChecks } from './UnitChecks'
 import { HARDWARE_FIELDS, HARDWARE_LABELS } from './hardware'
 
 // Registered units: each row is a unit, and through it a vehicle and its driver.
@@ -26,6 +27,8 @@ export function UnitTable({
     onRemove: (device: TapTraceDevice) => void
     onAccept: (device: TapTraceDevice) => void
 }) {
+    // The unit whose remote checks are open (one at a time).
+    const [checking, setChecking] = useState<string | null>(null)
     return (
         <table className="data-table">
             <thead>
@@ -96,6 +99,18 @@ export function UnitTable({
                                     <LastSeen at={d.last_seen} />
                                 </td>
                                 <td className="text-right whitespace-nowrap">
+                                    <Button
+                                        size="sm"
+                                        variant="text"
+                                        aria-expanded={checking === d.device_id}
+                                        onClick={() =>
+                                            setChecking(
+                                                checking === d.device_id ? null : d.device_id
+                                            )
+                                        }
+                                    >
+                                        {checking === d.device_id ? 'Hide checks' : 'Checks'}
+                                    </Button>
                                     <Button size="sm" variant="tonal" onClick={() => onManage(d)}>
                                         Manage
                                     </Button>
@@ -120,6 +135,14 @@ export function UnitTable({
                                     />
                                 </td>
                             </tr>
+
+                            {checking === d.device_id && (
+                                <tr>
+                                    <td colSpan={6}>
+                                        <UnitChecks device={d} />
+                                    </td>
+                                </tr>
+                            )}
 
                             {d.pending_hardware && (
                                 <tr>
