@@ -1,5 +1,13 @@
 import { Router } from 'express';
-import { changeRole, getMe, listUsers, updateMe } from './users.controller';
+import {
+    changeRole,
+    getMe,
+    getMyPhone,
+    linkMyPhone,
+    listUsers,
+    unlinkMyPhone,
+    updateMe,
+} from './users.controller';
 import { requireAdmin, requireAuth, requireSuperAdmin } from '../../shared/middlewares/auth.middleware';
 import { validateDto } from '../../shared/middlewares/validate.middleware';
 import { ChangeRoleDto, UpdateProfileDto } from './users.types';
@@ -9,6 +17,10 @@ import { ChangeRoleDto, UpdateProfileDto } from './users.types';
 const router = Router();
 router.get('/me', requireAuth, getMe);
 router.patch('/me', requireAuth, validateDto(UpdateProfileDto), updateMe);
+// The phone that taps to board (Android HCE); see phone.service.ts.
+router.get('/me/phone', requireAuth, getMyPhone);
+router.post('/me/phone', requireAuth, linkMyPhone);
+router.delete('/me/phone', requireAuth, unlinkMyPhone);
 export default router;
 
 // Admin-only, mounted at /api/v1/admin/users in app.ts

@@ -34,6 +34,7 @@ The backend serves a REST API under **`/api/v1`** and live events over **Socket.
 | POST | `/auth/login` | public | `{ email, password }` → JWT |
 | GET | `/users/me` | user | Your profile |
 | PATCH | `/users/me` | user | Set `full_name`, `matric_no`, `phone` (all optional; `""` clears) |
+| GET / POST / DELETE | `/users/me/phone` | user | The phone that taps to board (Android HCE): status `{linked, linked_at, token_hint}`; link (returns the `token` once, replaces an older phone); unlink (404 if none). How it works: [TAPPING.md](TAPPING.md#linking-a-phone) |
 
 **Username rules:** 3–30 characters, start with a letter, single `.` or `_` between letters and digits, some names reserved.
 

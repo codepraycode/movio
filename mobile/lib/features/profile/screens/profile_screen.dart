@@ -79,7 +79,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (dialogContext) => AlertDialog(
         title: Text('Log out?', style: AppTypography.headingMd),
         content: Text(
-          'You’ll need your email and password to sign back in.',
+          'You’ll need your email and password to sign back in. If this '
+          'phone taps to board, it is unlinked too.',
           style: AppTypography.bodyMd.copyWith(color: AppColors.inkMuted),
         ),
         actions: [

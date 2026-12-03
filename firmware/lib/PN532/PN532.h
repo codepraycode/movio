@@ -158,8 +158,13 @@ public:
 
     // ISO14443A functions
     bool inListPassiveTarget();
+    // uid must have room for 10 bytes (the longest ISO 14443-A UID); longer answers are cut.
     bool readPassiveTargetID(uint8_t cardbaudrate, uint8_t *uid, uint8_t *uidLength, uint16_t timeout = 1000);
-    bool inDataExchange(uint8_t *send, uint8_t sendLength, uint8_t *response, uint8_t *responseLength);
+    // MovIO: SAK (SEL_RES) of the target found by the last readPassiveTargetID(). Bit 0x20 set =
+    // it speaks ISO 14443-4 and accepts APDUs (phones, bank cards); MIFARE Classic doesn't.
+    uint8_t lastSak() const { return _lastSak; }
+    // MovIO: `timeout` added (ms to wait for the PN532's answer; the library used a fixed 1000).
+    bool inDataExchange(uint8_t *send, uint8_t sendLength, uint8_t *response, uint8_t *responseLength, uint16_t timeout = 1000);
 
     // Mifare Classic functions
     bool mifareclassic_IsFirstBlock (uint32_t uiBlock);
@@ -197,7 +202,8 @@ private:
     uint8_t _uid[7];  // ISO14443A uid
     uint8_t _uidLen;  // uid len
     uint8_t _key[6];  // Mifare Classic key
-    uint8_t inListedTag; // Tg number of inlisted tag.
+    uint8_t inListedTag = 1; // Tg number of inlisted tag.
+    uint8_t _lastSak = 0;    // MovIO: see lastSak()
     uint8_t _felicaIDm[8]; // FeliCa IDm (NFCID2)
     uint8_t _felicaPMm[8]; // FeliCa PMm (PAD)
 

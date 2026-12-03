@@ -84,6 +84,8 @@ flowchart LR
 | White LED: two short blinks every 2 s | Out of service (waiting for registration, or removed) |
 | Low-pitched (1 kHz) alarms | Fault watch: a part restarted or stopped sending data. Never confused with the normal 2.7 kHz sounds |
 
+What happens to each kind of item on the lid (cards, phones, bank cards, stickers), and what the backend then does: [TAPPING.md](TAPPING.md). Reading linked phones is planned, not yet in the firmware.
+
 ## Firmware
 
 Source: [`firmware/`](../firmware/README.md). Built with PlatformIO (ESP32 Arduino core 2.0.17). **Each bench stage is its own build environment**, so every part could be brought up and tested on its own before being combined.

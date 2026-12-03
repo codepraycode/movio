@@ -15,6 +15,8 @@ class MainActivity : FlutterActivity() {
     // the Dart side needs for PSD-104:
     //   hasHce          -> PackageManager.FEATURE_NFC_HOST_CARD_EMULATION
     //   openNfcSettings -> jump straight to the system NFC toggle
+    // and the phone's boarding token for MovioHceService (see PhoneTokenStore):
+    //   setPhoneToken {token} / clearPhoneToken / phoneTokenHint (last 8 chars or null)
     private val nfcChannel = "movio/nfc"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -37,6 +39,21 @@ class MainActivity : FlutterActivity() {
                             result.success(false)
                         }
                     }
+                    "setPhoneToken" -> {
+                        val token = call.argument<String>("token")
+                        // Same shape the backend issues: P + 32 uppercase hex.
+                        if (token == null || !Regex("^P[0-9A-F]{32}$").matches(token)) {
+                            result.error("bad_token", "Not a MovIO phone token", null)
+                        } else {
+                            PhoneTokenStore.save(this, token)
+                            result.success(true)
+                        }
+                    }
+                    "clearPhoneToken" -> {
+                        PhoneTokenStore.clear(this)
+                        result.success(true)
+                    }
+                    "phoneTokenHint" -> result.success(PhoneTokenStore.read(this)?.takeLast(8))
                     else -> result.notImplemented()
                 }
             }

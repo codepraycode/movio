@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MovIO's card-emulation registration (MovioHceService).
+     requireDeviceUnlock: the phone answers only while unlocked, so nobody can read the
+     token from a phone in a pocket. category "other" (not "payment"): MovIO never
+     becomes, or competes with, the phone's default payment app (e.g. Google Wallet). -->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/hce_service_description"
+    android:requireDeviceUnlock="true">
+    <aid-group
+        android:category="other"
+        android:description="@string/hce_aid_group_description">
+        <!-- F0 + "MOVIO" in ASCII. Keep in step with MovioHceService.AID and the firmware. -->
+        <aid-filter android:name="F04D4F56494F" />
+    </aid-group>
+</host-apdu-service>

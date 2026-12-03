@@ -840,3 +840,22 @@ The Android app is published as a GitHub Release (`mobile/release.sh publish`). 
 | PPL-4 | Dashboard as super admin, 1280 and 390 px | Open People; All time → Passengers → Never boarded; search "bola" | Tiles, chart, bars, list; "1–3 of 3", then "1–1 of 1"; no sideways overflow; People in the sidebar (wide) and in the account sheet (phone), not in the bottom bar | Local, 3 Dec (headless Chromium) | Pass (local) |
 | PPL-5 | Dashboard as a plain admin | Open `/people` | No People in the navigation; notice "Only the super admin can see the people who joined." | Local, 3 Dec | Pass (local) |
 | PPL-6 | Deployed, real phone | PPL-4 on the phone | Same | | Not run |
+
+## 44. Link a phone for tap-to-board (HCE) (3 Dec 2026)
+
+`GET/POST/DELETE /users/me/phone`, the bridge accepting a phone token as a tap, the app's tap-to-board screen (`nfc_setup_screen.dart`), `MovioHceService.kt`. How it works: [TAPPING.md](TAPPING.md). Firmware side: `docs/internal/plans/hce-phone-tap.md` (H1–H7).
+
+| ID | Setup | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| HCE-1 | Two accounts | No token on GET/POST; GET before linking; DELETE with nothing linked | 401, 401; `{linked:false, linked_at:null, token_hint:null}`; 404 | Local, 3 Dec (built backend, throwaway Postgres) | Pass (local) |
+| HCE-2 | Same | POST; GET; POST again | 201 with `token` = `P` + 32 hex and `token_hint` = its last 8; GET has no `token`; a new token, the old row kept inactive with `unlinked_at`/`unlinked_by`; one active phone | Local, 3 Dec | Pass (local) |
+| HCE-3 | Same | 5 POSTs at once for one account | 1 active phone, 5 rows | Local, 3 Dec | Pass (local) |
+| HCE-4 | Account with a card | Link a phone; insert a second active phone by SQL | Card and phone both active; the database refuses the second phone (`uq_nfc_credentials_active_phone_per_user`) | Local, 3 Dec | Pass (local) |
+| HCE-5 | Active trip, 3 credits | `/boarding/authenticate` with the old token, the new token; unlink; the token again | refused (`unrecognized_or_inactive_card`); tap-in, 2 credits; refused; the card still active | Local, 3 Dec | Pass (local) |
+| HCE-6 | — | `parseRecord` with a card UID, a phone token (7 and 8 fields, TAP and CARD), 31 hex, lowercase, wrong prefix, 33 hex | Accepted, accepted, refused ×4 | Local, 3 Dec | Pass (local) |
+| HCE-7 | App widget tests | Not linked → Link; linked elsewhere; unlink the other (lost) phone; status fails → Try again; unlink with confirm; phone without HCE | "Link this phone" is the main action until this phone is linked, then Finish setup + Unlink; the other phone can be unlinked without linking this one; no backend call without HCE | Local, 3 Dec (`flutter test`) | Pass (local) |
+| HCE-8 | App unit tests (fake backend + fake channel) | Link; status with matching / other / no phone; sign-out with token, without, offline | Token handed to Android; stale token dropped unless it is the account's; DELETE on sign-out, nothing sent without a token, token forgotten even offline | Local, 3 Dec (`flutter test`) | Pass (local) |
+| HCE-9 | Release APK on an NFC phone | Profile/Home → tap-to-board → Link this phone; check Settings › NFC › card emulation lists "MovIO tap-to-board" | Linked card shown; service listed | | Not run |
+| HCE-10 | Linked phone + a second phone sending APDUs | Firmware plan H1–H3 | Token + 9000 unlocked; nothing locked; 6985 after unlink; 6A82 on a phone without MovIO | | Not run |
+| HCE-11 | Log out on the linked phone; sign in as another account | GET for the first account; H1 again | First account `linked:false`; the phone no longer answers with the old token | | Not run |
+| HCE-12 | Firmware with the phone read, real trip | H6, H7 | Tap-in on the right account; one TAP while resting | | Not run |

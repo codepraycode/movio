@@ -7,6 +7,7 @@ Start with the [project README](../README.md) for the overview.
 | Document | What's in it |
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Components, a tap end to end, unit registration, MQTT contract, data model, security model, key decisions |
+| [TAPPING.md](TAPPING.md) | Everything that can happen when something touches a reader: cards, linked phones, unknown items; tap-in/tap-out rules; linking a phone (HCE) |
 | [HARDWARE.md](HARDWARE.md) | TapTrace reader: parts, pin map, power, lights and sounds, firmware stages, measured results, problems solved |
 | [API.md](API.md) | REST endpoints and Socket.io events |
 | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | The visual language shared by the dashboard, website and app |

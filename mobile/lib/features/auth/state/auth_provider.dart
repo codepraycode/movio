@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/storage/token_storage.dart';
+import '../../nfc/data/phone_link_repository.dart';
 import '../data/auth_models.dart';
 import '../data/auth_repository.dart';
 
@@ -24,9 +25,13 @@ enum AuthStatus {
 /// state changes; widgets that `watch` it rebuild. Screens call [login] /
 /// [register] / [logout]; the splash calls [bootstrap] once at startup.
 class AuthProvider extends ChangeNotifier {
-  AuthProvider({AuthRepository? repository, TokenStorage? storage})
-      : _repo = repository ?? AuthRepository(),
-        _storage = storage ?? TokenStorage() {
+  AuthProvider({
+    AuthRepository? repository,
+    TokenStorage? storage,
+    PhoneLinkRepository? phoneLink,
+  })  : _repo = repository ?? AuthRepository(),
+        _storage = storage ?? TokenStorage(),
+        _phoneLink = phoneLink ?? PhoneLinkRepository() {
     // Self-register the 401 hook so any expired-token response from any feature's
     // ApiClient routes back here to sign out cleanly. Single AuthProvider, so a
     // single static callback is enough.
@@ -35,6 +40,10 @@ class AuthProvider extends ChangeNotifier {
 
   final AuthRepository _repo;
   final TokenStorage _storage;
+
+  /// Tap-to-board phone link: unlinked on sign-out, checked after sign-in, so a
+  /// phone never boards on an account that isn't signed in on it.
+  final PhoneLinkRepository _phoneLink;
 
   AuthStatus _status = AuthStatus.unknown;
   AuthUser? _user;
@@ -131,6 +140,8 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    // Before the token is dropped: it is needed to unlink on the backend.
+    await _phoneLink.forgetOnSignOut(_token);
     await _storage.clear();
     _token = null;
     _user = null;
@@ -178,6 +189,9 @@ class AuthProvider extends ChangeNotifier {
       _token = result.token;
       _user = result.user;
       _status = AuthStatus.authenticated;
+      // A boarding token left here by an earlier account must not board on
+      // this one. Not awaited: sign-in shouldn't wait on it.
+      _phoneLink.reconcileAfterSignIn(result.token);
       return true;
     } on ApiException catch (e) {
       _errorMessage = e.message;

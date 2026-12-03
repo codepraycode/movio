@@ -33,7 +33,7 @@ export type ReaderEvent = 'TAP' | 'CARD' | 'TRIP_START' | 'TRIP_END' | 'LOCATION
 
 export interface ReaderRecord {
     event: ReaderEvent;
-    uid: string; // uppercase hex, empty for non-tap events
+    uid: string; // card UID (uppercase hex) or phone token (P + 32 hex); empty for non-tap events
     lat: number | null; // null when the reader had no GPS fix
     lng: number | null;
     sats: number;
@@ -57,6 +57,10 @@ export function recordTime(ts: number, nowMs: number = Date.now()): Date | undef
     return new Date(ms);
 }
 
+// What a tap carries: a card's UID (4, 7 or 10 bytes in hex), or the token a linked phone
+// answers with (users/phone.service.ts). Both are looked up in nfc_credentials.nfc_uid.
+const TAP_ID = /^([0-9A-F]{8,20}|P[0-9A-F]{32})$/;
+
 const EVENTS: ReaderEvent[] = ['TAP', 'CARD', 'TRIP_START', 'TRIP_END', 'LOCATION'];
 
 export function parseRecord(text: string): ReaderRecord | null {
@@ -65,7 +69,7 @@ export function parseRecord(text: string): ReaderRecord | null {
     const [event, uid, , latText, lngText, sats, uptime, tsText] = parts;
     const ts = Math.floor(Number(tsText));
     if (!EVENTS.includes(event as ReaderEvent)) return null;
-    if ((event === 'TAP' || event === 'CARD') && !/^[0-9A-F]{8,20}$/.test(uid)) return null;
+    if ((event === 'TAP' || event === 'CARD') && !TAP_ID.test(uid)) return null;
 
     const lat = Number(latText);
     const lng = Number(lngText);

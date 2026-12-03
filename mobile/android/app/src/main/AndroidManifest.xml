@@ -57,6 +57,21 @@
                 <data android:scheme="movio" android:host="topup"/>
             </intent-filter>
         </activity>
+        <!-- Tap-to-board with the phone (Android HCE): answers TapTrace with this
+             phone's boarding token. Android starts it on its own when the phone
+             touches a reader, even with the app closed. BIND_NFC_SERVICE means only
+             the system can bind to it; exported is required for that. -->
+        <service
+            android:name=".MovioHceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NFC_SERVICE">
+            <intent-filter>
+                <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.nfc.cardemulation.host_apdu_service"
+                android:resource="@xml/apduservice" />
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -48,11 +48,14 @@ CREATE TABLE IF NOT EXISTS nfc_credentials (
     unlinked_by     UUID REFERENCES users(user_id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_nfc_credentials_uid ON nfc_credentials(nfc_uid);
--- One ACTIVE row per card UID, and one active card per account; unlinked rows can repeat.
+-- One ACTIVE row per card UID (or phone token), and one active card per account; unlinked rows can repeat.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_nfc_credentials_active_uid
     ON nfc_credentials (nfc_uid) WHERE is_active;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_nfc_credentials_active_card_per_user
     ON nfc_credentials (user_id) WHERE is_active AND credential_type = 'mifare_card';
+-- One active phone per account too (a phone links itself from the app; a new one replaces it).
+CREATE UNIQUE INDEX IF NOT EXISTS uq_nfc_credentials_active_phone_per_user
+    ON nfc_credentials (user_id) WHERE is_active AND credential_type = 'hce_phone';
 
 -- ============================================================
 -- ROUTES

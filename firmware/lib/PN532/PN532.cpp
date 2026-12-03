@@ -418,10 +418,20 @@ bool PN532::readPassiveTargetID(uint8_t cardbaudrate, uint8_t *uid, uint8_t *uid
     DMSG("SAK: 0x");  DMSG_HEX(pn532_packetbuffer[4]);
     DMSG("\n");
 
-    /* Card appears to be Mifare Classic */
-    *uidLength = pn532_packetbuffer[5];
+    // MovIO: remember the target and its SAK, so inDataExchange() can talk to it (a phone) and
+    // the caller can tell whether it accepts commands. The original only set these in
+    // inListPassiveTarget().
+    inListedTag = pn532_packetbuffer[1];
+    _lastSak = pn532_packetbuffer[4];
 
-    for (uint8_t i = 0; i < pn532_packetbuffer[5]; i++) {
+    // MovIO: never copy more than the longest real UID (10 bytes); the original trusted the
+    // length byte and could write past the caller's buffer.
+    uint8_t n = pn532_packetbuffer[5];
+    if (n > 10)
+        n = 10;
+    *uidLength = n;
+
+    for (uint8_t i = 0; i < n; i++) {
         uid[i] = pn532_packetbuffer[6 + i];
     }
 
@@ -784,7 +794,7 @@ uint8_t PN532::mifareultralight_WritePage (uint8_t page, uint8_t *buffer)
     @param  responseLength  Pointer to the response data length
 */
 /**************************************************************************/
-bool PN532::inDataExchange(uint8_t *send, uint8_t sendLength, uint8_t *response, uint8_t *responseLength)
+bool PN532::inDataExchange(uint8_t *send, uint8_t sendLength, uint8_t *response, uint8_t *responseLength, uint16_t timeout)
 {
     uint8_t i;
 
@@ -795,7 +805,7 @@ bool PN532::inDataExchange(uint8_t *send, uint8_t sendLength, uint8_t *response,
         return false;
     }
 
-    int16_t status = HAL(readResponse)(response, *responseLength, 1000);
+    int16_t status = HAL(readResponse)(response, *responseLength, timeout);
     if (status < 0) {
         return false;
     }

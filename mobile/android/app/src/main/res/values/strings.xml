@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown by Android in Settings > NFC (card emulation) for MovioHceService. -->
+    <string name="hce_service_description">MovIO tap-to-board</string>
+    <string name="hce_aid_group_description">MovIO transit pass</string>
+</resources>

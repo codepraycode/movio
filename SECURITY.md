@@ -26,7 +26,7 @@ Please don't access other people's accounts or data, and don't make real payment
 
 The project is a proof of concept. Some limitations are known and documented rather than hidden. Reports about them are still welcome, especially with a practical fix:
 
-- **Card UIDs are not a secure credential.** A MIFARE UID can be copied. Card authentication with keys, or phone tokens, is on the roadmap.
+- **Card UIDs are not a secure credential.** A MIFARE UID can be copied. A linked phone's token is also fixed, so it is no stronger (it is only given out while the phone is unlocked). Card authentication with keys, and challenge–response for phones, are on the roadmap. See [docs/TAPPING.md](docs/TAPPING.md#security-and-limits).
 - **The reader's MQTT link doesn't use TLS yet.** The SIM7070G TLS test is pending, so the unit's broker token crosses the mobile network unencrypted. The backend always connects to the broker over TLS.
 - **Socket.io connections are not authenticated for public events.** Public events carry no personal data. Private events (card linking, unit health, remote checks) need an admin token that is checked against the database.
 - **Student status is not verified.** Matric numbers are self-declared.

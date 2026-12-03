@@ -66,6 +66,15 @@ class ApiClient {
     return (data as Map<String, dynamic>?) ?? const {};
   }
 
+  /// DELETE [path]. Returns the decoded `data` object.
+  Future<Map<String, dynamic>> delete(String path, {String? token}) async {
+    final data = await _send(
+      () => _http.delete(_uri(path), headers: _headers(token)),
+      authed: token != null,
+    );
+    return (data as Map<String, dynamic>?) ?? const {};
+  }
+
   /// GET [path]. Returns the decoded `data` object.
   Future<Map<String, dynamic>> get(String path, {String? token}) async {
     final data = await _send(

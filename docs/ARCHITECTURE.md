@@ -1,6 +1,6 @@
 # MovIO architecture
 
-This document explains how MovIO is put together and why. For endpoints see [API.md](API.md). For the reader hardware see [HARDWARE.md](HARDWARE.md). For hosting see [DEPLOYMENT.md](DEPLOYMENT.md).
+This document explains how MovIO is put together and why. For every kind of tap (cards, phones, unknown items) see [TAPPING.md](TAPPING.md). For endpoints see [API.md](API.md). For the reader hardware see [HARDWARE.md](HARDWARE.md). For hosting see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Contents
 
@@ -84,6 +84,7 @@ sequenceDiagram
 - **Records keep their real time.** Each record can carry the reader's network time (`ts`). The backend uses it when it is credible (at most 48 h old and at most 2 min ahead). Records that waited in the reader's queue are filed under the trip that was running when they were made.
 - **Double charging is prevented in the database.** The open-boarding check, the balance check and the debit run in one transaction with the wallet row locked. Two simultaneous taps charge once.
 - **Trips come from the reader's button.** `TRIP_START` opens a trip for the vehicle's assigned driver, on the vehicle's usual route. `TRIP_END` closes it.
+- **Cards and phones look the same to the backend.** A linked phone answers the reader with a token instead of a card UID (a phone's own UID is random on every tap). The record and the rules are identical. Every case, with diagrams: [TAPPING.md](TAPPING.md).
 
 ## TapTrace units: registration and readiness
 
@@ -166,7 +167,7 @@ erDiagram
 ```
 
 - **Accounts:** sign-up needs a username, email and password only. Name, matric number and phone are optional. Roles are `user`, `driver` and `transport_personnel`. Admin is a separate flag.
-- **Cards:** one active card per account and one active owner per card, enforced by partial unique indexes. Unlinking keeps the row, because boarding history points at it.
+- **Cards and phones:** `nfc_credentials` holds both (`mifare_card` with the UID, `hce_phone` with the phone's token). One active card and one active phone per account, one active owner per identifier, enforced by partial unique indexes. Unlinking keeps the row, because boarding history points at it.
 - **Money:** each credit transaction records the naira value of a credit at that moment, so finance reports survive fare changes.
 - **Settings:** a single `system_settings` row holds the fare, the repeat-tap window and the sustainability assumptions.
 - Enums are `VARCHAR` plus `CHECK`, not native Postgres enums.
@@ -177,7 +178,7 @@ All three share one design system ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)). On eve
 
 - **Dashboard** (React + Vite): Control Room, Fleet (TapTrace units, vehicles, drivers; a live screen per unit with signal, GPS, card-reader health, suggested checks, card linking and a remote console), Analytics, Sustainability, Settings. It works on phones too.
 - **Website** (React 19 + Vite): landing page, public live map (no driver names), Transit Credit top-up with Paystack, complaints, account deletion, privacy and terms.
-- **Student app** (Flutter, Android): live map with follow mode and a vehicle list, wallet and credit history, trips, complaints, routes, profile. Top-up opens the website.
+- **Student app** (Flutter, Android): live map with follow mode and a vehicle list, wallet and credit history, trips, complaints, routes, profile, and tap-to-board setup, which links an NFC phone to the account. Top-up opens the website.
 
 ## Deployment
 
@@ -205,7 +206,8 @@ Step-by-step runbook: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 **Known limitations** (part of the proof-of-concept scope, with fixes on the roadmap):
 
-- A MIFARE card UID can be copied, so the UID alone is not a secure credential.
+- A MIFARE card UID can be copied, so the UID alone is not a secure credential. A linked phone's token is fixed, so it is no stronger (challenge–response is the next step).
+- The reader firmware doesn't read phones yet; linking a phone is built in the backend and the app.
 - The reader → broker link uses plain MQTT (port 1883) until TLS on the SIM7070G has been tested.
 - Socket.io doesn't require authentication for public events. Admin-room membership is checked once per connection.
 - Matric numbers are self-declared, not verified.
@@ -220,7 +222,7 @@ Step-by-step runbook: [DEPLOYMENT.md](DEPLOYMENT.md).
 | SIM7070G on 2G | MTN doesn't publicly offer LTE-M or NB-IoT, and this module can't use ordinary 4G. The production recommendation is an LTE Cat-1 module |
 | MQTT, not HTTP from the device | Carrier NAT rules out inbound connections. MQTT keeps one cheap, long-lived session that works both ways |
 | flespi as broker | Free plan with TLS and plain ports on the same broker, per-token ACLs and persistent sessions. A self-hosted broker doesn't fit an HTTP-only host |
-| Physical card first | Only 39 % of surveyed students could confirm their phone has NFC |
+| Physical card first, phone as an option | Only 39 % of surveyed students could confirm their phone has NFC. Students whose phone can emulate a card may link it as well |
 | Backend decides, reader reports | One place for the rules. The reader stays simple and keeps reading cards even when the network is slow |
 | Express + raw SQL | Every line can be read and explained. No framework or ORM magic |
 | Supabase Postgres | A free database that pauses when idle rather than being deleted |

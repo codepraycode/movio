@@ -10,7 +10,7 @@ The MovIO app for students and staff: see shuttles live, manage Transit Credit, 
 - **Wallet:** Transit Credit balance and history. *Add Transit Credit* opens the website's secure Paystack top-up and returns to the app.
 - **My trips:** boarding history.
 - **Complaints, routes, profile, help, legal pages.**
-- **NFC check:** tells you whether your phone has NFC. Boarding itself uses the MovIO card on the TapTrace reader.
+- **Tap-to-board setup:** checks the phone's NFC and card emulation; if it can tap, **Link this phone** ties it to your account (a token the phone gives the reader, `MovioHceService.kt`). The reader firmware doesn't read phones yet, so the MovIO card is still how you board. How it works: [docs/TAPPING.md](../docs/TAPPING.md).
 - **Update notice:** Profile shows *Update available* when a newer version has been published, and opens the download page.
 - **Resilience:** offline banner, session-expiry handling, map tiles cached for 30 days.
 

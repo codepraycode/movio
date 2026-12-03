@@ -2,23 +2,30 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_system_ui.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/format.dart';
+import '../../auth/state/auth_provider.dart';
 import '../../../shared/widgets/app_background.dart';
 import '../../../shared/widgets/app_snackbar.dart';
 import '../../../shared/widgets/entrance.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../data/nfc_capability_service.dart';
+import '../data/phone_link_repository.dart';
 
 /// Tap-to-board setup / status (PSD-104, MOB-6).
 ///
 /// Probes the phone's *real* NFC + HCE capability with a short sonar-scan
 /// moment, then reveals one of four honest outcomes:
-///   - ready (NFC on + HCE)      -> finish setup, phone acts as the card
+///   - ready (NFC on + HCE)      -> link this phone to the account (the main
+///                                  action), so a tap on TapTrace is charged
+///                                  to this person; then finish setup
 ///   - NFC off                   -> guided fix: jump to settings, auto re-check
 ///   - HCE missing / no NFC      -> "physical card required", gracefully — most
 ///                                  FUTA students are on this path (Ch.2 survey)
@@ -27,8 +34,9 @@ import '../data/nfc_capability_service.dart';
 /// ([statusMode] false, ready ends with "Finish setup" and pops `true`);
 /// once setup is done it reopens as a status/re-check screen.
 ///
-/// The actual boarding flow ships with the TapTrace reader — this screen only
-/// verifies (and never overstates) what this phone will be able to do.
+/// Linking: the backend gives the phone a token and MovioHceService.kt answers
+/// TapTrace with it (a phone's NFC UID changes on every tap, so it can't be
+/// used). See [PhoneLinkRepository].
 class NfcSetupScreen extends StatefulWidget {
   NfcSetupScreen({
     super.key,
@@ -36,12 +44,20 @@ class NfcSetupScreen extends StatefulWidget {
     NfcCapabilityService? service,
     this.probe,
     this.scanTheatre = const Duration(milliseconds: 1800),
-  }) : service = service ?? NfcCapabilityService();
+    PhoneLinkRepository? phoneLink,
+    this.authToken,
+  })  : service = service ?? NfcCapabilityService(),
+        phoneLink = phoneLink ?? PhoneLinkRepository();
 
   /// False on first run (setup flow), true once setup was completed before.
   final bool statusMode;
 
   final NfcCapabilityService service;
+
+  final PhoneLinkRepository phoneLink;
+
+  /// Test seam: the session token. Defaults to [AuthProvider.token].
+  final String? authToken;
 
   /// Test seam — lets widget tests inject a fake capability without platform
   /// channels. Defaults to [NfcCapabilityService.probe].
@@ -66,6 +82,14 @@ class _NfcSetupScreenState extends State<NfcSetupScreen>
 
   bool _scanning = true;
   NfcCapability? _cap;
+
+  // The account's phone link; only looked up when this phone can tap (hceReady).
+  PhoneLinkStatus? _link;
+  bool _linkBusy = false; // loading the status, linking or unlinking
+  String? _linkError; // last failure, shown on the link card
+
+  String? get _authToken =>
+      widget.authToken ?? context.read<AuthProvider>().token;
 
   @override
   void initState() {
@@ -110,6 +134,7 @@ class _NfcSetupScreenState extends State<NfcSetupScreen>
       _scanning = false;
       _cap = cap;
     });
+    if (cap.readiness == NfcReadiness.hceReady) _loadLink();
     // A little physical punctuation on the reveal.
     if (cap.readiness == NfcReadiness.hceReady) {
       HapticFeedback.mediumImpact();
@@ -125,6 +150,86 @@ class _NfcSetupScreenState extends State<NfcSetupScreen>
       AppSnackbar.info(
           context, 'Couldn’t open NFC settings — look for “NFC” in Settings');
     }
+  }
+
+  /// Runs one phone-link request with the busy flag and error capture shared.
+  Future<void> _linkAction(
+    Future<PhoneLinkStatus?> Function(String) action,
+  ) async {
+    final token = _authToken;
+    if (token == null) return; // signed out: the app is leaving this screen
+    setState(() {
+      _linkBusy = true;
+      _linkError = null;
+    });
+    try {
+      final status = await action(token);
+      if (!mounted) return;
+      setState(() => _link = status ?? _link);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _linkError = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _linkError = 'Couldn’t save this phone. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _linkBusy = false);
+    }
+  }
+
+  Future<void> _loadLink() => _linkAction(widget.phoneLink.status);
+
+  Future<void> _linkThisPhone() async {
+    HapticFeedback.mediumImpact();
+    await _linkAction(widget.phoneLink.link);
+    if (mounted &&
+        _link?.state == PhoneLinkState.thisPhone &&
+        _linkError == null) {
+      AppSnackbar.success(context, 'This phone is linked to your account');
+    }
+  }
+
+  /// Unlinks the account's phone: this one, or (from [PhoneLinkState.otherPhone])
+  /// the other one, e.g. a lost phone, without having to link this one.
+  Future<void> _confirmUnlink() async {
+    HapticFeedback.selectionClick();
+    final other = _link?.state == PhoneLinkState.otherPhone;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(other ? 'Unlink the other phone?' : 'Unlink this phone?',
+            style: AppTypography.headingMd),
+        content: Text(
+          '${other ? 'Taps with your other phone (for example a lost one)' : 'Taps with this phone'} '
+          'will no longer board you. Your card and Transit Credit are not '
+          'affected. You can link a phone again any time.',
+          style: AppTypography.bodyMd.copyWith(color: AppColors.inkMuted),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(
+              'Cancel',
+              style: AppTypography.button.copyWith(color: AppColors.inkMuted),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              'Unlink',
+              style: AppTypography.button.copyWith(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _linkAction((token) async {
+      await widget.phoneLink.unlink(token);
+      return const PhoneLinkStatus(PhoneLinkState.notLinked);
+    });
   }
 
   Future<void> _finishSetup() async {
@@ -170,6 +275,14 @@ class _NfcSetupScreenState extends State<NfcSetupScreen>
                               : _ResultBody(
                                   key: ValueKey(_cap!.readiness),
                                   cap: _cap!,
+                                  linkCard: _cap!.readiness ==
+                                          NfcReadiness.hceReady
+                                      ? _PhoneLinkCard(
+                                          link: _link,
+                                          busy: _linkBusy,
+                                          error: _linkError,
+                                        )
+                                      : null,
                                 ),
                         ),
                         const SizedBox(height: AppSpacing.xl),
@@ -196,6 +309,24 @@ class _NfcSetupScreenState extends State<NfcSetupScreen>
           SizedBox(
             width: double.infinity,
             child: switch (readiness) {
+              // Linking is the main action whenever this phone isn't the
+              // account's linked phone yet.
+              NfcReadiness.hceReady when _link == null => PrimaryButton(
+                  label: _linkError != null ? 'Try again' : 'Link this phone',
+                  icon: Icons.refresh_rounded,
+                  loading: _linkBusy,
+                  onPressed: _linkBusy ? null : _loadLink,
+                ),
+              NfcReadiness.hceReady
+                  when _link!.state != PhoneLinkState.thisPhone =>
+                PrimaryButton(
+                  label: _link!.state == PhoneLinkState.otherPhone
+                      ? 'Link this phone instead'
+                      : 'Link this phone',
+                  icon: Icons.contactless_rounded,
+                  loading: _linkBusy,
+                  onPressed: _linkBusy ? null : _linkThisPhone,
+                ),
               NfcReadiness.hceReady when !widget.statusMode => PrimaryButton(
                   label: 'Finish setup',
                   icon: Icons.check_rounded,
@@ -217,15 +348,30 @@ class _NfcSetupScreenState extends State<NfcSetupScreen>
                 ),
             },
           ),
-          TextButton.icon(
-            onPressed: _runScan,
-            icon: const Icon(Icons.refresh_rounded,
-                size: 18, color: AppColors.brand700),
-            label: Text(
-              'Run the check again',
-              style: AppTypography.button.copyWith(color: AppColors.brand700),
+          if (readiness == NfcReadiness.hceReady &&
+              _link != null &&
+              _link!.state != PhoneLinkState.notLinked)
+            TextButton.icon(
+              onPressed: _linkBusy ? null : _confirmUnlink,
+              icon: const Icon(Icons.link_off_rounded,
+                  size: 18, color: AppColors.inkMuted),
+              label: Text(
+                _link!.state == PhoneLinkState.otherPhone
+                    ? 'Unlink the other phone'
+                    : 'Unlink this phone',
+                style: AppTypography.button.copyWith(color: AppColors.inkMuted),
+              ),
+            )
+          else
+            TextButton.icon(
+              onPressed: _runScan,
+              icon: const Icon(Icons.refresh_rounded,
+                  size: 18, color: AppColors.brand700),
+              label: Text(
+                'Run the check again',
+                style: AppTypography.button.copyWith(color: AppColors.brand700),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -442,9 +588,12 @@ class _ScanningCaption extends StatelessWidget {
 
 /// Headline + the literal diagnostic line + explanation + capability breakdown.
 class _ResultBody extends StatelessWidget {
-  const _ResultBody({super.key, required this.cap});
+  const _ResultBody({super.key, required this.cap, this.linkCard});
 
   final NfcCapability cap;
+
+  /// The phone-link card, shown only when this phone can tap (hceReady).
+  final Widget? linkCard;
 
   @override
   Widget build(BuildContext context) {
@@ -484,20 +633,31 @@ class _ResultBody extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.xl),
+        if (linkCard != null) ...[
+          Entrance(
+            delay: const Duration(milliseconds: 150),
+            child: linkCard!,
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
         Entrance(
           delay: const Duration(milliseconds: 180),
           child: _CapabilityCard(cap: cap),
         ),
-        const SizedBox(height: AppSpacing.lg),
-        Entrance(
-          delay: const Duration(milliseconds: 240),
-          child: Text(
-            'Boarding with your phone launches with the TapTrace reader — '
-            'this check makes sure you’re ready on day one.',
-            textAlign: TextAlign.center,
-            style: AppTypography.caption,
+        if (linkCard != null) ...[
+          const SizedBox(height: AppSpacing.lg),
+          Entrance(
+            delay: const Duration(milliseconds: 240),
+            // Honest: TapTrace readers need a firmware update to read phones.
+            child: Text(
+              'Phone tapping is coming to TapTrace readers. Hold your phone '
+              'unlocked, NFC on. If a reader doesn’t respond to it, tap your '
+              'MovIO card.',
+              textAlign: TextAlign.center,
+              style: AppTypography.caption,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -617,6 +777,100 @@ class _Chip extends StatelessWidget {
   }
 }
 
+// ─── Phone link card ─────────────────────────────────────────────────────────
+
+/// Whether a tap with this phone resolves to this account, in plain words.
+class _PhoneLinkCard extends StatelessWidget {
+  const _PhoneLinkCard({required this.link, required this.busy, this.error});
+
+  final PhoneLinkStatus? link;
+  final bool busy;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final (
+      IconData icon,
+      Color accent,
+      String title,
+      String body,
+    ) = switch (link?.state) {
+      PhoneLinkState.thisPhone => (
+        Icons.verified_rounded,
+        AppColors.brand600,
+        'This phone is linked',
+        link!.linkedAt != null
+            ? 'Since ${formatDay(link!.linkedAt!.toLocal())}. A tap with it '
+                  'boards you and uses your Transit Credit.'
+            : 'A tap with it boards you and uses your Transit Credit.',
+      ),
+      PhoneLinkState.otherPhone => (
+        Icons.phonelink_erase_rounded,
+        AppColors.warning,
+        'Linked to another phone',
+        'Your account taps with a different phone (or this one before the '
+            'app was reinstalled). Linking this phone turns the other off.',
+      ),
+      PhoneLinkState.notLinked => (
+        Icons.add_link_rounded,
+        AppColors.brand600,
+        'Not linked yet',
+        'Link this phone so a tap on TapTrace is charged to your account. '
+            'One phone per account; your card keeps working too.',
+      ),
+      null => (
+        Icons.link_rounded,
+        AppColors.inkMuted,
+        busy ? 'Checking your account…' : 'Couldn’t check your account',
+        busy
+            ? 'Looking up whether this phone is linked.'
+            : 'Check your connection, then try again.',
+      ),
+    };
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.06),
+        borderRadius: AppRadius.brLg,
+        border: Border.all(color: accent.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: accent, size: 22),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: AppTypography.titleMd),
+                const SizedBox(height: 4),
+                Text(
+                  body,
+                  style: AppTypography.bodyMd.copyWith(
+                    color: AppColors.inkMuted,
+                  ),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    error!,
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.error,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ─── Per-readiness presentation ──────────────────────────────────────────────
 
 class _ReadinessStyle {
@@ -646,8 +900,8 @@ _ReadinessStyle _readinessStyle(NfcReadiness readiness) {
         headline: 'Your phone can tap to board',
         diagnostic: 'NFC available — HCE mode supported',
         explanation:
-            'Hold your phone to the TapTrace reader on any shuttle and one '
-            'Transit Credit is deducted automatically.',
+            'Link it to your account, then hold it to the TapTrace reader on '
+            'a shuttle: one Transit Credit is deducted from your wallet.',
       );
     case NfcReadiness.nfcOff:
       return const _ReadinessStyle(

@@ -52,6 +52,10 @@ class ApiRoutes {
   /// The signed-in user's own profile (JWT-required).
   static const String me = '/users/me';
 
+  /// The phone linked to the account for tap-to-board (GET status, POST link,
+  /// DELETE unlink; JWT-required).
+  static const String myPhone = '/users/me/phone';
+
   /// All currently active trips with their latest known location (JWT-required).
   static const String trackingActive = '/tracking/active';
 
