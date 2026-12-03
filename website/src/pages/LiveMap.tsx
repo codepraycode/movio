@@ -28,6 +28,7 @@ import {
 } from '@/lib/geo'
 import { useUserLocation, type LocationStatus, type UserPosition } from '@/lib/use-user-location'
 import { vehicleGlyph, vehicleIcon, type VehicleType } from '@/lib/vehicle-marker'
+import { GlideMarker } from '@/components/GlideMarker'
 
 // ── Campus geography (mirrors the mobile live map) ──────────────────────────
 const SOUTHGATE: [number, number] = [7.303739, 5.138726]
@@ -322,7 +323,7 @@ export function LiveMap() {
                     </>
                 )}
                 {onMap.map((t) => (
-                    <Marker
+                    <GlideMarker
                         key={t.trip_id}
                         position={[t.latitude as number, t.longitude as number]}
                         icon={vehicleIcon(

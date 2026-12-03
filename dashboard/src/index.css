@@ -96,6 +96,15 @@
     button:not(:disabled) {
         cursor: pointer;
     }
+
+    /* Phones: no grey flash on tap, and no 300 ms double-tap-to-zoom wait on controls. */
+    a,
+    button,
+    summary,
+    [role='tab'] {
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+    }
 }
 
 @layer components {
@@ -133,6 +142,8 @@
         width: 100%;
         height: 2.75rem;
         padding: 0 0.875rem;
+        /* 16px on phones: below that, iOS zooms the page in when a field is focused. */
+        font-size: 16px;
         border: 1px solid var(--color-outline-variant);
         border-radius: 8px;
         background: var(--color-surface-lowest);
@@ -151,6 +162,11 @@
         background: var(--color-surface-low);
         color: var(--color-on-surface-variant);
     }
+    @media (min-width: 640px) {
+        .field-input {
+            font-size: inherit;
+        }
+    }
 }
 
 /* --------------------------------------------------------------------------
@@ -160,6 +176,16 @@
 .leaflet-container {
     font-family: var(--font-sans);
     background: var(--color-surface-container);
+}
+
+/* Touch screens: bigger zoom buttons (Leaflet's are 34 px). The Control Room's own
+   "all vehicles" button copies these. */
+@media (pointer: coarse) {
+    .leaflet-bar a {
+        width: 40px;
+        height: 40px;
+        line-height: 40px;
+    }
 }
 
 /* Quieter base map, so the vehicles are the loudest thing on it. */
@@ -187,13 +213,13 @@
     place-items: center;
     width: 100%;
     height: 100%;
-    border: 2px solid #ffffff;
+    border: 1.5px solid #ffffff;
     border-radius: 9999px;
     box-shadow: var(--shadow-float);
 }
 .fleet-marker__body svg {
-    width: 56%;
-    height: 56%;
+    width: 58%;
+    height: 58%;
 }
 .fleet-marker--live .fleet-marker__body {
     background: var(--color-live);
@@ -207,11 +233,14 @@
 .fleet-marker--offline .fleet-marker__body {
     background: #ffffff;
     color: var(--color-offline);
-    border: 2px dashed var(--color-offline);
+    border: 1.5px dashed var(--color-offline);
 }
 .fleet-marker--selected .fleet-marker__body {
-    outline: 3px solid var(--color-on-surface);
+    outline: 2px solid currentColor; /* ring in the state colour, as in the app */
     outline-offset: 1px;
+}
+.fleet-marker--live.fleet-marker--selected .fleet-marker__body {
+    outline-color: var(--color-live);
 }
 
 .user-dot {
@@ -250,6 +279,18 @@
 .stop-marker--active {
     outline: 3px solid var(--color-on-surface);
     outline-offset: 1px;
+}
+
+/* A bend in a route's road line: small, so it reads as a handle and not a stop. */
+.line-handle {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 2px solid var(--color-primary);
+    border-radius: 9999px;
+    background: #ffffff;
+    box-shadow: var(--shadow-float);
+    cursor: grab;
 }
 
 /* Dropping a pin for a route. */

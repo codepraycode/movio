@@ -217,7 +217,7 @@ function Roles({ canEdit }: { canEdit: boolean }) {
                             canEdit ? (
                                 <select
                                     aria-label={`Role of ${a.email}`}
-                                    className="field-input !h-9 !w-44"
+                                    className="field-input !h-11 !w-full sm:!w-44 lg:!h-9"
                                     value={a.role}
                                     onChange={(e) =>
                                         setChange({ account: a, role: e.target.value as UserRole })

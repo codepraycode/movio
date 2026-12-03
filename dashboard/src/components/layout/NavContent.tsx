@@ -1,15 +1,16 @@
 import { NavLink } from 'react-router-dom'
-import { NAV_ITEMS } from './nav-items'
+import { NAV_ITEMS, SIMULATOR_NAV_ITEM } from './nav-items'
 import { SystemStatus } from './SystemStatus'
 import { LogoMark, Wordmark } from '../Logo'
 import { useFleet } from '../../hooks/useFleet'
+import { useSimulatorEnabled } from '../../hooks/useSimulatorEnabled'
 import { cn } from '../../lib/cn'
 
-// The navigation drawer's contents, shared by the fixed sidebar (wide screens)
-// and the slide-out menu (narrow screens).
-export function NavContent({ onNavigate }: { onNavigate?: () => void }) {
+// The sidebar's contents (wide screens). Phones use BottomNav instead.
+export function NavContent() {
     const { openComplaints, deletionRequests } = useFleet()
     const counts = { openComplaints, deletionRequests }
+    const items = useSimulatorEnabled() ? [...NAV_ITEMS, SIMULATOR_NAV_ITEM] : NAV_ITEMS
 
     return (
         <div className="flex h-full flex-col">
@@ -22,14 +23,13 @@ export function NavContent({ onNavigate }: { onNavigate?: () => void }) {
             </div>
 
             <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-3 pt-1 pb-3">
-                {NAV_ITEMS.map(({ label, to, icon: Icon, badge }) => {
+                {items.map(({ label, to, icon: Icon, badge }) => {
                     const count = badge && counts[badge]
                     return (
                         <NavLink
                             key={to}
                             to={to}
                             end
-                            onClick={onNavigate}
                             className={({ isActive }) =>
                                 cn(
                                     'flex h-11 items-center gap-3 rounded-full px-4 font-medium transition-colors',

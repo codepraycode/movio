@@ -25,6 +25,11 @@ export const env = {
     SUPER_ADMIN_PASSWORD: process.env.SUPER_ADMIN_PASSWORD || '',
     // Only used when the account is first created.
     SUPER_ADMIN_USERNAME: (process.env.SUPER_ADMIN_USERNAME || 'admin').trim().toLowerCase(),
+    // Shared secret the HTTP device endpoints (/boarding/authenticate, /tracking/update)
+    // require in the x-device-key header. The real reader uses MQTT, not these. Unset =
+    // open in development, closed in production (shared/middlewares/deviceKey.middleware.ts).
+    DEVICE_API_KEY: process.env.DEVICE_API_KEY || '',
+    IS_PRODUCTION: process.env.NODE_ENV === 'production',
     // Optional - MQTT client degrades gracefully when these are unset (TapTrace
     // parts aren't ordered yet, see AGENTS.md open items).
     MQTT_BROKER_URL: process.env.MQTT_BROKER_URL,
@@ -45,6 +50,9 @@ export const env = {
     // local development but must be set in production (see docs/DEPLOYMENT.md).
     // Native clients (the Flutter app, TapTrace, Paystack) send no Origin
     // header, so CORS never blocks them either way.
+    // The dashboard simulator (Dashboard > Simulator). LOCAL TESTING ONLY: never set it
+    // on Render. Its trips are real rows, flagged is_simulated, and left out of reports.
+    SIMULATOR_ENABLED: process.env.SIMULATOR_ENABLED === 'true',
     CORS_ORIGINS: (process.env.CORS_ORIGINS || '')
         .split(',')
         .map((origin) => origin.trim().replace(/\/$/, ''))
@@ -63,9 +71,23 @@ if (!env.SUPER_ADMIN_EMAIL && !env.SUPER_ADMIN_PASSWORD) {
     );
 }
 
+if (!env.DEVICE_API_KEY) {
+    logger.warn(
+        env.IS_PRODUCTION
+            ? 'DEVICE_API_KEY is not set - the HTTP device endpoints refuse every request (the MQTT path is not affected).'
+            : 'DEVICE_API_KEY is not set - the HTTP device endpoints are open (development only).'
+    );
+}
+
 if (!env.PAYSTACK_SECRET_KEY) {
     // Not fatal — top-up endpoints just won't be usable until this is set.
     logger.warn(
         'PAYSTACK_SECRET_KEY is not set — website Transit Credit top-up is disabled. Set it in .env to enable /wallet/topup-app.'
+    );
+}
+
+if (env.SIMULATOR_ENABLED) {
+    logger.warn(
+        'SIMULATOR_ENABLED is on - admins can run simulated trips. Local testing only, never in production.'
     );
 }

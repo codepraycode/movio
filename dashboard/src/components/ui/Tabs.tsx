@@ -13,12 +13,15 @@ export function Tabs<T extends string>({
     value,
     onChange,
     className,
+    compact = false,
 }: {
     label: string
     tabs: Tab<T>[]
     value: T
     onChange: (value: T) => void
     className?: string
+    // Tighter spacing, for a narrow side panel.
+    compact?: boolean
 }) {
     return (
         <div
@@ -39,7 +42,8 @@ export function Tabs<T extends string>({
                         aria-selected={selected}
                         onClick={() => onChange(tab.value)}
                         className={cn(
-                            '-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-4 font-medium transition-colors focus-visible:-outline-offset-2',
+                            '-mb-px flex h-12 shrink-0 items-center justify-center border-b-2 font-medium whitespace-nowrap transition-colors focus-visible:-outline-offset-2 max-sm:flex-auto sm:h-11',
+                            compact ? 'gap-1.5 px-2.5' : 'gap-2 px-3 sm:px-4',
                             selected
                                 ? 'border-primary text-primary'
                                 : 'text-on-surface-variant hover:text-on-surface border-transparent'

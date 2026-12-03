@@ -9,17 +9,36 @@ export async function findActiveTripByVehicle(vehicleId: string): Promise<Trip |
     return result.rows[0];
 }
 
+/**
+ * The trip a vehicle was on at a moment (default: now): started by then, and not yet ended
+ * by then. A late record from a reader belongs to the trip that was running when it was made.
+ */
+export async function findTripByVehicleAt(vehicleId: string, at?: Date): Promise<Trip | undefined> {
+    const result = await query<Trip>(
+        `SELECT * FROM trips
+         WHERE vehicle_id = $1
+           AND start_time <= COALESCE($2::timestamptz, now())
+           AND (end_time IS NULL OR end_time >= COALESCE($2::timestamptz, now()))
+         ORDER BY start_time DESC
+         LIMIT 1`,
+        [vehicleId, at ?? null]
+    );
+    return result.rows[0];
+}
+
 export async function insertTrip(
     driverId: string,
     vehicleId: string,
     routeId: string | null,
-    deviceId: string | null
+    deviceId: string | null,
+    startedAt?: Date, // when the reader's button was pressed; default: now
+    isSimulated = false // started from the dashboard Simulator
 ): Promise<Trip> {
     const result = await query<Trip>(
-        `INSERT INTO trips (vehicle_id, driver_id, route_id, device_id)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO trips (vehicle_id, driver_id, route_id, device_id, start_time, is_simulated)
+         VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, now()), $6)
          RETURNING *`,
-        [vehicleId, driverId, routeId, deviceId]
+        [vehicleId, driverId, routeId, deviceId, startedAt ?? null, isSimulated]
     );
     return result.rows[0];
 }
@@ -29,16 +48,22 @@ export async function findTripById(tripId: string): Promise<Trip | undefined> {
     return result.rows[0];
 }
 
-export async function endTrip(tripId: string): Promise<Trip> {
+export async function endTrip(tripId: string, endedAt?: Date): Promise<Trip> {
     // Ending a trip also closes the boarding session of anyone still aboard
     // (students who never tapped out) - one statement so the two can't diverge.
+    // endedAt is the reader's time for a late record; it never lands before the trip began.
     const result = await query<Trip>(
-        `WITH closed AS (
-            UPDATE boarding_events SET alighted_at = now()
+        `WITH ended AS (
+            SELECT GREATEST(COALESCE($2::timestamptz, now()), start_time) AS at
+            FROM trips WHERE trip_id = $1
+        ),
+        closed AS (
+            UPDATE boarding_events SET alighted_at = GREATEST((SELECT at FROM ended), boarded_at)
             WHERE trip_id = $1 AND alighted_at IS NULL
         )
-        UPDATE trips SET status = 'completed', end_time = now() WHERE trip_id = $1 RETURNING *`,
-        [tripId]
+        UPDATE trips SET status = 'completed', end_time = (SELECT at FROM ended)
+        WHERE trip_id = $1 RETURNING *`,
+        [tripId, endedAt ?? null]
     );
     return result.rows[0];
 }
@@ -50,7 +75,7 @@ export async function endTrip(tripId: string): Promise<Trip> {
 export async function listTripsWithPassengerCounts(): Promise<TripMonitorRow[]> {
     const result = await query<TripMonitorRow>(`
         SELECT
-            t.trip_id, t.status, t.start_time, t.end_time,
+            t.trip_id, t.status, t.start_time, t.end_time, t.is_simulated,
             v.plate_number, v.vehicle_type, v.capacity,
             t.route_id, r.route_name,
             r.stops->0->>'name' AS origin_name,
@@ -77,7 +102,7 @@ export async function listTripsWithPassengerCounts(): Promise<TripMonitorRow[]> 
 export async function findTripDetail(tripId: string): Promise<TripDetailRow | undefined> {
     const result = await query<TripDetailRow>(
         `SELECT COALESCE(u.full_name, u.username) AS driver_name, u.phone AS driver_phone,
-                d.device_code, t.route_id, r.route_name, r.stops AS route_stops
+                d.device_code, t.route_id, r.route_name, r.stops AS route_stops, t.is_simulated
          FROM trips t
          JOIN users u ON u.user_id = t.driver_id
          LEFT JOIN taptrace_devices d ON d.device_id = t.device_id

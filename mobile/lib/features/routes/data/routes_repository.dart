@@ -1,3 +1,5 @@
+import 'package:latlong2/latlong.dart';
+
 import '../../../core/config/env.dart';
 import '../../../core/network/api_client.dart';
 
@@ -26,22 +28,38 @@ class TransitRoute {
     required this.routeId,
     required this.routeName,
     required this.stops,
+    this.path,
   });
 
   final String routeId;
   final String routeName;
   final List<TransitStop> stops;
 
+  /// The road line an admin drew on the dashboard, origin to destination. Null
+  /// when none was drawn yet: the map then joins the stops with straight lines.
+  final List<LatLng>? path;
+
   factory TransitRoute.fromJson(Map<String, dynamic> json) {
     final rawStops = json['stops'];
+    final rawPath = json['path'];
+    List<LatLng>? path;
+    if (rawPath is List) {
+      path = [
+        for (final p in rawPath.whereType<Map<String, dynamic>>())
+          if (p['lat'] is num && p['lng'] is num)
+            LatLng((p['lat'] as num).toDouble(), (p['lng'] as num).toDouble()),
+      ];
+      if (path.length < 2) path = null; // not a line
+    }
     return TransitRoute(
       routeId: json['route_id'] as String,
       routeName: (json['route_name'] as String?) ?? 'Route',
+      path: path,
       stops: rawStops is List
           ? rawStops
-              .whereType<Map<String, dynamic>>()
-              .map(TransitStop.fromJson)
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map(TransitStop.fromJson)
+                .toList()
           : const [],
     );
   }

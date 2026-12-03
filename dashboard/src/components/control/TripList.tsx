@@ -11,6 +11,18 @@ import { cn } from '../../lib/cn'
 
 type Filter = 'ongoing' | 'ended' | 'all'
 
+// A trip started from the Simulator page: never mistake it for a real vehicle.
+function SimTag() {
+    return (
+        <span
+            title="Simulated trip (local testing)"
+            className="bg-warning-container text-on-warning-container shrink-0 rounded px-1.5 font-mono text-[10px] leading-4 font-semibold"
+        >
+            SIM
+        </span>
+    )
+}
+
 const DOT: Record<Freshness, string> = {
     live: 'bg-live',
     delayed: 'border-2 border-delayed',
@@ -107,6 +119,7 @@ export function TripList({
                                             <span className="truncate font-mono font-medium">
                                                 {trip.plate_number}
                                             </span>
+                                            {trip.is_simulated && <SimTag />}
                                         </span>
                                         <span className="text-on-surface-variant shrink-0 text-xs">
                                             {!ongoing

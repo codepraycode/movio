@@ -9,7 +9,8 @@ import type { ChangeRoleDto, UpdateProfileDto } from './users.types';
 
 /**
  * GET /api/v1/admin/users?role=driver&search=ada
- * Admin JWT required. Both are optional: omit them to list every user.
+ * Admin JWT required. All are optional: omit them to list every user.
+ * `without_card=1` keeps only accounts that have no active card.
  */
 export async function listUsers(req: Request, res: Response, next: NextFunction): Promise<void> {
     const role = typeof req.query.role === 'string' ? req.query.role : undefined;
@@ -22,7 +23,11 @@ export async function listUsers(req: Request, res: Response, next: NextFunction)
     const search = typeof req.query.search === 'string' ? req.query.search.trim() : undefined;
 
     try {
-        const users = await usersModel.listUsersByRole(role as UserRole | undefined, search);
+        const users = await usersModel.listUsersByRole(
+            role as UserRole | undefined,
+            search,
+            req.query.without_card === '1' // accounts with no active card: the Cards page's picker
+        );
         sendSuccess(res, users, 'Users retrieved');
     } catch (err) {
         next(err);

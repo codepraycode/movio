@@ -40,7 +40,7 @@ export function Button({
             disabled={disabled || loading}
             className={cn(
                 'inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45',
-                size === 'sm' ? 'h-8 px-3 text-[13px]' : 'h-10 px-5 text-sm',
+                size === 'sm' ? 'h-10 px-3 text-[13px] lg:h-8' : 'h-11 px-5 text-sm lg:h-10',
                 VARIANTS[variant],
                 className
             )}
@@ -68,7 +68,7 @@ export function IconButton({ icon: Icon, label, className, ...props }: IconButto
             aria-label={label}
             title={label}
             className={cn(
-                'text-on-surface-variant hover:bg-on-surface/8 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-35',
+                'text-on-surface-variant hover:bg-on-surface/8 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-35 lg:h-9 lg:w-9',
                 className
             )}
             {...props}

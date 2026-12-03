@@ -1,10 +1,10 @@
-import { useCallback, useMemo, useRef, useEffect } from 'react'
-import { useState } from 'react'
+import { useCallback, useMemo, useRef, useEffect, useState, type CSSProperties } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Maximize, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import type { LatLngTuple } from 'leaflet'
 import {
     getComplaints,
+    getFleet,
     getRoutes,
     getTripDetail,
     getTrips,
@@ -12,24 +12,29 @@ import {
     type TripDetail as Trip,
 } from '../lib/api'
 import { ControlMap } from '../components/map/ControlMap'
+import { FleetList } from '../components/control/FleetList'
 import { ComplaintList } from '../components/control/ComplaintList'
 import { RouteDetail } from '../components/control/RouteDetail'
 import { RouteEditor } from '../components/control/RouteEditor'
 import { pointTitle } from '../components/control/point-title'
 import { RouteList } from '../components/control/RouteList'
+import { PanelSheetFrame, SheetHandle } from '../components/control/PanelSheet'
+import { SNAP_HEIGHT, type Snap } from '../components/control/sheet-snap'
 import { TripDetail } from '../components/control/TripDetail'
 import { TripList } from '../components/control/TripList'
 import { Banner } from '../components/ui/Banner'
 import { IconButton } from '../components/ui/Button'
 import { Tabs } from '../components/ui/Tabs'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { useDeviceHealth } from '../hooks/useDeviceHealth'
+import { useIsLgUp, useMediaQuery } from '../hooks/useMediaQuery'
 import { useFleet } from '../hooks/useFleet'
 import { useNow } from '../hooks/useNow'
 import { useResource } from '../hooks/useResource'
-import { positionOf, useRouteDraft } from '../hooks/useRouteDraft'
+import { bendsOf, lineOf, positionOf, useRouteDraft } from '../hooks/useRouteDraft'
 import { useSnackbar } from '../hooks/useSnackbar'
 
-type View = 'trips' | 'routes' | 'complaints'
+type View = 'vehicles' | 'trips' | 'routes' | 'complaints'
 
 const LIST_REFRESH_MS = 10_000
 const COMPLAINTS_REFRESH_MS = 30_000
@@ -53,7 +58,8 @@ export default function ControlRoom() {
     // What is open in the panel lives in the address, so it can be linked to.
     const [params, setParams] = useSearchParams()
     const raw = params.get('view')
-    const view: View = raw === 'routes' || raw === 'complaints' ? raw : 'trips'
+    const view: View =
+        raw === 'vehicles' || raw === 'routes' || raw === 'complaints' ? raw : 'trips'
     const tripId = view === 'trips' ? params.get('trip') : null
     const routeId = view === 'routes' ? params.get('route') : null
 
@@ -62,13 +68,26 @@ export default function ControlRoom() {
     const [panelOpen, setPanelOpen] = useState(true)
     const [showAllRequest, setShowAllRequest] = useState(0)
 
+    // Phones: the panel is a bottom sheet over the map, at one of three heights. While
+    // it is dragged, `dragHeight` is where the finger has it.
+    const isLg = useIsLgUp()
+    const touch = useMediaQuery('(pointer: coarse)')
+    const rootRef = useRef<HTMLDivElement>(null)
+    const [snap, setSnap] = useState<Snap>('half')
+    const [dragHeight, setDragHeight] = useState<number | null>(null)
+
     const open = (next: View, selection?: { trip?: string; route?: string }) => {
         editor.close()
         setPanelOpen(true)
+        // Picking something puts the sheet at half height, so the map above still shows
+        // where it is. Only changing the list leaves a raised sheet as it is.
+        if (selection) setSnap('half')
+        else if (snap === 'peek') setSnap('half')
         setParams({ view: next, ...selection })
     }
     const openTrip = (id: string) => open('trips', { trip: id })
 
+    const units = useResource(getFleet, 'Could not load vehicles.')
     const trips = useResource(getTrips, 'Could not load trips.')
     const routes = useResource(getRoutes, 'Could not load routes.')
     const complaints = useResource(loadComplaints, 'Could not load complaints.')
@@ -76,12 +95,15 @@ export default function ControlRoom() {
         useCallback(() => (tripId ? getTripDetail(tripId) : Promise.resolve(null)), [tripId]),
         'Could not load that trip.'
     )
+    useAutoRefresh(units.refresh, LIST_REFRESH_MS)
+    useDeviceHealth(units.refresh)
     useAutoRefresh(trips.refresh, LIST_REFRESH_MS)
     useAutoRefresh(complaints.refresh, COMPLAINTS_REFRESH_MS)
     useAutoRefresh(detail.refresh, detail.data?.status === 'active' ? LIST_REFRESH_MS : null)
 
     // The live feed knows about a new or ended trip before the next poll does.
     const refreshTrips = trips.refresh
+    const refreshUnits = units.refresh
     const ongoingIds = live
         .map((t) => t.trip_id)
         .sort()
@@ -91,13 +113,25 @@ export default function ControlRoom() {
         if (seen.current === ongoingIds) return
         seen.current = ongoingIds
         refreshTrips()
-    }, [ongoingIds, refreshTrips])
+        refreshUnits() // a unit goes On trip / Ready with its trip
+    }, [ongoingIds, refreshTrips, refreshUnits])
 
     const trip = tripId ? detail.data : null
     const route = routes.data?.find((r) => r.route_id === routeId)
     const tripLive = live.find((t) => t.trip_id === tripId)
+    // The trip's route as stored now: its road line lives there, not on the trip.
+    const tripRoute = routes.data?.find((r) => r.route_id === trip?.route_id)
     const { draft } = editor
+    // While a pin is being placed the map needs the whole screen, so the sheet drops to its
+    // peek; it comes back up when the pin is down. (Laptop: the panel is beside the map.)
+    const placingPin = editor.placing !== null
+    const [placingSeen, setPlacingSeen] = useState(placingPin)
+    if (placingSeen !== placingPin) {
+        setPlacingSeen(placingPin)
+        setSnap(placingPin ? 'peek' : 'half')
+    }
     const placingIndex = draft?.points.findIndex((p) => p.key === editor.placing) ?? -1
+    const drawnLine = draft ? lineOf(draft) : null
 
     // Where the camera should go. It moves only when `key` changes.
     const frame = useMemo(() => {
@@ -125,14 +159,26 @@ export default function ControlRoom() {
     }, [draft, trip, route])
 
     const openComplaints = complaints.data?.filter((c) => c.status === 'open').length
-    const error = fleet.error ?? trips.error ?? routes.error ?? complaints.error
+    const error = fleet.error ?? units.error ?? trips.error ?? routes.error ?? complaints.error
 
     return (
-        <div className="flex min-h-full flex-col lg:h-full lg:flex-row">
+        // Phones: the map fills the page and the panel is a sheet over its bottom edge.
+        // `--sheet-h` is that sheet's height, which the map's own overlays (legend,
+        // location notes) read to stay above it. From `lg` up: map, then a side panel.
+        <div
+            ref={rootRef}
+            data-sheet={snap}
+            style={
+                {
+                    '--sheet-h': dragHeight !== null ? `${dragHeight}px` : SNAP_HEIGHT[snap],
+                } as CSSProperties
+            }
+            className="group relative h-full overflow-hidden lg:flex lg:flex-row"
+        >
             <title>Control Room · MovIO Admin</title>
             <h1 className="sr-only">Control Room</h1>
 
-            <div className="relative h-[55dvh] shrink-0 lg:h-full lg:flex-1 lg:shrink">
+            <div className="absolute inset-0 lg:relative lg:inset-auto lg:h-full lg:flex-1">
                 <ControlMap
                     // While a trip is open, only its vehicle is shown.
                     trips={tripId ? live.filter((t) => t.trip_id === tripId) : live}
@@ -140,6 +186,7 @@ export default function ControlRoom() {
                     selectedTripId={tripId}
                     onSelectTrip={openTrip}
                     stops={draft ? undefined : (trip?.route_stops ?? route?.stops)}
+                    routePath={route?.path ?? tripRoute?.path}
                     path={trip ? pathWith(trip, tripLive) : undefined}
                     otherRoutes={
                         view === 'routes' && !draft && !route
@@ -150,6 +197,18 @@ export default function ControlRoom() {
                     editing={
                         draft
                             ? {
+                                  line: drawnLine
+                                      ? {
+                                            full: drawnLine,
+                                            vertices: bendsOf(draft.line ?? []).map((v) => ({
+                                                key: v.key,
+                                                position: [v.lat, v.lng],
+                                            })),
+                                            onMove: editor.moveVertex,
+                                            onAdd: editor.addVertex,
+                                            onRemove: editor.removeVertex,
+                                        }
+                                      : null,
                                   pins: draft.points.map((p) => ({
                                       key: p.key,
                                       name: p.name,
@@ -163,6 +222,8 @@ export default function ControlRoom() {
                     }
                     frame={frame}
                     showAllRequest={showAllRequest}
+                    // The sheet covers the lower part of the map; the camera keeps clear of it.
+                    sheet={isLg ? null : snap}
                 />
                 {!panelOpen && (
                     <IconButton
@@ -171,38 +232,59 @@ export default function ControlRoom() {
                         aria-expanded={false}
                         aria-controls="control-panel"
                         onClick={() => setPanelOpen(true)}
-                        className="bg-surface-lowest shadow-float hover:bg-surface-low absolute top-3 right-14 z-[1000] hidden lg:inline-flex"
+                        className="bg-surface-lowest shadow-float hover:bg-surface-low absolute top-3 right-14 z-[1000] max-lg:hidden"
                     />
                 )}
+                {/* Phones: the "all vehicles" button sits under the zoom buttons, since the
+                    sheet's tab row has no room for it. Styled like Leaflet's own buttons. */}
+                <button
+                    type="button"
+                    aria-label="Show all vehicles on the map"
+                    title="Show all vehicles on the map"
+                    disabled={!live.some((t) => t.latitude != null && t.longitude != null)}
+                    onClick={() => setShowAllRequest((n) => n + 1)}
+                    className="absolute top-[6.7rem] right-[10px] z-[1000] flex h-10 w-10 items-center justify-center rounded-[4px] border-2 border-black/20 bg-white bg-clip-padding text-black disabled:opacity-50 group-data-[sheet=full]:hidden lg:hidden"
+                >
+                    <Maximize className="h-4 w-4" aria-hidden="true" />
+                </button>
                 {draft && placingIndex !== -1 && (
                     <p
                         role="status"
-                        className="bg-on-surface shadow-float pointer-events-none absolute top-3 left-1/2 z-[1000] w-max max-w-[70%] -translate-x-1/2 rounded-full px-4 py-2 text-center text-[13px] font-medium text-white"
+                        className="bg-on-surface shadow-float pointer-events-none absolute top-16 left-1/2 z-[1000] w-max max-w-[70%] lg:top-3 -translate-x-1/2 rounded-full px-4 py-2 text-center text-[13px] font-medium text-white"
                     >
-                        Click the map to place: {pointTitle(placingIndex, draft.points.length)}
+                        {touch ? 'Tap' : 'Click'} the map to place:{' '}
+                        {pointTitle(placingIndex, draft.points.length)}
                     </p>
                 )}
                 {error && (
-                    <Banner className="shadow-float absolute right-3 bottom-8 z-[1000]">
+                    <Banner className="shadow-float absolute top-16 right-3 left-3 z-[1000] lg:top-auto lg:right-3 lg:bottom-8 lg:left-auto">
                         {error}
                     </Banner>
                 )}
             </div>
 
-            <section
+            <PanelSheetFrame
                 id="control-panel"
-                aria-label="Trips, routes and complaints"
-                className={`bg-surface-lowest border-outline-variant min-h-0 flex-col border-t lg:w-[26rem] lg:shrink-0 lg:border-t-0 lg:border-l ${
-                    panelOpen ? 'flex' : 'flex lg:hidden'
-                }`}
+                label="Vehicles, trips, routes and complaints"
+                dragging={dragHeight !== null}
+                hiddenOnWide={!panelOpen}
+                collapsed={!isLg && snap === 'peek'}
             >
-                <div className="border-outline-variant flex shrink-0 items-center border-b pr-2">
+                <SheetHandle
+                    snap={snap}
+                    onSnap={setSnap}
+                    onDrag={setDragHeight}
+                    containerHeight={() => rootRef.current?.clientHeight ?? 600}
+                />
+                <div className="border-outline-variant flex shrink-0 items-center border-b lg:pr-2">
                     <Tabs
                         label="Control Room lists"
-                        className="min-w-0 flex-1 border-b-0 px-2"
+                        compact
+                        className="min-w-0 flex-1 border-b-0 px-1"
                         value={view}
                         onChange={(next) => open(next)}
                         tabs={[
+                            { value: 'vehicles', label: 'Vehicles', count: units.data?.length },
                             { value: 'trips', label: 'Trips', count: fleet.trips?.length },
                             { value: 'routes', label: 'Routes' },
                             { value: 'complaints', label: 'Complaints', count: openComplaints },
@@ -213,6 +295,7 @@ export default function ControlRoom() {
                         label="Show all vehicles on the map"
                         disabled={!live.some((t) => t.latitude != null && t.longitude != null)}
                         onClick={() => setShowAllRequest((n) => n + 1)}
+                        className="max-lg:hidden"
                     />
                     <IconButton
                         icon={PanelRightClose}
@@ -220,11 +303,15 @@ export default function ControlRoom() {
                         aria-expanded
                         aria-controls="control-panel"
                         onClick={() => setPanelOpen(false)}
-                        className="hidden lg:inline-flex"
+                        className="max-lg:hidden"
                     />
                 </div>
 
-                <div className="min-h-0 flex-1 lg:overflow-y-auto">
+                {/* `inert` while the sheet is at its peek: what is cut off can't be tabbed to. */}
+                <div
+                    inert={!isLg && snap === 'peek'}
+                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                >
                     {draft ? (
                         <RouteEditor
                             key={draft.routeId ?? 'new'}
@@ -254,6 +341,13 @@ export default function ControlRoom() {
                             }}
                             onShowRoute={(id) => open('routes', { route: id })}
                         />
+                    ) : view === 'vehicles' ? (
+                        <FleetList
+                            units={units.data}
+                            live={live}
+                            now={now}
+                            onSelectTrip={openTrip}
+                        />
                     ) : view === 'trips' ? (
                         <TripList trips={trips.data} live={live} now={now} onSelect={openTrip} />
                     ) : view === 'complaints' ? (
@@ -280,7 +374,7 @@ export default function ControlRoom() {
                         />
                     )}
                 </div>
-            </section>
+            </PanelSheetFrame>
         </div>
     )
 }

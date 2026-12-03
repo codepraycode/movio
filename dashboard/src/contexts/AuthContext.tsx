@@ -11,6 +11,7 @@ import {
     getToken,
     type StoredUser,
 } from '../lib/auth'
+import { resetSocket } from '../lib/socket'
 
 function readAuthState(): Pick<AuthContextValue, 'isAuthenticated' | 'isAdmin' | 'user'> {
     const token = getToken()
@@ -32,12 +33,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const login = useCallback((token: string, user: StoredUser) => {
         persistToken(token)
         setStoredUser(user)
+        resetSocket()
         setState(readAuthState())
     }, [])
 
     const logout = useCallback(() => {
         clearToken()
         clearStoredUser()
+        resetSocket()
         setState({ isAuthenticated: false, isAdmin: false, user: null })
     }, [])
 

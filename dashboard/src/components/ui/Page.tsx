@@ -19,7 +19,7 @@ export function Page({
         <div className={cn('mx-auto w-full p-4 sm:p-6 lg:p-8', narrow ? 'max-w-4xl' : 'max-w-6xl')}>
             {/* React 19 moves <title> into <head>. */}
             <title>{`${title} · MovIO Admin`}</title>
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3 sm:mb-6 sm:gap-4">
                 <div>
                     <h1 className="text-[22px] font-semibold tracking-tight">{title}</h1>
                     <p className="text-on-surface-variant mt-1">{description}</p>

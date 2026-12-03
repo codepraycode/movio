@@ -511,3 +511,270 @@ Website `/live`, the app's live map and the dashboard Control Room map. "Local" 
 | MAPLOC-13 | App, live feed disconnected (airplane mode on, then off) | Tap locate while the "Live tracking disconnected" banner shows | Locate button works (it sits bottom right, clear of the banners) | | |
 | MAPLOC-14 | Dashboard, signed in | Control Room → My location (allow, deny, off campus) | Same three outcomes as the website; vehicle tooltip and trip detail show coordinates | | |
 | MAPLOC-15 | Real reader outdoors at the field-test spot (7.2884 N, 5.1505 E) | Start a trip, open `/live` and the app | Vehicle is not drawn (off campus: outside the fence) but listed as off campus with its coordinates; dashboard names it | | |
+
+## 28. Device key, passenger broadcast, concurrent taps (2 Dec 2026, plan step B1)
+
+Local means: backend built with `yarn build` and run on a throwaway Postgres (schema.sql loaded), checks made with a throwaway script that calls the HTTP endpoints and listens on a Socket.io client. Not run against Supabase, Render or the real reader.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| DEVKEY-01 | `DEVICE_API_KEY` set | POST `/boarding/authenticate` and POST `/tracking/update` with no `x-device-key` header, then with a wrong key (also a longer wrong one) | 401 each time; no credit charged | Local, 2 Dec: 401 on all four | Pass (local) |
+| DEVKEY-02 | `DEVICE_API_KEY` set | Both endpoints with the right `x-device-key` | `/boarding/authenticate` 200 (tap-in), `/tracking/update` 201 | Local, 2 Dec | Pass (local) |
+| DEVKEY-03 | `DEVICE_API_KEY` unset, `NODE_ENV` not production | Both endpoints with no header | 200 / 201 (open for local work); start-up log warns | Local, 2 Dec | Pass (local) |
+| DEVKEY-04 | `DEVICE_API_KEY` unset, `NODE_ENV=production` | Both endpoints, with no header and with any header | 401 each time; nothing charged; start-up log says they refuse every request | Local, 2 Dec | Pass (local) |
+| DEVKEY-05 | Deployed backend, key unset on Render | `curl` POST `/boarding/authenticate` (DEPLOYMENT.md §6) | 401 | | |
+| LIVE-10 | Socket client connected, trip active | Student taps in (HTTP endpoint with key) | `trip:passengers` arrives with `trip_id`, `passenger_count`, `action` and **no `student_name`** | Local, 2 Dec: `{"trip_id":…,"passenger_count":1,"action":"tap_in"}` | Pass (local) |
+| LIVE-11 | Dashboard, website and app open on an active trip | Tap a card on the real reader | Occupancy count updates on all three (they only read `trip_id` and `passenger_count`) | Not checked: code read only | |
+| BOARD-08 | Card with 1 credit, active trip | Send two taps for the same card and trip at the same moment | One of them is tap-in, the other tap-out; exactly one credit charged, one boarding row, balance never below 0 | Local, 2 Dec: `tap_in,tap_out`, balance 1 → 0, 1 charge, 1 row | Pass (local) |
+| BOARD-09 | Card with 5 credits, nobody aboard | Five taps at the same moment | Results alternate in/out, charges equal the tap-ins, at most one open boarding row | Local, 2 Dec: `tap_in,tap_out,tap_in,tap_out,tap_in`, 3 charges, 1 open row. The same test on the old code left 3 open rows for one student (the race this fixes) | Pass (local) |
+| BOARD-10 | Card with 0 credits | Tap | `insufficient_credits`, nothing written | Local, 2 Dec | Pass (local) |
+
+## 29. Unit `config` topic (2 Dec 2026, plan step B2)
+
+Local means: the built backend on a throwaway Postgres, an in-process `aedes` MQTT broker (not flespi, not Mosquitto), a throwaway script playing the reader and the admin over REST. A "late subscriber" is a client that connects after the change and asks for `movio/taptrace/taptrace-01/config`.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| CFG-01 | Unknown unit | It publishes `status` | Row `pending`; a late subscriber gets retained `{"v":1,"status":"waiting","ready":false,"vehicle":null,"loc_s":5}`, 65 bytes | Local, 2 Dec | Pass (local) |
+| CFG-02 | Unit waiting | It publishes `TRIP_START` | Ignored, no trip | Local, 2 Dec | Pass (local) |
+| CFG-03 | Unit waiting | Admin registers it, no vehicle | Late subscriber gets `registered`, `ready:false`, `vehicle:null` | Local, 2 Dec | Pass (local) |
+| CFG-04 | Registered | Admin puts it on a vehicle without a driver | `vehicle` = the plate, `ready:false` | Local, 2 Dec | Pass (local) |
+| CFG-05 | CFG-04 | Admin assigns a driver | `ready:true` (no unit message needed) | Local, 2 Dec | Pass (local) |
+| CFG-06 | CFG-05 | Unit publishes `TRIP_START`, then `TRIP_END` | Trip opens, then closes | Local, 2 Dec | Pass (local) |
+| CFG-07 | Ready unit | Unassign driver / change plate / deactivate vehicle / reactivate | `ready:false` / new plate / `ready:false` / `ready:true` | Local, 2 Dec | Pass (local) |
+| CFG-08 | Ready unit | Admin removes it | Late subscriber gets `removed`, `vehicle:null`, `ready:false`; its `TRIP_START` is ignored; calling again with `status` still gives `removed` | Local, 2 Dec | Pass (local) |
+| CFG-09 | Removed | Admin registers it again on the vehicle | `registered`, plate, `ready:true` | Local, 2 Dec | Pass (local) |
+| CFG-10 | Unit never seen | It only sends a `TAP` record | Row `pending`, retained `waiting` | Local, 2 Dec | Pass (local) |
+| CFG-11 | Any | Messages on `config`, `cmd`, `diag` arrive on the bridge's subscription | Ignored; no new rows; API still works; no `/reply` topic is ever published | Local, 2 Dec | Pass (local) |
+| CFG-12 | flespi, token rules edited | `scripts/mqtt-check.sh` | All three lines ✓ (reader hears the backend on `config`) | | |
+| CFG-13 | Deployed backend, flespi, real reader (firmware 11.1) | Register / remove the unit on the dashboard | The retained `config` is visible to a flespi subscriber (the reader itself doesn't read it yet) | | |
+
+## 30. Device time on records (2 Dec 2026, plan step B3)
+
+Local means: the built backend on a throwaway Postgres, an in-process `aedes` MQTT broker, a throwaway script playing a reader (a registered unit on a vehicle with a driver) and a Socket.io client. `T` = the script's "now" in unix seconds. Firmware 11 sends 7 fields; the 8th field `ts` is what firmware 12 will add (plan F5).
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| TIME-01 | Parser | 7 fields / 8 fields / 8th field junk / 6 or 9 fields | Accepted with `ts` 0 / accepted with `ts` / accepted with `ts` 0 / rejected | Local, 2 Dec | Pass (local) |
+| TIME-02 | Time rule | `ts` 0, 10 min ago, 47 h ago, 49 h ago, +1 min, +3 min | Server time, reader time, reader time, server time, reader time, server time | Local, 2 Dec | Pass (local) |
+| TIME-03 | Ready unit, a whole trip sent in one burst 10 min late (start T-600, location T-590, taps T-580 / T-575 / T-300 / T-100, location T-50, end T-30) | Send the 8 records at once | Trip start and end at T-600 / T-30; Ada's boarding at T-580 and tap-out at T-100; Bola's at T-300, closed at the trip end; locations at T-590 and T-50; two credit transactions dated T-580 and T-300; each wallet 5 → 4 | Local, 2 Dec | Pass (local) |
+| TIME-04 | TIME-03 | Ada's second tap 5 s after the first (record time) | Ignored as a repeat, not treated as a tap-out | Local, 2 Dec | Pass (local) |
+| TIME-05 | TIME-03, trip 2 started at T-20 | Chi taps at T-200 (during trip 1) and at T-25 (between the trips), sent after trip 2 began | T-200: boards trip 1 at T-200, charged. T-25: not charged | Local, 2 Dec | Pass (local) |
+| TIME-06 | Live socket | A location 590 s old; one 50 s old; one 2 s old | The 590 s one is stored but not pushed; the other two are pushed | Local, 2 Dec | Pass (local) |
+| TIME-07 | Old firmware | `TRIP_START` and `TAP` with 7 fields | Trip starts and the tap boards at server time | Local, 2 Dec | Pass (local) |
+| TIME-08 | Bad reader clock | `TRIP_START` with `ts` 3 days old; `TRIP_END` with `ts` 1 h ahead | Both use server time (a warning is logged) | Local, 2 Dec | Pass (local) |
+| TIME-09 | Trip started at T-100 | `TRIP_END` with `ts` T-200 | `end_time` is raised to the start time, never earlier | Local, 2 Dec | Pass (local) |
+| TIME-10 | Real reader, firmware 12, coverage lost for 5 minutes mid-trip | Tap three cards, reconnect | All three taps arrive with their real times, on the right trip (plan T6) | | |
+
+## 31. TapTrace-first fleet and ready units (2 Dec 2026, plan step B8)
+
+Local means: the built backend on a throwaway Postgres, an in-process `aedes` MQTT broker, a throwaway script playing the reader and the admin over REST, and (FLEET-12 to FLEET-14) the dashboard dev server in headless Chromium against that backend. "Ready" = unit registered + on an **active** vehicle + that vehicle has a driver (`backend/src/features/taptrace/readiness.ts`).
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| FLEET-01 | Rule | Unit waiting / removed / registered with no vehicle / inactive vehicle / vehicle with no driver / all present | Not ready, `missing` empty / same / `["vehicle"]` / `["vehicle"]` / `["driver"]` / ready, `missing` empty | Local, 2 Dec | Pass (local) |
+| FLEET-02 | Unit waiting | `GET /admin/devices`; `GET /admin/fleet` without a token and with the admin's | `ready:false`, `missing:[]`; fleet is 401 without a token; the waiting unit is not in the fleet | Local, 2 Dec | Pass (local) |
+| FLEET-03 | Registered, no vehicle | Admin registers it; it sends `TRIP_START` | `missing:["vehicle"]`; `config` has `ready:false`; no trip; log "needs a vehicle"; not in fleet | Local, 2 Dec | Pass (local) |
+| FLEET-04 | FLEET-03, then put on a vehicle without a driver | `TRIP_START` | `missing:["driver"]`; `config` has the plate and `ready:false`; no trip; log "needs a driver"; not in fleet | Local, 2 Dec | Pass (local) |
+| FLEET-05 | FLEET-04, assign the driver | Read the unit, the fleet and `config` | `ready:true`, `missing:[]`; `config` republished with `ready:true` (no unit message needed); fleet lists it as `ready` with unit code, plate, driver name, no trip, no position | Local, 2 Dec | Pass (local) |
+| FLEET-06 | Ready unit | `TRIP_START`, then a `LOCATION` | Trip active; fleet shows `on_trip` with the trip id and the position | Local, 2 Dec | Pass (local) |
+| FLEET-07 | FLEET-06 | `TRIP_END` | Back to `ready`, no trip id | Local, 2 Dec | Pass (local) |
+| FLEET-08 | Ready unit | A trip started outside the reader (`yarn trips start` equivalent, a row in `trips`) | Fleet shows `on_trip` with that trip's id | Local, 2 Dec | Pass (local) |
+| FLEET-09 | Ready unit | Admin deactivates its vehicle | `missing:["vehicle"]`; `config` `ready:false`; not in fleet; `TRIP_START` ignored. Reactivating makes it ready again | Local, 2 Dec | Pass (local) |
+| FLEET-10 | Ready unit | Admin removes it | `removed`, not ready, `missing:[]`, not in fleet | Local, 2 Dec | Pass (local) |
+| FLEET-11 | B1, B2, B3 | Re-run their scripts against the new build | All pass | Local, 2 Dec: B1 (no-key dev mode only), B2, B3 | Pass (local) |
+| FLEET-12 | Fleet page, 4 units (ready, ready on a trip, vehicle without driver, no vehicle) + 1 waiting | Open Fleet | Ready units show "Ready for trips"; the third "Needs a driver"; the fourth "Needs a vehicle"; the waiting one is in the waiting list | Local, 2 Dec (text read in headless Chromium) | Pass (local) |
+| FLEET-13 | Same data | Control Room → Vehicles tab | Two entries: the ready unit and the one on a trip (code, plate · type, driver, On trip / Ready, position age); filters All / On trip / Ready; the other units are absent; all four tabs fit in the panel | Local, 2 Dec (screenshot) | Pass (local) |
+| FLEET-14 | FLEET-13 | Click the "On trip" entry | Opens that trip in the Trips tab | | |
+| FLEET-15 | Dashboard open on Vehicles, real reader | Start a trip with the reader's button, then end it | The unit moves Ready → On trip → Ready within one refresh (10 s), faster when the socket event arrives | | |
+| FLEET-16 | Deployed | Open Control Room on a phone-width screen | Tabs and the list are usable | | |
+
+## 32. Card enrolment (3 Dec 2026, plan step B7)
+
+Local means: the built backend on a throwaway Postgres (the migration applied to the pre-B7 schema), an in-process `aedes` MQTT broker, a throwaway script playing registered units (one on a vehicle with a driver, one with no vehicle, one still waiting), an admin, a non-admin, and Socket.io clients. "Reading" = an enrolment session. UIDs are the bench cards.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| CARD-01 | Old schema | Run `2026-12-03_card_enrolment.sql` twice; also run `schema.sql` twice on an empty database | No errors; the old `UNIQUE (nfc_uid)` is gone; two partial unique indexes and the two tables exist; the migrated and the fresh database have the same indexes and columns | Local, 3 Dec | Pass (local) |
+| CARD-02 | | Start a reading: anonymous / non-admin / junk id / unknown unit / waiting unit | 401 / 403 / 422 / 404 / 409 | Local, 3 Dec | Pass (local) |
+| CARD-03 | Registered unit | Start a reading; start again | 201, open, lasts 5 min, 3 taps to confirm; the second call returns the same session | Local, 3 Dec | Pass (local) |
+| CARD-04 | Open reading | Anonymous socket, non-admin socket, junk id, unknown session, admin socket emit `enrol:join` | Refused, refused, refused, refused, accepted | Local, 3 Dec | Pass (local) |
+| CARD-05 | Admin joined | Unit sends the same card 3 times, another card twice | Live `enrol:tap` per tap with counts 1, 2, 3; `GET` shows 3 and 2; nothing charged, no boarding rows. An anonymous, a non-admin and an admin socket that did **not** join received nothing | Local, 3 Dec | Pass (local) |
+| CARD-06 | Unit with no vehicle | Start a reading on it, tap a card | Counted (a unit needs no vehicle to read cards) | Local, 3 Dec | Pass (local) |
+| CARD-07 | Card at 2/3, then 3/3 | Link at 2/3; link at 3/3; non-admin; lowercase UID; unknown account | 400 (needs 3 separate taps); 201 with owner and who linked; 403; 422; 404 | Local, 3 Dec | Pass (local) |
+| CARD-08 | Card linked to ada | Link it to bola; link a second card to ada | 409 naming `@ada`; 409 "already has an active card" | Local, 3 Dec | Pass (local) |
+| CARD-09 | | Tap the linked card during a reading; `GET` the session | Live event and `GET` show `linked_to: ada` | Local, 3 Dec | Pass (local) |
+| CARD-10 | | `GET /admin/users?without_card=1` (with and without `search`); plain users list; cards list with a UID search, a name search, as non-admin | ada excluded, bola and chi included; plain list still has ada; list shows 1 card; 403 for non-admin | Local, 3 Dec | Pass (local) |
+| CARD-11 | Reading open | `TRIP_START` from the unit | The reading ends (`enrol:ended`, reason `trip_started`) | Local, 3 Dec | Pass (local) |
+| CARD-12 | Trip running | Tap the linked card; start a reading; tap an unlinked card | Boards at once (tap_in, 1 credit); start refused 409; unlinked card refused, no boarding | Local, 3 Dec | Pass (local) |
+| CARD-13 | | Unlink: non-admin / unknown / ok / again | 403 / 404 / 200 / 409. Row kept with `is_active=false`, `unlinked_at`, `unlinked_by`; boarding history still points at it; gone from the list; the card is refused at the reader | Local, 3 Dec | Pass (local) |
+| CARD-14 | After CARD-13 | New reading; link the same UID to bola; give ada another card | Both 201. Two rows for the UID (one inactive); the card now charges bola, not ada | Local, 3 Dec | Pass (local) |
+| CARD-15 | Card read 3 times | Two links of it to two accounts at the same moment | Exactly one 201 and one 409; one active owner | Local, 3 Dec | Pass (local) |
+| CARD-16 | Reading just started | A tap made 10 min **before** it, arriving now; a tap made now; a `CARD` record | The old one is not counted; the others are | Local, 3 Dec | Pass (local) |
+| CARD-17 | Reading open, a trip row started elsewhere | Tap a linked card | A boarding (charged), not counted | Local, 3 Dec | Pass (local) |
+| CARD-18 | | Extend; stop; tap, extend and link after the stop | 5 min from now; `enrol:ended` reason `stopped`; not counted, 409, 409 | Local, 3 Dec | Pass (local) |
+| CARD-19 | Reading past its time | Tap; `GET` it; start a new one | Not counted; reads as ended and the screen is told `expired`; a new reading starts | Local, 3 Dec | Pass (local) |
+| CARD-20 | No reading | A `CARD` record; `GET` a junk session id; `GET` as non-admin | Nothing counted; 404; 403 | Local, 3 Dec | Pass (local) |
+| CARD-21 | Dashboard, Fleet > Cards, fake unit | Start a reading; tap 3 times; reload; Link (search "ad"); tap again; Stop; Unlink | Live 1/3, 3/3 without a reload; the same reading and counts after a reload; the card shows in Linked cards with the account; the next tap shows "Linked to @ada"; Ended; unlink removes it, the row stays inactive; no page errors | Local, 3 Dec (headless Chromium) | Pass (local) |
+| CARD-22 | Real reader (firmware 11), flespi, deployed | Plan T5c: start reading, tap a new card 3 times about 2 s apart, link it to a test account, ride a trip, then unlink | 1/3 → 2/3 → 3/3 live; the card boards on the next trip; after unlink it is refused | | |
+| CARD-23 | Deployed on Render | Keep the Cards page open for 5+ minutes | The live feed stays up, or the page says "Reconnecting…" and keeps counting by polling | | |
+| CARD-24 | Phone-width screen | Open Fleet > Cards | Usable | | |
+
+## 33. Unit health and "online" (3 Dec 2026, plan step B5)
+
+Local means: the built backend on a throwaway Postgres (the migration applied to the pre-B5 schema), an in-process `aedes` MQTT broker, a throwaway script playing TapTrace units that publish `health` (QoS 0), an admin, a student, an admin whose database flag was cleared after login, an anonymous client, and headless Chromium on the dashboard. "Online" = heard from in the last 3 minutes, worked out when the API is asked.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| HLTH-01 | Pre-B5 schema | Run `2026-12-03_taptrace_health.sql` twice; run `schema.sql` on an empty database | No errors; `health` and `health_at` exist; the migrated and the fresh database have the same `taptrace_devices` columns | Local, 3 Dec | Pass (local) |
+| HLTH-02 | | Parse a full report; one with every field invalid; one with a mix of valid, invalid and unknown fields; `{"csq":0}`; non-JSON, an array, a string, `{}`; `rst` of 25 characters | Full report read; all-invalid gives nothing; only the valid fields kept (unknown ones dropped); partial accepted; the rest give nothing; long `rst` dropped | Local, 3 Dec | Pass (local) |
+| HLTH-03 | | `health` is a known topic; `config` and `cmd` still ignored by the bridge (`diag` joined in B6) | As written | Local, 3 Dec | Pass (local) |
+| HLTH-04 | Unit never seen before | It publishes `health` first | A `pending` row appears; the report is stored; `GET /admin/devices` returns `health`, `health_at`, `last_seen`, `online:true` | Local, 3 Dec | Pass (local) |
+| HLTH-05 | HLTH-04 | An admin socket, an anonymous one, a student's, and an admin-in-token-but-not-in-database socket are connected | Only the admin gets `device:health` (device id and code, report, times, `online`); the other three get nothing | Local, 3 Dec | Pass (local) |
+| HLTH-06 | | A second report with other fields | It replaces the first (fields the new one lacks are gone) | Local, 3 Dec | Pass (local) |
+| HLTH-07 | | Publish non-JSON, `{"csq":500}` and an oversize payload | Ignored: nothing stored, `health_at` unchanged, no event | Local, 3 Dec | Pass (local) |
+| HLTH-08 | | `last_seen` 2 min old; 4 min old; then a new report | Online; offline (the old report is kept); online again | Local, 3 Dec | Pass (local) |
+| HLTH-09 | Registered ready unit | `GET /admin/fleet` fresh and with `last_seen` 5 min old | Rows carry `online` and `health_at`; the offline unit is still listed | Local, 3 Dec | Pass (local) |
+| HLTH-10 | Unit with a health report that is offline | Start a card reading on it; then send a report and try again | 409 "…is offline…"; then 201 | Local, 3 Dec | Pass (local) |
+| HLTH-11 | Firmware 11 unit (never sent health) quiet for 1 hour | Start a card reading | 201 (it is not refused for being quiet) | Local, 3 Dec | Pass (local) |
+| HLTH-12 | Removed unit | It sends health | Stays `removed`; the report is stored | Local, 3 Dec | Pass (local) |
+| HLTH-13 | B1, B2, B3, B7, B8 | Re-run their scripts against the new build | All pass | Local, 3 Dec (B1 in no-key dev mode only) | Pass (local) |
+| HLTH-14 | Dashboard, Fleet, two ready units: one sends health, one is firmware 11 and quiet for 10 min | Open Fleet | Unit 1: "Online" and signal bars with CSQ, "Fix · 9 sats · HDOP 1.2", "590 checks / 10 s", restart reason, uptime. Unit 2: "No health reports" (not "Offline") and "No health report yet" | Local, 3 Dec (headless Chromium) | Pass (local) |
+| HLTH-15 | HLTH-14 | The unit publishes a worse report | The page shows it within 2.5 s (the socket, not the 5 s timer): CSQ 4, "No fix", "Stuck (0 checks)", brownouts, mode | Local, 3 Dec (headless Chromium) | Pass (local) |
+| HLTH-16 | HLTH-15 | The unit's last contact becomes 4 min old | "Offline" chip; "Offline since <time>. Commands can't reach it. If it has power and stays offline, it needs a workshop check (modem, SIM, data plan, antenna, power)."; the last figures stay | Local, 3 Dec (headless Chromium) | Pass (local) |
+| HLTH-17 | HLTH-16 | Control Room > Vehicles; then the unit reports again | The offline unit has an "Offline" chip, the firmware-11 unit has none; a new report clears it without a reload | Local, 3 Dec (headless Chromium) | Pass (local) |
+| HLTH-18 | Real reader, firmware 12 | Power it on, wait 2 min, then unplug its power | Online with real signal/GPS/NFC figures within a minute; Offline about 3 min after the unplug | | |
+| HLTH-19 | Deployed on Render | Keep Fleet open for 10 min | The live updates keep arriving (long-lived websocket through the proxy), or the 5 s polling keeps the page current | | |
+| HLTH-20 | Phone-width screen | Open Fleet | The health row is readable | | |
+
+## 34. Remote checks from the dashboard (3 Dec 2026, plan step B6)
+
+Local means: the built backend on a throwaway Postgres (the migration applied to the pre-B6 schema), an in-process `aedes` MQTT broker, a throwaway script playing a firmware-12 unit that records every `cmd` it receives and answers on `diag` as scripted, an admin, a student, an admin whose database flag was cleared after login, an anonymous client, and headless Chromium on the dashboard. Firmware 12 does not exist yet, so nothing here has met a real unit.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| RC-01 | Pre-B6 schema | Run `2026-12-03_device_commands.sql` twice; run `schema.sql` twice on an empty database | No errors; same columns, indexes and row-level security in both databases | Local, 3 Dec | Pass (local) |
+| RC-02 | | Parse diag lines: plain, `ok`, `done`, `err why`, bare `err`, `- ok`, no id, empty, control characters, 11-digit id, 400 characters | Control lines recognised only with an id; `- ok` is plain text; bad lines rejected; long line cut to 300 | Local, 3 Dec | Pass (local) |
+| RC-03 | | Send a command as anonymous / student / admin-only-in-token; unknown unit; junk id | 401 / 403 / 403 / 404 / 404 | Local, 3 Dec | Pass (local) |
+| RC-04 | Online registered unit | Send `rm`, `enrol`, `status;x`, nothing; `gps` with 3 or `"10"` minutes; `test` with 5 minutes | 422, 422, 422, 422; 422, 422; 400. Nothing sent | Local, 3 Dec | Pass (local) |
+| RC-05 | | Send to a pending unit and a removed unit | 409 both | Local, 3 Dec | Pass (local) |
+| RC-06 | Registered unit, last heard 4 min ago | Send `status` | 409 "offline"; no row saved; nothing published (never queued) | Local, 3 Dec | Pass (local) |
+| RC-07 | Online unit that answers `ok`, a line, `done` | Send `status` | 201 `sent`; the unit received exactly `<id> status`, not retained; the command goes running → done; the line is stored for that command; `last_seen` moves; the admin socket got `sent`, `running`, `done` and the line; the anonymous, student and demoted-admin sockets got nothing | Local, 3 Dec | Pass (local) |
+| RC-08 | | `gps` with 10 minutes; then `nfc`; then `status`; then `stop` | `gps` is received as `<id> gps 10` and is running; `nfc` 409; `status` 201 while it runs; `stop` answered `done` also finishes the `gps`; a new diagnostic is accepted after | Local, 3 Dec | Pass (local) |
+| RC-09 | Unit answers `<id> err trip running` | Send `retune` | `failed`; "retune failed: trip running" on the console; the slot is free again | Local, 3 Dec | Pass (local) |
+| RC-10 | Unit stays silent | Send `nfc` 5; move its time back 61 s; read the list | `expired` with a finish time; the admin socket was told; a new diagnostic is accepted | Local, 3 Dec | Pass (local) |
+| RC-11 | Running checks | A running `nfc` 5 at 9 min; a running `gps` 10 at 10 min 30 s; the same `gps` at 12 min with nobody asking | Expired; still running; expired by the 15 s timer on its own | Local, 3 Dec | Pass (local) |
+| RC-12 | Trip running on the unit's vehicle | Send `gps`, `nfc`, `test`, `retune`; send `status`; send `restart` answered `ok` | 409 ×4; 201; `restart` is done on its `ok` | Local, 3 Dec | Pass (local) |
+| RC-13 | A diagnostic running | Send `restart` (unit says `ok`) | The running diagnostic becomes `expired` (the unit lost its mode) | Local, 3 Dec | Pass (local) |
+| RC-14 | | Unit sends `- text`, `999999 text`, no id, a control character; then `<id> done` for an expired command; then diag from a pending and a removed unit | The first two are stored without a command (the second whole); the others dropped; the expired command stays expired; the pending and removed units' lines ignored | Local, 3 Dec | Pass (local) |
+| RC-15 | | `?since=<diag_id>`; no `since`; as a student / anonymous; 520 lines sent in a burst | Only newer, oldest first; the latest 200; 403 / 401; exactly 500 kept, the newest | Local, 3 Dec | Pass (local) |
+| RC-16 | | A second client subscribes to `cmd` after a command was sent | It receives nothing (not retained) | Local, 3 Dec | Pass (local) |
+| RC-17 | Broker stopped | Send `status` | 409 "broker is not reachable"; the command is saved as `failed`, not left `sent` | Local, 3 Dec | Pass (local) |
+| RC-18 | B1, B2, B3, B5, B7, B8 | Re-run their scripts against the new build | All pass (B5's topic check updated: `diag` is now a known topic) | Local, 3 Dec (B1 in no-key dev mode only) | Pass (local) |
+| RC-19 | Dashboard, Fleet, a firmware-12 fake unit and a firmware-11 one | Open Checks on the first; Check status; GPS check 10 min; Stop | Buttons on; the status line and "Done" appear; GPS shows Running and lines arrive live; while it runs the other diagnostics are off with a reason, Check status and Stop stay on; Stop ends it and the diagnostics come back | Local, 3 Dec (headless Chromium) | Pass (local) |
+| RC-20 | RC-19 | Restart then Cancel; Restart then confirm; the unit reports a trip running; the unit goes silent for 5 min | Cancel sends nothing; confirmed restart shows Done; diagnostics off with "only between trips"; every button off with the offline message | Local, 3 Dec (headless Chromium) | Pass (local) |
+| RC-21 | RC-19 | Open Checks on the firmware-11 unit | "…runs firmware 11, which doesn't listen for commands"; buttons off | Local, 3 Dec (headless Chromium) | Pass (local) |
+| RC-22 | Real reader, firmware 12, flespi | Plan T5b: Check status, GPS check, NFC check (tap a card), Retune, Test, Stop, Restart | Each answers within a few seconds; lines read sensibly; the lights and sounds match; the unit comes back online after the restart | | |
+| RC-23 | Real reader | Send a diagnostic while a trip is running | The button is off; if sent anyway the unit answers `err trip running` | | |
+| RC-24 | Deployed on Render | Keep a console open for 10 min with a GPS check running | Lines keep arriving (socket), or the 5 s polling keeps the console current | | |
+| RC-25 | Phone-width screen | Open Fleet > Checks | The buttons wrap and the console is readable | | |
+
+## 35. Operator console script (3 Dec 2026, plan step B4)
+
+Local means: `scripts/taptrace-console.sh` run against a local `aedes` broker (`MQTT_HOST=localhost MQTT_PORT=1884 MQTT_PROTOCOL=mqtt`, a made-up token), a throwaway script playing a firmware-12 unit that answers every `cmd` on `diag` and has a retained `config`, and the built backend on a throwaway Postgres with that unit registered.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| CON-01 | | Run with no unit code; with `Bad Code/#` | Usage message and exit 2; refused | Local, 3 Dec | Pass (local) |
+| CON-02 | | Run with no token available (empty input) | Exit 1, "The operator token is needed" | Local, 3 Dec | Pass (local) |
+| CON-03 | Nothing listening on the port | Run | "Could not subscribe" and exit 1 | Local, 3 Dec | Pass (local) |
+| CON-04 | Unit with a retained `config` | Start the console | Connects, prints `config {...}` first, then "Ready." | Local, 3 Dec | Pass (local) |
+| CON-05 | | Type `help` | The command list is printed | Local, 3 Dec | Pass (local) |
+| CON-06 | | Type `status` | `sent  <id> status` where the id has 9 digits and starts with 9; the unit received exactly `<id> status`; its `ok`, output line and `done` appear as `diag ...` lines | Local, 3 Dec | Pass (local) |
+| CON-07 | | Type `gps 5`, then `set loc 30`, then `stop`, `restart` | Sent as `<id+1> gps 5`, `<id+2> set loc 30`, `<id+3> stop`, `<id+4> restart` | Local, 3 Dec | Pass (local) |
+| CON-08 | | Type `rm -rf /`, `gps 0`, `gps 61`, `gps abc`, `status now`, `set loc 4`, `set loc 301`, `set speed 5`, `stop; reboot` | Each answered "Not a command I can send"; none reaches the unit | Local, 3 Dec | Pass (local) |
+| CON-09 | | Type `quit`; separately end the input (Ctrl-D) after `status` | Exit code 0; with Ctrl-D the late answer is still printed first. No `mqtt_sub` processes remain | Local, 3 Dec | Pass (local) |
+| CON-10 | Unit registered in the backend | After CON-06, read `device_diag` and `device_commands` | The unit's answers are stored as plain lines (the `9xxxxxxxx` id kept in the text, no command attached); no command rows exist | Local, 3 Dec | Pass (local) |
+| CON-11 | flespi, `movio-operator` token created | `scripts/taptrace-console.sh taptrace-01` from the laptop, token typed hidden | Connects over TLS; the unit's `config` is shown; a command reaches the unit (the unit logs it) and its answers come back | | |
+| CON-12 | Same token | Try to send as that token to another topic family (e.g. publish to `.../events`) | Refused by flespi (the token may only publish `cmd`) | | |
+
+## 36. Route lines and live-map experience (3 Dec 2026)
+
+Result column: "Phone" = engineer confirmed on the real phone; "Local" = automated test or throwaway database, no phone.
+
+| ID | Setup | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| RTL-01 | Old `routes` table without `path` | Run `2026-12-03_route_path.sql` twice | Both runs succeed; old routes have `path` NULL | Local, 3 Dec | Pass (local) |
+| RTL-02 | Backend, admin | Create/update a route with `path`; omit it; send `null`; send 1 point, a bad latitude, 501 points | Saved and returned; omitted keeps the line; `null` clears it; the bad ones are rejected; 500 accepted | Local, 3 Dec (model + validation; HTTP layer not curled) | Pass (local) |
+| RTL-03 | A running trip on a route | `GET /tracking/active` | Each trip has `route_id` | Local, 3 Dec (queries only) | Pass (local, HTTP not checked) |
+| RTL-04 | Dashboard, local backend | Routes → edit → Draw road line; add and drag handles onto the road; Save; reopen | Line follows the road and is still there after reopening | Engineer, 3 Dec | Pass (phone-less, real dashboard) |
+| RTL-05 | A route with a line | Drag pin A; reorder or remove a stop; Remove line + Save | Line end follows pin A; the line keeps visiting stops in order; cleared line shows "no road line drawn" | | |
+| RTL-06 | A running trip on a route with a line | Control Room → open the trip | Solid line on the map, vehicle moving along it | | |
+| RTL-07 | App, driver or transport_personnel account, running trip with a line | Open the live map; tap the vehicle | Faint line per running vehicle; bold line, A/B stop dots and "from → to" for the selected one | Local, 3 Dec (widget test) | Pass (local); phone blank |
+| RTL-08 | App, student account | Open the live map | No route line, and no `/routes` request | Local, 3 Dec (widget test, proven to fail with the gate open) | Pass (local); phone blank |
+| MAPUX-01 | App | Rotate the phone sideways | App stays portrait | Engineer, 3 Dec | Pass (phone) |
+| MAPUX-02 | App | Pinch out; twist; tap the top-right compass | Zooms out to the whole campus (min 14); compass resets north and framing | Engineer, 3 Dec (zoom 16 confirmed; 14 by widget test) | Pass (phone at 16; local at 14) |
+| MAPUX-03 | App, airplane mode on/off | Watch the top of the screen | "No internet connection" bar, then "Back online"; status-bar icons white while it shows | Engineer, 3 Dec | Pass (phone) |
+| MAPUX-04 | App, locate button, off campus | Tap locate, allow | Blue dot; "You're off campus · X from the campus premises" | Engineer, 3 Dec | Pass (phone, off-campus only) |
+| MAPUX-05 | App, 20 real vehicles on campus | Look at the map | Pins (20 px) readable and tappable without hitting neighbours; selected pin ringed in its state colour | Engineer accepted size and ring, 3 Dec (replay, 1 vehicle) | Partial: 20 vehicles not tried |
+| MAPUX-06 | App | Bus button → sheet; scroll; search a plate; tap "?" | Pinned header; lazy rows; search from 6 vehicles; nearest first once located; colour key shows ~6 s then hides | Engineer confirmed the sheet (before the lazy/search rewrite); rewrite: widget tests | Pass (local); phone after rewrite blank |
+| MAPUX-08 | App | Open the live map; open Profile > Legal & support > Map credits | A small "© OpenStreetMap contributors" line sits at the bottom-left of the map and opens the licence page when tapped; Map credits names OpenStreetMap, the ODbL and the copyright page; Privacy Policy has a "Map pictures" note | Local, 3 Dec (widget tests; the tap opening the browser not checked) | Pass (local); phone blank |
+| MAPUX-09 | App on a real phone, online | Open the live map and look around campus; close the app; turn airplane mode on; reopen the map | Areas already seen still show their tiles offline; new areas stay blank with the "Map tiles unavailable" notice; with signal back they load | | |
+| MAPUX-07 | App, replay along a route | Tap the vehicle; leave it; drag the map away and wait ~6 s | Camera follows steadily; drag pauses it; it eases back by itself; the centre button returns at once | Engineer accepted, 3 Dec ("make it work") | Pass (phone, smoothness not measured) |
+
+## 37. Dashboard simulator (3 Dec 2026, local testing only)
+
+The backend runs with `SIMULATOR_ENABLED=true`. "Local" = throwaway Postgres (+ Mosquitto for SIM-10) and headless Chromium, 3 Dec.
+
+| ID | Setup | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| SIM-01 | `trips` without `is_simulated` | Run `2026-12-03_simulated_trips.sql` twice; also a fresh `schema.sql` | Both succeed; column present, default false | Local, 3 Dec | Pass (local) |
+| SIM-02 | Simulator off (default) | Dashboard; `POST /admin/simulator/trips` | No Simulator entry in the sidebar; `GET /admin/simulator` says `enabled:false`; POSTs answer 404 | Local, 3 Dec (API only) | Pass (local) |
+| SIM-03 | Simulator on; units: registered + vehicle + driver, registered + vehicle without driver, registered without vehicle, pending | Open the unit list; start each; start the ready unit twice; speed 200 | List shows registered units only, the two broken ones disabled with the reason; each refused with a clear message; trip records the unit (trip detail shows it); unit's last seen unchanged | Local, 3 Dec | Pass (local) |
+| SIM-04 | Simulator on, route with a road line | Start at 60 km/h; wait 20 s | A position every 5 s along the line (4 steps = 0.33 km); vehicle moves on the Control Room map with a SIM tag and a "Simulated" chip | Local, 3 Dec | Pass (local) |
+| SIM-05 | Route with stops only (~157 m) | Start at 60 km/h; wait 30 s | Drives straight between stops, turns at the end and comes back | Local, 3 Dec | Pass (local) |
+| SIM-06 | Running simulation | `POST /admin/simulator/trips/:id/tap` | 404: the simulator has no taps (removed 3 Dec; taps are tested on the real reader, §28 and §30) | | |
+| SIM-07 | One real trip and two simulated ones with boardings | Analytics, Finance, Sustainability, old ridership report, website `/live` | Only the real trip and its ride counted; public map shows only the real vehicle | Local, 3 Dec | Pass (local) |
+| SIM-08 | Running simulation | End it on the Simulator page; end another from the Control Room | Trip completed, passengers alighted; the one ended elsewhere stops within 5 s | Local, 3 Dec | Pass (local) |
+| SIM-09 | Running simulation | Stop and restart the backend | At start-up the leftover simulated trip is ended (log line) | Local, 3 Dec | Pass (local) |
+| SIM-10 | Real reader path | Registered unit: TRIP_START, TAP, same TAP, unknown TAP, TRIP_END over MQTT | Same results as §30; the reader's trip is not flagged simulated | Earlier version passed locally 3 Dec (Mosquitto); re-run after the merge | |
+| SIM-11 | Engineer's local backend on the shared database | Run a simulated trip, watch it on the app | Vehicle moves on the app map (the app has no SIM label yet) | | |
+
+## 38. Fleet tabs and card owner by one tap (3 Dec 2026)
+
+| ID | Where | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| FLT-1 | Dashboard, Fleet | Open Fleet | Tabs TapTrace units (count of waiting units), Vehicles, Drivers; no Cards tab, no linked-cards list | Local, 3 Dec (headless Chromium, stub API) | Pass (local) |
+| FLT-2 | TapTrace units | Look at the list with a registered, a waiting, a removed and a registered-without-vehicle unit | All four listed, waiting first; chips Registered / Waiting for setup / Removed, Ready for trips, Needs a vehicle, Hardware changed; last active and firmware per row | Local, 3 Dec | Pass (local) |
+| FLT-3 | TapTrace units | Click a row; use the filter chips | Details: identity (first reached, registered, last active, system ID, SIM), hardware IDs, vehicle/driver/route, health; Removed shows only removed units | Local, 3 Dec | Pass (local) |
+| FLT-4 | A registered unit's Cards | Read cards; tap a linked card once | Owner's name, @username, linked when and by whom, Unlink | Local, 3 Dec (stub session) | Pass (local) |
+| FLT-5 | Same | Tap an unlinked card | "Not linked", n/3, "x more taps to link"; at 3/3 Link to an account | Local, 3 Dec (2/3 shown) | Partly (3/3 and Link not driven) |
+| FLT-6 | Same | Unlink a linked card (confirm) | Card shows "Not linked" on the next refresh; the account can be given another card | | |
+| FLT-7 | Same | Reload during a reading | The same unit's row opens with the reading and counts | Local, 3 Dec | Pass (local) |
+| FLT-8 | Fleet | Open an old link `/fleet?tab=cards` | Opens TapTrace units | Local, 3 Dec | Pass (local) |
+| FLT-9 | Vehicles | Look at the list; Add vehicle | Unit code or "No unit", "Needs a driver", usual route, status; filters; Add vehicle only on this tab | Local, 3 Dec | Pass (local) |
+| FLT-10 | Drivers | Look at the list; click a plate | Name/@username, email, vehicle, its unit, on a trip; the plate opens the vehicle form | Local, 3 Dec (list only) | Partly |
+| FLT-11 | Real backend + taptrace-01 + a real card | FLT-4 with firmware 11 | Owner shown after one physical tap | | |
+| FLT-12 | Phone-width screen | Open each tab and a unit's details | Usable | Local, 3 Dec (headless Chromium, 390 px, see §39) | Pass (emulated; a real phone is MOB-13) |
+
+## 39. Dashboard on a phone (3 Dec 2026)
+
+Phone layout = below the `lg` breakpoint (1024 px). From `lg` up nothing changed. Run so far: headless Chromium with touch emulation at 360, 390 and 430 px wide, a stub API and no map tiles (the container can't reach them). **Not run on a real phone.**
+
+| ID | Where | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| MOB-1 | Every page and tab (Control Room x4, trip detail, Fleet x3, Analytics x2, Sustainability, Settings x3) | Open at 360 / 390 / 430 px | No sideways page scroll; nothing cut off at the right edge | Local, 3 Dec (script) | Pass (emulated) |
+| MOB-2 | Any page | Look at the bottom of the screen | Bottom bar with Control Room, Fleet, Analytics, Sustainability, Settings; current one highlighted; red counts on Control Room (open complaints) and Settings (deletion requests). No hamburger | Local, 3 Dec | Pass (emulated) |
+| MOB-3 | Top bar | Look at it | Logo, Live/Reconnecting, "trips" and "aboard" counts, avatar; nothing clipped | Local, 3 Dec | Pass (emulated) |
+| MOB-4 | Avatar | Tap it | Bottom sheet: name, role, server status (refresh works), Close, Log out; Escape or tap outside closes it | Local, 3 Dec (log out itself not pressed) | Partly |
+| MOB-5 | Control Room | Open it | Map fills the page; the list is a sheet at half height with all four tabs visible; "all vehicles" button under the zoom buttons | Local, 3 Dec | Pass (emulated) |
+| MOB-6 | Sheet handle | Tap it three times | Half -> full -> peek (tabs only) -> half. While at peek the list can't be focused | Local, 3 Dec | Pass (emulated) |
+| MOB-7 | Sheet handle | Drag up, drag down, drag a few pixels | Follows the finger; settles on full / peek; a tiny drag returns to half | Local, 3 Dec (mouse as pointer) | Partly: a real finger and fast flicks not tried |
+| MOB-8 | Sheet | At peek, tap a tab; at full, tap a trip | Tab raises it to half; picking a trip lowers it to half and the map frames the vehicle above the sheet | Local, 3 Dec (framing seen with a stub trip) | Pass (emulated) |
+| MOB-9 | Routes > New route | Start a route; tap the map twice | Sheet drops to peek and says "Tap the map to place: Origin"; after both pins it returns to half; the form and buttons stay reachable | Local, 3 Dec | Pass (emulated) |
+| MOB-10 | Fleet > Vehicles, Drivers, Analytics tables | Look at the rows | Each row is a card (title, labelled values, Edit / Deactivate); no clipped columns | Local, 3 Dec | Pass (emulated) |
+| MOB-11 | Fleet > TapTrace units | Tap a unit | Card expands to the full details; Checks, Cards, Set up, Remove reachable | Local, 3 Dec (details opened, buttons not pressed) | Partly |
+| MOB-12 | Edit vehicle (any dialog) | Open it | Sheet anchored to the bottom edge, full width; Cancel / Save pinned below the scrolling fields; fields 16 px | Local, 3 Dec | Pass (emulated) |
+| MOB-13 | Real Android phone, deployed dashboard | Repeat MOB-2 to MOB-12 with a thumb; also rotate, open the keyboard in the route editor, pull down from the top of a list | Comfortable one-handed; no accidental page reload; the keyboard doesn't hide the buttons | | |
+| MOB-14 | Laptop (1280 px) | Compare every page with the earlier build | Same layout | Local, 3 Dec (pixel diff against the earlier build: only anti-aliasing noise, max 6/255) | Pass (local) |
+

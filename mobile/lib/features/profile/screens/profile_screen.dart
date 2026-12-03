@@ -201,6 +201,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               onTap: () =>
                                   _push(context, LegalContent.privacy()),
                             ),
+                            _LinkRow(
+                              icon: Icons.map_outlined,
+                              label: 'Map credits',
+                              onTap: () =>
+                                  _push(context, LegalContent.credits()),
+                            ),
                           ],
                         ),
                       ),

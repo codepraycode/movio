@@ -8,21 +8,39 @@ import { emitPassengerUpdate } from '../boarding/boarding.socket';
 import { recordLocationUpdate } from '../tracking/tracking.service';
 import { emitLocationUpdate } from '../tracking/tracking.socket';
 import { findActiveTripRowById } from '../tracking/tracking.model';
-import { findActiveTripByVehicle, insertTrip, endTrip } from '../trips/trips.model';
+import {
+    findActiveTripByVehicle,
+    findTripByVehicleAt,
+    insertTrip,
+    endTrip,
+} from '../trips/trips.model';
 import { emitTripStarted, emitTripEnded } from '../trips/trips.socket';
 import { findVehicleWithDriverById } from '../vehicles/vehicles.model';
-import { findDeviceByCode, touchLastSeen } from './devices.model';
-import { recordStatus } from './devices.service';
+import {
+    findConfigSource,
+    findDeviceByCode,
+    findRegisteredDeviceCodeByVehicle,
+    saveHealth,
+    touchLastSeen,
+} from './devices.model';
+import { recordStatus, toView } from './devices.service';
+import { isOnline } from './online';
+import { describeMissing } from './readiness';
+import { endSessionOfDevice, recordEnrolTap } from '../cards/cards.service';
+import { emitDeviceHealth } from './devices.socket';
+import { recordDiag } from './commands.service';
 import { noteBridgeMessage, setBridgeState } from './bridge-status';
 import { getRepeatTapMs } from '../settings/settings.service';
 import {
     MAX_PAYLOAD_BYTES,
+    buildConfig,
+    parseHealth,
     parseRecord,
     parseStatus,
     parseTopic,
+    recordTime,
     type ReaderRecord,
 } from './bridge.types';
-import type { DeviceStatus } from '../../types';
 
 /**
  * TapTrace -> backend bridge (CLAUDE.md §9).
@@ -34,7 +52,10 @@ import type { DeviceStatus } from '../../types';
  *
  * Registration: a unit's first message adds it as 'pending'. Its records count only
  * after an admin registers it (Dashboard > TapTrace Units). The backend publishes
- * where the unit stands to .../reply (firmware 11 doesn't listen to that yet).
+ * where the unit stands to .../config, RETAINED, so the unit gets it on every connect
+ * even if the change happened while it was offline (firmware 11 doesn't listen yet).
+ * Our own config/cmd/diag traffic comes back on the same wildcard subscription and is
+ * ignored: parseTopic only accepts a unit's own topics (status, events, health, diag).
  *
  * The reader is deliberately naive: it reports every physical tap. Everything a tap
  * MEANS is decided here:
@@ -51,27 +72,60 @@ const TOPIC_FILTER = 'movio/taptrace/+/+';
 // A second tap of the same card on the same trip within the repeat-tap window is the
 // same tap (the reader re-sends a card left on the lid, and people tap twice by habit).
 // Without this, authenticateBoarding() would toggle the student straight back off.
-const lastTapAt = new Map<string, number>(); // key: trip_id + uid
-// What the reader is told. 'pending' reads better to a person as "waiting".
-const REPLY_FOR: Record<DeviceStatus, 'waiting' | 'registered' | 'removed'> = {
-    pending: 'waiting',
-    registered: 'registered',
-    removed: 'removed',
-};
+const lastTapAt = new Map<string, number>(); // key: trip_id + uid; value: the tap's record time (ms)
 
+// A location older than this is saved but not pushed to live maps.
+const LIVE_LOCATION_MS = 60_000;
 let client: MqttClient | undefined;
 // Messages are handled one at a time, in arrival order, so a TRIP_START is always
 // processed before the TAP records that follow it.
 let chain: Promise<void> = Promise.resolve();
 
-/** Tells a unit where it stands. `id` repeats the id of the message being answered. */
-export function notifyUnit(deviceCode: string, status: DeviceStatus, id?: string): void {
-    // With the bridge off there is nobody to tell.
-    client?.publish(
-        `movio/taptrace/${deviceCode}/reply`,
-        JSON.stringify({ id, result: REPLY_FOR[status] }),
-        { qos: 1 }
-    );
+/**
+ * Tells a unit where it stands: publishes its `config`, retained, QoS 1. Call it after
+ * anything that changes the answer: a status message, register / edit / remove, and a
+ * change to its vehicle (driver assigned, plate changed, vehicle deactivated).
+ * Never throws: a broker problem must not fail the admin's request.
+ */
+export async function publishConfig(deviceCode: string): Promise<void> {
+    if (!client) return; // bridge off: nobody to tell
+    try {
+        const source = await findConfigSource(deviceCode);
+        if (!source) return;
+        client.publish(`movio/taptrace/${deviceCode}/config`, JSON.stringify(buildConfig(source)), {
+            qos: 1,
+            retain: true,
+        });
+    } catch (err) {
+        logger.error(`TapTrace ${deviceCode}: config not published: ${(err as Error).message}`);
+    }
+}
+
+/**
+ * Sends a remote check to a unit on .../cmd (QoS 1, NOT retained: a command must never be
+ * replayed to a unit that connects later). Rejects when the broker connection is down, so a
+ * command is never left waiting in the client for a reconnect.
+ */
+export function publishCommand(deviceCode: string, text: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+        if (!client?.connected) {
+            reject(new Error('the MQTT bridge is not connected'));
+            return;
+        }
+        client.publish(`movio/taptrace/${deviceCode}/cmd`, text, { qos: 1, retain: false }, (err) =>
+            err ? reject(err) : resolve()
+        );
+    });
+}
+
+/** The unit fitted to this vehicle (if any) hears about a change to the vehicle. */
+export async function publishConfigForVehicle(vehicleId: string): Promise<void> {
+    try {
+        const code = await findRegisteredDeviceCodeByVehicle(vehicleId);
+        if (code) await publishConfig(code);
+    } catch (err) {
+        logger.error(`TapTrace config for vehicle ${vehicleId} not published: ${(err as Error).message}`);
+    }
 }
 
 /**
@@ -115,7 +169,7 @@ export function startTaptraceBridge(io: Server): void {
     client.on('close', () => setBridgeState('disconnected'));
 
     client.on('message', (topic, payload) => {
-        if (parseTopic(topic)) noteBridgeMessage(); // from a unit, not our own reply
+        if (parseTopic(topic)) noteBridgeMessage(); // from a unit, not our own config
         chain = chain
             .then(() => handleMessage(io, topic, payload))
             .catch((err) => {
@@ -133,7 +187,8 @@ export function stopTaptraceBridge(): Promise<void> {
 }
 
 async function handleMessage(io: Server, topic: string, payload: Buffer): Promise<void> {
-    // Not a reader's topic (our own replies arrive here too): nothing to do.
+    // Not a reader's topic (our own config, an operator's cmd, diag lines arrive here
+    // too): nothing to do.
     const source = parseTopic(topic);
     if (!source) return;
     const { deviceCode, kind } = source;
@@ -150,8 +205,18 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
             logger.warn(`TapTrace ${deviceCode}: unreadable status "${text}"`);
             return;
         }
-        const unit = await recordStatus(deviceCode, message.report); // also updates last_seen
-        notifyUnit(deviceCode, unit.status, message.id);
+        await recordStatus(deviceCode, message.report); // also updates last_seen
+        await publishConfig(deviceCode);
+        return;
+    }
+
+    if (kind === 'health') {
+        await handleHealth(io, deviceCode, text);
+        return;
+    }
+
+    if (kind === 'diag') {
+        await recordDiag(io, deviceCode, text);
         return;
     }
 
@@ -162,15 +227,40 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
     }
 
     // A unit whose status report got lost still "reaches home" with its first record.
-    const device = (await findDeviceByCode(deviceCode)) ?? (await recordStatus(deviceCode, {}));
+    let device = await findDeviceByCode(deviceCode);
+    if (!device) {
+        device = await recordStatus(deviceCode, {});
+        await publishConfig(deviceCode); // tell it it is waiting
+    }
     const deviceId = device.device_id;
     await touchLastSeen(deviceId);
     if (device.status !== 'registered') {
         logger.warn(
-            `TapTrace ${deviceCode}: ${REPLY_FOR[device.status]}, not registered - record ignored`
+            `TapTrace ${deviceCode}: ${device.status}, not registered - record ignored`
         );
         return;
     }
+
+    // When the record was MADE. A record that waited in the reader's queue (no signal)
+    // keeps its own time; without a sane reader time it gets the server's time.
+    const at = recordTime(record.ts);
+    if (record.ts > 0 && !at) {
+        logger.warn(`TapTrace ${deviceCode}: reader time ${record.ts} is not credible - using server time`);
+    }
+
+    // A unit that an admin is reading cards on (Dashboard > Cards) counts its taps for
+    // that screen instead of treating them as boardings. This needs no vehicle.
+    if (record.event === 'TAP' || record.event === 'CARD') {
+        const counted = await recordEnrolTap(
+            io,
+            { device_id: deviceId, device_code: deviceCode, vehicle_id: device.vehicle_id },
+            record.event,
+            record.uid,
+            at
+        );
+        if (counted) return;
+    }
+
     if (!device.vehicle_id) {
         logger.warn(
             `TapTrace ${deviceCode}: not assigned to a vehicle (Dashboard > Fleet) - record ignored`
@@ -179,15 +269,16 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
     }
 
     logger.info(`TapTrace ${deviceCode}: ${text}`);
-    const activeTrip = await findActiveTripByVehicle(device.vehicle_id);
 
     switch (record.event) {
         case 'TRIP_START': {
-            if (activeTrip) return; // already running (e.g. a repeated record) - nothing to do
+            if (await findActiveTripByVehicle(device.vehicle_id)) return; // already running (e.g. a repeated record)
+            // Trips need a READY unit: registered, on an active vehicle with a driver.
+            const { ready, missing } = toView(device);
             const vehicle = await findVehicleWithDriverById(device.vehicle_id);
-            if (!vehicle?.assigned_driver_id) {
+            if (!ready || !vehicle?.assigned_driver_id) {
                 logger.warn(
-                    `TapTrace ${deviceCode}: vehicle has no assigned driver (Dashboard > Fleet) - trip not started`
+                    `TapTrace ${deviceCode}: needs ${describeMissing(missing)} (Dashboard > Fleet) - trip not started`
                 );
                 return;
             }
@@ -195,53 +286,101 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
                 vehicle.assigned_driver_id,
                 device.vehicle_id,
                 vehicle.default_route_id,
-                deviceId
+                deviceId,
+                at
             );
             const row = await findActiveTripRowById(trip.trip_id);
             if (row) emitTripStarted(io, row);
             logger.info(`TapTrace ${deviceCode}: trip ${trip.trip_id} started`);
+            // Reading cards and carrying passengers don't mix: the trip ends the reading.
+            await endSessionOfDevice(io, deviceId, 'trip_started');
             return;
         }
 
         case 'TRIP_END': {
+            const activeTrip = await findActiveTripByVehicle(device.vehicle_id);
             if (!activeTrip) return;
-            await endTrip(activeTrip.trip_id);
+            await endTrip(activeTrip.trip_id, at);
             emitTripEnded(io, activeTrip.trip_id);
             logger.info(`TapTrace ${deviceCode}: trip ${activeTrip.trip_id} ended`);
             return;
         }
 
         case 'LOCATION': {
-            if (!activeTrip || record.lat === null || record.lng === null) return;
-            const update = await recordLocationUpdate(activeTrip.trip_id, record.lat, record.lng);
-            emitLocationUpdate(io, update);
+            if (record.lat === null || record.lng === null) return;
+            const trip = await findTripByVehicleAt(device.vehicle_id, at);
+            if (!trip) return;
+            const update = await recordLocationUpdate(trip.trip_id, record.lat, record.lng, at);
+            // Stored always, but only drawn live when fresh: a burst of old positions
+            // after a gap in coverage would make the map flicker through the past.
+            if (!at || Date.now() - at.getTime() < LIVE_LOCATION_MS) emitLocationUpdate(io, update);
+            return;
+        }
+
+        case 'CARD': {
+            // Only sent while reading cards; with no session open there is nothing to count.
+            logger.info(`TapTrace ${deviceCode}: card ${record.uid} outside a card-reading session - ignored`);
             return;
         }
 
         case 'TAP': {
-            await handleTap(io, deviceCode, activeTrip?.trip_id, record);
+            // Charged to the trip that was running when the card was tapped.
+            const trip = await findTripByVehicleAt(device.vehicle_id, at);
+            await handleTap(io, deviceCode, trip?.trip_id, record, at);
             return;
         }
     }
+}
+
+/**
+ * A unit's periodic health report. Stored for any unit we know (a waiting unit's health
+ * tells an admin it is alive and working); an unknown unit is added as pending first,
+ * the same as for a record. The admins' screens are told straight away.
+ */
+async function handleHealth(io: Server, deviceCode: string, text: string): Promise<void> {
+    const health = parseHealth(text);
+    if (!health) {
+        logger.warn(`TapTrace ${deviceCode}: unreadable health "${text}"`);
+        return;
+    }
+    let device = await findDeviceByCode(deviceCode);
+    if (!device) {
+        device = await recordStatus(deviceCode, {});
+        await publishConfig(deviceCode); // tell it it is waiting
+    }
+    await saveHealth(device.device_id, health);
+    const now = new Date();
+    emitDeviceHealth(io, {
+        device_id: device.device_id,
+        device_code: deviceCode,
+        health,
+        health_at: now,
+        last_seen: now,
+        online: isOnline(now),
+    });
 }
 
 async function handleTap(
     io: Server,
     deviceCode: string,
     tripId: string | undefined,
-    record: ReaderRecord
+    record: ReaderRecord,
+    at: Date | undefined
 ) {
     if (!tripId) {
         // Every boarding belongs to a trip. The tap is logged, not charged.
-        logger.info(`TapTrace ${deviceCode}: tap ${record.uid} with no active trip - not charged`);
+        logger.info(`TapTrace ${deviceCode}: tap ${record.uid} with no trip running at that time - not charged`);
         return;
     }
 
     const key = `${tripId}:${record.uid}`;
     const repeatMs = await getRepeatTapMs();
-    const now = Date.now();
+    // Record times, not arrival times: two taps that waited in the reader's queue and
+    // arrive together are still 10 s apart, and a long gap in coverage doesn't make a
+    // quick re-tap look like a new one.
+    const now = at?.getTime() ?? Date.now();
     const last = lastTapAt.get(key);
-    if (last !== undefined && now - last < repeatMs) {
+    if (last !== undefined && Math.abs(now - last) < repeatMs) {
         logger.info(
             `TapTrace ${deviceCode}: repeat tap ${record.uid} within ${repeatMs / 1000} s - ignored`
         );
@@ -253,14 +392,14 @@ async function handleTap(
         record.uid,
         tripId,
         record.lat ?? undefined,
-        record.lng ?? undefined
+        record.lng ?? undefined,
+        at
     );
     if (result.success && result.action) {
         emitPassengerUpdate(io, {
             trip_id: tripId,
             passenger_count: await countOnboard(tripId),
             action: result.action,
-            student_name: result.student_name,
         });
         logger.info(
             `TapTrace ${deviceCode}: ${record.uid} -> ${result.action} (${result.student_name})`

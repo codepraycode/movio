@@ -4,13 +4,14 @@ import type { LocationUpdateRow, ActiveTripRow, PublicActiveTripRow } from './tr
 export async function insertLocationUpdate(
     tripId: string,
     latitude: number,
-    longitude: number
+    longitude: number,
+    at?: Date // when the reader took the reading; default: now
 ): Promise<LocationUpdateRow> {
     const result = await query<LocationUpdateRow>(
-        `INSERT INTO location_updates (trip_id, latitude, longitude)
-         VALUES ($1, $2, $3)
+        `INSERT INTO location_updates (trip_id, latitude, longitude, recorded_at)
+         VALUES ($1, $2, $3, COALESCE($4::timestamptz, now()))
          RETURNING update_id, trip_id, latitude, longitude, recorded_at`,
-        [tripId, latitude, longitude]
+        [tripId, latitude, longitude, at ?? null]
     );
     return result.rows[0];
 }
@@ -19,9 +20,9 @@ export async function insertLocationUpdate(
 // boardings - the ridership report is what counts total boardings.
 const ACTIVE_TRIP_SELECT = `
     SELECT
-        t.trip_id, t.status, t.start_time,
+        t.trip_id, t.status, t.start_time, t.is_simulated,
         v.plate_number, v.vehicle_type, v.capacity,
-        r.route_name,
+        t.route_id, r.route_name,
         COALESCE(u.full_name, u.username) AS driver_name,
         (
             SELECT COUNT(*)::int
@@ -57,7 +58,7 @@ const PUBLIC_ACTIVE_TRIP_SELECT = `
     SELECT
         t.trip_id, t.status, t.start_time,
         v.plate_number, v.vehicle_type, v.capacity,
-        r.route_name,
+        t.route_id, r.route_name,
         (
             SELECT COUNT(*)::int
             FROM boarding_events be
@@ -74,7 +75,8 @@ const PUBLIC_ACTIVE_TRIP_SELECT = `
         ORDER BY recorded_at DESC
         LIMIT 1
     ) lu ON true
-    WHERE t.status = 'active'
+    -- Simulated trips (dashboard simulator) never reach the public website.
+    WHERE t.status = 'active' AND NOT t.is_simulated
 `;
 
 export async function findPublicActiveTrips(): Promise<PublicActiveTripRow[]> {

@@ -1,4 +1,4 @@
-import { BarChart3, Bus, Leaf, Map, Settings, type LucideIcon } from 'lucide-react'
+import { BarChart3, Bus, FlaskConical, Leaf, Map, Settings, type LucideIcon } from 'lucide-react'
 
 export interface NavItem {
     label: string
@@ -15,3 +15,10 @@ export const NAV_ITEMS: NavItem[] = [
     { label: 'Sustainability', to: '/sustainability', icon: Leaf },
     { label: 'Settings', to: '/settings', icon: Settings, badge: 'deletionRequests' },
 ]
+
+// Shown only when the backend has SIMULATOR_ENABLED=true (local testing, never deployed).
+export const SIMULATOR_NAV_ITEM: NavItem = {
+    label: 'Simulator',
+    to: '/simulator',
+    icon: FlaskConical,
+}

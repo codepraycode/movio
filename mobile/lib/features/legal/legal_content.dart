@@ -12,7 +12,7 @@ class LegalContent {
   LegalContent._();
 
   /// Bump this whenever the wording changes, and mention the change in-app.
-  static const String lastUpdated = '6 July 2026';
+  static const String lastUpdated = '3 December 2026';
 
   static DocumentScreen terms() => const DocumentScreen(
         title: 'Terms of Service',
@@ -68,6 +68,25 @@ class LegalContent {
         ],
       );
 
+  /// Where the app credits the data it is built on. The live map also carries a
+  /// small "© OpenStreetMap contributors" line that opens the same licence page.
+  static DocumentScreen credits() => const DocumentScreen(
+        title: 'Map credits',
+        lastUpdated: lastUpdated,
+        intro:
+            'MovIO\'s maps are drawn from open data. Thank you to the people '
+            'who map the world and keep it free to use.',
+        sections: [
+          DocSection('Map data', [
+            '© OpenStreetMap contributors. The map data is available under the '
+                'Open Database Licence (ODbL).',
+            'The map pictures (tiles) are provided by the OpenStreetMap '
+                'servers. Licence and credit details: '
+                'openstreetmap.org/copyright',
+          ]),
+        ],
+      );
+
   static DocumentScreen privacy() => const DocumentScreen(
         title: 'Privacy Policy',
         lastUpdated: lastUpdated,
@@ -92,6 +111,13 @@ class LegalContent {
             'If you allow location access, your device location is used to show '
                 'where you are on the live campus map. This is used on your '
                 'device to position the map and is not tracked in the background.',
+          ]),
+          DocSection('Map pictures', [
+            'The map is drawn from pictures downloaded from OpenStreetMap’s '
+                'servers. Like any website or app that loads content from a '
+                'server, they can see your phone’s internet address and which '
+                'part of the map you are viewing. MovIO sends them no account '
+                'details.',
           ]),
           DocSection('How your information is used', [
             'To authenticate you, run boarding and the Transit Credit wallet, '

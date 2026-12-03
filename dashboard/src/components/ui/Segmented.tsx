@@ -30,7 +30,7 @@ export function Segmented<T extends string>({
                         aria-pressed={selected}
                         onClick={() => onChange(option.value)}
                         className={cn(
-                            'inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors',
+                            'inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors lg:h-8',
                             selected
                                 ? 'bg-primary-container text-on-primary-container border-transparent'
                                 : 'border-outline-variant text-on-surface-variant hover:bg-surface-low'

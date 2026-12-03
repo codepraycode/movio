@@ -10,6 +10,8 @@ import { pool } from './config/db';
 import { corsOrigin } from './config/security.config';
 import { syncSuperAdmin } from './features/admins/admins.service';
 import { startTaptraceBridge, stopTaptraceBridge } from './features/taptrace/bridge';
+import { endOrphanedSimulations, stopAllSimulations } from './features/simulator/simulator.service';
+import { startCommandExpiry } from './features/taptrace/commands.service';
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -19,6 +21,7 @@ const io = new Server(server, {
 app.set('io', io);
 initSocketManager(io);
 startTaptraceBridge(io); // TapTrace readers over MQTT (off when MQTT_BROKER_URL is empty)
+startCommandExpiry(io); // remote checks nobody answered become 'expired'
 
 server.listen(env.PORT, () => {
     const localhost = `http://localhost:${env.PORT}`;
@@ -40,6 +43,12 @@ server.listen(env.PORT, () => {
     syncSuperAdmin()
         .then((outcome) => outcome && logger.info(outcome))
         .catch((err: Error) => logger.error('Super admin not set up: %s', err.message));
+
+    if (env.SIMULATOR_ENABLED) {
+        endOrphanedSimulations()
+            .then((n) => n && logger.info(`Simulator: ended ${n} simulated trip(s) left by the last run`))
+            .catch((err: Error) => logger.error('Simulator clean-up failed: %s', err.message));
+    }
 });
 
 // Render sends SIGTERM before replacing the instance on every deploy (and when a
@@ -52,6 +61,7 @@ function shutdown(signal: string) {
     logger.info(`${signal} received - shutting down gracefully`);
     io.close();
     void stopTaptraceBridge();
+    stopAllSimulations();
     server.close(() => {
         pool.end().finally(() => process.exit(0));
     });

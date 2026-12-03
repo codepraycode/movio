@@ -26,7 +26,7 @@ export class SetTripRouteDto {
 }
 
 export interface TripMonitorRow
-    extends Pick<Trip, 'trip_id' | 'status' | 'start_time' | 'end_time' | 'route_id'>,
+    extends Pick<Trip, 'trip_id' | 'status' | 'start_time' | 'end_time' | 'route_id' | 'is_simulated'>,
         Pick<Vehicle, 'plate_number' | 'vehicle_type' | 'capacity'> {
     route_name: Route['route_name'] | null;
     origin_name: string | null;
@@ -44,6 +44,7 @@ export interface TripDetailRow {
     route_id: string | null;
     route_name: string | null;
     route_stops: RouteStop[] | null;
+    is_simulated: boolean;
 }
 
 export interface TripPassenger {

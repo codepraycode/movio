@@ -7,6 +7,7 @@ import Fleet from './pages/Fleet'
 import Analytics from './pages/Analytics'
 import Sustainability from './pages/Sustainability'
 import Settings from './pages/Settings'
+import Simulator from './pages/Simulator'
 
 // Addresses from before the screens were combined into modules, kept for bookmarks.
 const MOVED: [from: string, to: string][] = [
@@ -31,6 +32,7 @@ function App() {
                     <Route path="/analytics" element={<Analytics />} />
                     <Route path="/sustainability" element={<Sustainability />} />
                     <Route path="/settings" element={<Settings />} />
+                    <Route path="/simulator" element={<Simulator />} />
                     {MOVED.map(([from, to]) => (
                         <Route key={from} path={from} element={<Navigate to={to} replace />} />
                     ))}

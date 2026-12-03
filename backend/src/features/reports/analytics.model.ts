@@ -1,6 +1,9 @@
 import { query } from '../../config/db';
 import type { ComplaintStatus, CreditTransactionType } from '../../types';
 
+// Boardings on simulated trips (dashboard simulator) are left out of every report.
+const REAL_TRIP = `trip_id IN (SELECT trip_id FROM trips WHERE NOT is_simulated)`;
+
 export interface BoardingBucket {
     day: string;
     hour: number;
@@ -14,7 +17,7 @@ export async function boardingBuckets(since: Date): Promise<BoardingBucket[]> {
                 EXTRACT(HOUR FROM boarded_at AT TIME ZONE 'Africa/Lagos')::int AS hour,
                 COUNT(*)::int AS boardings
          FROM boarding_events
-         WHERE boarded_at >= $1
+         WHERE boarded_at >= $1 AND ${REAL_TRIP}
          GROUP BY 1, 2`,
         [since]
     );
@@ -24,7 +27,7 @@ export async function boardingBuckets(since: Date): Promise<BoardingBucket[]> {
 export async function countRiders(since: Date): Promise<number> {
     const result = await query<{ riders: number }>(
         `SELECT COUNT(DISTINCT student_id)::int AS riders
-         FROM boarding_events WHERE boarded_at >= $1`,
+         FROM boarding_events WHERE boarded_at >= $1 AND ${REAL_TRIP}`,
         [since]
     );
     return result.rows[0].riders;
@@ -73,8 +76,11 @@ export async function moneyBuckets(since: Date, fareNaira: number): Promise<Mone
                 SUM(amount)::int AS credits,
                 SUM(COALESCE(value_naira, amount * $2::int))::int AS naira,
                 COUNT(*) FILTER (WHERE value_naira IS NULL)::int AS valued_at_todays_fare
-         FROM credit_transactions
+         FROM credit_transactions ct
          WHERE created_at >= $1
+           -- a boarding charge stores its trip id in reference: skip simulated trips
+           AND NOT EXISTS (SELECT 1 FROM trips t
+                           WHERE t.trip_id::text = ct.reference AND t.is_simulated)
          GROUP BY 1, 2`,
         [since, fareNaira]
     );
@@ -96,7 +102,7 @@ export async function revenueByRoute(since: Date, fareNaira: number): Promise<Ro
          FROM credit_transactions ct
          JOIN trips t ON t.trip_id::text = ct.reference
          LEFT JOIN routes r ON r.route_id = t.route_id
-         WHERE ct.type = 'boarding_deduction' AND ct.created_at >= $1
+         WHERE ct.type = 'boarding_deduction' AND ct.created_at >= $1 AND NOT t.is_simulated
          GROUP BY 1
          ORDER BY value_naira DESC`,
         [since, fareNaira]

@@ -71,6 +71,14 @@ Supabase → SQL Editor.
 
 When a reset ships with new code (a changed schema), do steps 2–4 and push straight away: between the two, the deployed backend doesn't match the database. Then check the Render deploy succeeded, let Vercel rebuild, and install a new APK (`mobile/release.sh`).
 
+**Existing database, simulated trips (3 Dec 2026):** run `backend/db/migrations/2026-12-03_simulated_trips.sql` **before** pushing the backend that needs it (every report query reads `trips.is_simulated`). It adds one column with a default, so the backend that is live keeps working; safe to run twice. **Never set `SIMULATOR_ENABLED` on Render**: the Simulator is for a local backend only.
+
+**Existing database, remote checks (3 Dec 2026):** run `backend/db/migrations/2026-12-03_device_commands.sql` in the Supabase SQL Editor **before** pushing the code that needs it. It adds two tables (`device_commands`, `device_diag`); the old backend keeps working. Safe to run twice. The flespi tokens must also allow `cmd` (backend publishes) and `diag` (units publish), as in CLAUDE.md §9.5.
+
+**Existing database, unit health (3 Dec 2026):** run `backend/db/migrations/2026-12-03_taptrace_health.sql` in the Supabase SQL Editor **before** pushing the code that needs it. It adds two nullable columns to `taptrace_devices` (the latest `health` report and when it came) and is safe to run twice; the old backend keeps working.
+
+**Existing database, card enrolment (3 Dec 2026):** run `backend/db/migrations/2026-12-03_card_enrolment.sql` in the Supabase SQL Editor **before** pushing the code that needs it. It replaces the one-row-per-card rule with "one active row per card UID and one active card per account" (so unlinking can keep history), adds the history columns and the two reading-session tables. Safe to run twice. If its last statement fails, an account has two active cards: the file's header shows the query to find them.
+
 **Existing database, admin modules (1 Dec 2026):** run `backend/db/migrations/2026-12-01_admin_modules.sql` in the Supabase SQL Editor **before** pushing the code that needs it. It only adds columns and a table (the old backend keeps working) and is safe to run twice. `FARE_NAIRA` is now only the fallback: a fare set under Dashboard > Settings overrides it, and changing settings needs `SUPER_ADMIN_*` set. The website asks the backend for the fare (`GET /api/v1/wallet/fare`), so the backend must be live before the new website is.
 
 ### 4.3 Create the backend on Render
@@ -82,6 +90,7 @@ When a reset ships with new code (a changed schema), do steps 2–4 and push str
    | `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | Your email and a long password of its own (§4.8) |
    | `CORS_ORIGINS` | Leave empty for now. Fill it in at 4.5, once the Vercel URLs exist |
    | `PAYSTACK_SECRET_KEY` / `PAYSTACK_PUBLIC_KEY` | Your test keys (`sk_test_…` / `pk_test_…`) |
+   | `DEVICE_API_KEY` | Optional. Leave it unset and the two HTTP device endpoints (`/boarding/authenticate`, `/tracking/update`) refuse every request, which is what you want: the real reader uses MQTT. Set a long random value only if something must call them, and send it as the `x-device-key` header |
    | `MQTT_BROKER_URL` / `MQTT_USERNAME` / `MQTT_PASSWORD` | `mqtts://mqtt.flespi.io:8883`, the backend's flespi token, and an empty password. Without them no TapTrace unit can reach the backend. Set them here only, not also on a laptop: the bridge allows one connection |
 
    `JWT_SECRET` is generated automatically.
@@ -91,6 +100,17 @@ When a reset ships with new code (a changed schema), do steps 2–4 and push str
    curl https://<backend>/health
    # expect {"service":"movio-backend","status":"ok",...,"database":{"status":"ok",...}}
    ```
+
+**flespi token rules (changed 2 Dec 2026, before the backend with the `config` topic goes live).** In flespi → Tokens (type ACL; everything not listed is denied), edit the two tokens, keeping their TTL:
+
+| Token | Publish | Subscribe |
+| --- | --- | --- |
+| `movio-backend` | `movio/taptrace/+/config`, `movio/taptrace/+/cmd` | `movio/taptrace/+/+` |
+| `taptrace-01` (one per reader, `<code>` = its `device_code`) | `movio/taptrace/<code>/events`, `/status`, `/health`, `/diag` | `movio/taptrace/<code>/config`, `/cmd` |
+
+The old rules used a `reply` topic, which no longer exists. Today only `config` is used; `cmd`, `health` and `diag` are for the next steps. Check with `scripts/mqtt-check.sh`.
+
+**Note:** `DEVICE_API_KEY` was added on 2 Dec 2026, after the first Blueprint. Nothing breaks if you leave it unset (the endpoints stay closed in production); Render shows it as a new, empty variable.
 
 **Note:** Render asks for `sync: false` values only when the Blueprint is first created. A secret added to `render.yaml` later must also be entered by hand in Render → movio-backend → **Environment**.
 
@@ -165,7 +185,7 @@ yarn admin sync     # apply SUPER_ADMIN_* now, without restarting a server
 | Change an env var | Render → Environment → edit → Save (restarts the service; no rebuild) |
 | Redeploy without a code change | Render → **Manual Deploy → Deploy latest commit** |
 | Roll back | **Preferred:** `git revert <bad-commit> && git push`. It goes through CI like any change and history stays true. **Emergency:** Render → Events → an earlier deploy → **Rollback**, then fix forward with a revert, and check that Auto-Deploy is still enabled in Settings. |
-| Change the schema | Edit `backend/db/schema.sql` (it creates a fresh database). For a live database with data worth keeping, also write an idempotent `ALTER` script and run it in the Supabase SQL Editor **before** pushing code that needs it. Scripts are in `backend/db/migrations/` (latest: `2026-12-01_taptrace_registration.sql`). |
+| Change the schema | Edit `backend/db/schema.sql` (it creates a fresh database). For a live database with data worth keeping, also write an idempotent `ALTER` script and run it in the Supabase SQL Editor **before** pushing code that needs it. Scripts are in `backend/db/migrations/` (latest: `2026-12-03_device_commands.sql` and `2026-12-03_simulated_trips.sql`, independent of each other). |
 | Add or remove an admin | Dashboard → **Admins** (super admin), or `yarn admin` (§4.8) |
 | Make someone a driver / transport desk | `backend/db/roles.sql` |
 
@@ -176,6 +196,8 @@ curl -s $B/health                                    # status ok, database ok
 curl -s $B/api/v1/tracking/public/active             # {"success":true,...}
 curl -s -o /dev/null -w "%{http_code}\n" -X POST $B/api/v1/auth/login \
   -H 'Content-Type: application/json' -d '{"email":"x@x.com","password":"wrong"}'   # 401, not 500
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $B/api/v1/boarding/authenticate \
+  -H 'Content-Type: application/json' -d '{"uid":"X","trip_id":"X"}'            # 401 (no device key), not 200
 ```
 Then open the dashboard, log in, and check that the Fleet Map loads without CORS errors in the browser console.
 

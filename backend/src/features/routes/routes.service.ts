@@ -1,10 +1,14 @@
 import * as routesModel from './routes.model';
 import { NotFoundError } from '../../shared/errors';
-import type { Route, RouteStop } from '../../types';
+import type { Route, RoutePoint, RouteStop } from '../../types';
 import type { RoutePatch } from './routes.model';
 
-export async function createRoute(routeName: string, stops: RouteStop[]): Promise<Route> {
-    return routesModel.insertRoute(routeName, stops);
+export async function createRoute(
+    routeName: string,
+    stops: RouteStop[],
+    path: RoutePoint[] | null = null
+): Promise<Route> {
+    return routesModel.insertRoute(routeName, stops, path);
 }
 
 export async function listRoutes(): Promise<Route[]> {

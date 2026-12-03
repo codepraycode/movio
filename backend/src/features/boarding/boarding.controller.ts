@@ -24,12 +24,10 @@ export async function getMyTrips(req: Request, res: Response, next: NextFunction
  * req.body is a validated BoardingDto by the time it gets here - see
  * boarding.routes.ts's validateDto(BoardingDto) middleware.
  *
- * NOTE: this route is deliberately NOT behind requireAuth with a student JWT -
- * the student isn't logged into anything at the point of boarding, the reader
- * device is the caller. In production this should instead be authenticated with
- * a device-level API key/secret per TapTrace unit. That's a TODO - flag it in
- * Chapter 4 as a known security follow-up, don't silently ship it unauthenticated.
- * The real reader will use MQTT instead; only the deprecated simulators called this.
+ * NOT behind a student JWT: the student isn't logged into anything at the point of
+ * boarding, the reader is the caller. It is behind requireDeviceKey (x-device-key
+ * header). TODO: that is one shared key, not one per TapTrace unit. The real reader
+ * uses MQTT instead; only the deprecated simulators call this.
  */
 export async function authenticateBoarding(
     req: Request,
@@ -49,7 +47,6 @@ export async function authenticateBoarding(
                 trip_id,
                 passenger_count: passengerCount,
                 action: result.action,
-                student_name: result.student_name,
             });
         }
 

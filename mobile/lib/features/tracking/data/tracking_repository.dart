@@ -13,6 +13,7 @@ class ActiveTrip {
     required this.passengerCount,
     required this.status,
     required this.driverName,
+    this.routeId,
     this.routeName,
     this.latitude,
     this.longitude,
@@ -26,6 +27,8 @@ class ActiveTrip {
   final int passengerCount;
   final String status;
   final String driverName;
+  final String?
+  routeId; // matches TransitRoute.routeId, to find the route's line
   final String? routeName;
   final double? latitude;
   final double? longitude;
@@ -48,6 +51,7 @@ class ActiveTrip {
       passengerCount: passengerCount ?? this.passengerCount,
       status: status,
       driverName: driverName,
+      routeId: routeId,
       routeName: routeName,
       latitude: latitude,
       longitude: longitude,
@@ -72,6 +76,7 @@ class ActiveTrip {
       passengerCount: toInt(json['passenger_count']),
       status: (json['status'] as String?) ?? 'active',
       driverName: (json['driver_name'] as String?) ?? '',
+      routeId: json['route_id'] as String?,
       routeName: json['route_name'] as String?,
       latitude: toDouble(json['latitude']),
       longitude: toDouble(json['longitude']),
