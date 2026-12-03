@@ -8,6 +8,8 @@
 #   ./release.sh build      # build the APK only
 #   ./release.sh install    # install the APK that is already built
 #   ./release.sh phone      # just check that adb can use the phone
+#   ./release.sh publish    # build the download files and publish them as a GitHub Release
+#                           # (the website's /download page and the app's update notice read it)
 #
 #   MOVIO_API_URL=http://192.168.1.50:4000/api/v1 ./release.sh   # another backend
 #   ANDROID_SERIAL=<serial> ./release.sh install                 # if several devices
@@ -19,7 +21,15 @@ API_URL="${MOVIO_API_URL:-https://movio-backend-o1o3.onrender.com/api/v1}"
 API_URL="${API_URL%/}"                          # drop a trailing slash
 API_URL="${API_URL%/api/v1}/api/v1"             # the app needs /api/v1; add it if left off
 APK="build/app/outputs/flutter-apk/app-release.apk"
-APP_ID="com.example.mobile"
+APP_ID="com.movioapp.app"
+
+# The app's version, from pubspec.yaml ("version: 1.2.0+5" -> 1.2.0). Built into the
+# app so it can tell when GitHub has a newer release (Profile > update notice).
+APP_VERSION="$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml)"
+[ -n "$APP_VERSION" ] || { echo "✗ No version in pubspec.yaml" >&2; exit 1; }
+
+# Download files for the website. Keep these names in step with website/src/lib/app-release.ts.
+OUT="build/release-assets"
 
 die() { echo "✗ $*" >&2; exit 1; }
 
@@ -71,13 +81,74 @@ build_apk() {
   local health="${API_URL%/api/v1}/health"
   curl -fsS -m 10 "$health" >/dev/null 2>&1 || echo "! $health did not answer - building anyway."
 
-  echo "Building release APK for $API_URL"
+  echo "Building release APK $APP_VERSION for $API_URL"
   trap stop_gradle EXIT # runs even if the build fails or you press Ctrl+C
 
   # Phones are ARM; skipping x86_64 (emulators) makes the build quicker and smaller.
   flutter build apk --release \
     --target-platform android-arm,android-arm64 \
-    --dart-define="API_BASE_URL=$API_URL"
+    --dart-define="API_BASE_URL=$API_URL" \
+    --dart-define="APP_VERSION=$APP_VERSION"
+}
+
+# Builds both download files, then publishes them as GitHub Release v<version>.
+#   movio-arm64.apk      64-bit ARM only: most phones, less than half the size
+#   movio-universal.apk  32- and 64-bit ARM: the fallback for older phones
+publish_release() {
+  local tag="v$APP_VERSION"
+  command -v gh >/dev/null || die "gh (GitHub CLI) is not on PATH."
+  gh auth status >/dev/null 2>&1 || die "Not signed in to GitHub. Run: gh auth login"
+  # Everyone who downloads this build talks to API_URL: never a laptop address.
+  [[ "$API_URL" == https://* ]] || die "Refusing to publish a build for $API_URL (not https)."
+  # A debug-signed APK can't be updated later by a properly signed one.
+  [ -f android/key.properties ] || die "android/key.properties is missing, so the APK would be
+  signed with the DEBUG key. Set up the release key first (mobile/README.md)."
+  if gh release view "$tag" >/dev/null 2>&1; then
+    die "Release $tag already exists. Raise 'version:' in pubspec.yaml (e.g. 1.0.1+2), then run this again."
+  fi
+  # The tag is made on GitHub's main branch, so say if this build isn't what's pushed there.
+  git fetch -q origin main 2>/dev/null || true
+  if [ -n "$(git status --porcelain -- .)" ] || [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main 2>/dev/null)" ]; then
+    echo "! This checkout has changes that aren't on GitHub's main branch. The release tag will"
+    echo "  point at GitHub's main, not at exactly what you're building."
+  fi
+
+  build_apk
+  mkdir -p "$OUT"
+  cp "$APK" "$OUT/movio-universal.apk"
+
+  echo "Building the smaller 64-bit file"
+  flutter build apk --release --split-per-abi \
+    --target-platform android-arm64 \
+    --dart-define="API_BASE_URL=$API_URL" \
+    --dart-define="APP_VERSION=$APP_VERSION"
+  cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$OUT/movio-arm64.apk"
+
+  local sums notes
+  sums="$(cd "$OUT" && sha256sum movio-arm64.apk movio-universal.apk)"
+  notes="MovIO $APP_VERSION for Android.
+
+**Download and install:** https://movioapp.vercel.app/download
+
+| File | For |
+| --- | --- |
+| \`movio-arm64.apk\` | Most phones (smaller download) |
+| \`movio-universal.apk\` | Older phones, or if the first one says \"App not installed\" |
+
+SHA-256 checksums:
+\`\`\`
+$sums
+\`\`\`"
+
+  echo
+  ls -lh "$OUT"/*.apk | awk '{ print "  " $5 "  " $NF }'
+  echo "$sums" | sed 's/^/  /'
+  read -r -p "Publish $tag to GitHub (public download)? [y/N] " answer
+  [[ "$answer" =~ ^[Yy]$ ]] || die "Not published. The files are in $OUT."
+
+  gh release create "$tag" "$OUT/movio-arm64.apk" "$OUT/movio-universal.apk" \
+    --title "MovIO $APP_VERSION for Android" --notes "$notes" --latest
+  echo "✓ Published $tag. The website's download button now serves it."
 }
 
 install_apk() {
@@ -99,11 +170,12 @@ case "${1:-all}" in
   build) build_apk ;;
   install) install_apk ;;
   phone) serial="$(find_phone)" && echo "✓ Phone ready: $serial" ;;
+  publish) publish_release ;;
   all)
     # Check the phone first, so you can fix it while the build runs.
     (find_phone >/dev/null) || echo "! The build will continue; fix the phone before it finishes."
     build_apk
     install_apk
     ;;
-  *) die "Unknown command '$1'. Use: build, install, phone (or nothing for build + install)." ;;
+  *) die "Unknown command '$1'. Use: build, install, phone, publish (or nothing for build + install)." ;;
 esac

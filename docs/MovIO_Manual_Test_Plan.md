@@ -800,3 +800,20 @@ Each unit has its own screen, `/fleet/units/<device_id>`, opened from Fleet > Ta
 | UNIT-12 | Real unit, firmware 12 | Open the screen while it reports | Real signal, satellites, HDOP, card checks and queue match what the unit prints; the page follows each report | | Not run: firmware 12 does not exist yet |
 | UNIT-13 | Real Android phone, deployed dashboard | UNIT-1 to UNIT-10 with a thumb | Comfortable; the card flow works while tapping a real card on a real unit (needs firmware 11 queueing: taps about 2 s apart) | | Not run |
 | UNIT-14 | Socket down (stop the backend's socket or go offline briefly) | Watch the badge | "Refreshing every 5 s" replaces "Live"; the page still updates from its reload | | Not run (the 5 s reload is the same code Fleet used before) |
+
+## 41. App download from the website and update notice (3 Dec 2026)
+
+The Android app is published as a GitHub Release (`mobile/release.sh publish`). The website's `/download` page and landing section serve it; the app's Profile says when a newer release exists.
+
+| ID | Setup | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| DL-1 | Website, a release with `movio-arm64.apk` | Open `/download` and the landing page's app section | "Download for Android" with "Version X · N MB"; link to the version for all phones with its size; 4 install steps; release-notes link; landing shows "Android · free", the button and "How to install" | Local, 3 Dec (built site, faked GitHub API) | Pass (local) |
+| DL-2 | No release, or the repository still private (GitHub answers 404), or a release without the APK | Same pages | `/download`: "Not available yet" + Join the waitlist; landing: "on the way" and "Coming soon for Android"; no download link | Local, 3 Dec (faked) | Pass (local) |
+| DL-3 | GitHub API rate limited (403) or unreachable | Same pages | Download buttons still shown (the files' links don't use the API), without version and size | Local, 3 Dec (faked) | Pass (local) |
+| DL-4 | Real release, real Android phone | Tap Download, follow the 4 steps | File downloads, installs after allowing the browser; Play Protect warning, if any, matches the wording on the page; app opens | | Not run (no release yet) |
+| DL-5 | Phone with the older version installed | Install the new APK over it | Installs as an update; still signed in | | Not run |
+| DL-6 | `release.sh publish` guards | Run with an http backend; without `android/key.properties`; with an existing tag | Refuses each, before building: "not https", "DEBUG key", "already exists" | Local, 3 Dec (first two run; existing-tag not run) | Partly |
+| DL-7 | `release.sh publish`, all set up | Run it, answer y | Two APKs built; sizes and SHA-256 printed; asks before publishing; release `v<version>` with both files and the checksums; website button serves it | | Not run |
+| UPD-1 | App built by `release.sh` (version 1.0.0), GitHub release v1.1.0 | Open Profile | "Update available · Version 1.1.0 is out (you have 1.0.0)"; tapping opens the website `/download` in the browser | Local, 3 Dec (widget test with faked GitHub; the browser opening not run) | Partly |
+| UPD-2 | Up to date, offline, rate limited, or a `flutter run` build | Open Profile | No update card; About › Version shows the version (or "Development build") | Local, 3 Dec (unit and widget tests) | Pass (local) |
+| UPD-3 | Real phone, real release | UPD-1 on the phone | Card shows within a second or two of opening Profile; once per app session | | Not run |
