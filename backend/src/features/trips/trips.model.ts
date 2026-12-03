@@ -13,13 +13,14 @@ export async function insertTrip(
     driverId: string,
     vehicleId: string,
     routeId: string | null,
-    deviceId: string | null
+    deviceId: string | null,
+    isSimulated = false
 ): Promise<Trip> {
     const result = await query<Trip>(
-        `INSERT INTO trips (vehicle_id, driver_id, route_id, device_id)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO trips (vehicle_id, driver_id, route_id, device_id, is_simulated)
+         VALUES ($1, $2, $3, $4, $5)
          RETURNING *`,
-        [vehicleId, driverId, routeId, deviceId]
+        [vehicleId, driverId, routeId, deviceId, isSimulated]
     );
     return result.rows[0];
 }
@@ -50,7 +51,7 @@ export async function endTrip(tripId: string): Promise<Trip> {
 export async function listTripsWithPassengerCounts(): Promise<TripMonitorRow[]> {
     const result = await query<TripMonitorRow>(`
         SELECT
-            t.trip_id, t.status, t.start_time, t.end_time,
+            t.trip_id, t.status, t.start_time, t.end_time, t.is_simulated,
             v.plate_number, v.vehicle_type, v.capacity,
             t.route_id, r.route_name,
             r.stops->0->>'name' AS origin_name,
@@ -77,7 +78,7 @@ export async function listTripsWithPassengerCounts(): Promise<TripMonitorRow[]> 
 export async function findTripDetail(tripId: string): Promise<TripDetailRow | undefined> {
     const result = await query<TripDetailRow>(
         `SELECT COALESCE(u.full_name, u.username) AS driver_name, u.phone AS driver_phone,
-                d.device_code, t.route_id, r.route_name, r.stops AS route_stops
+                d.device_code, t.route_id, r.route_name, r.stops AS route_stops, t.is_simulated
          FROM trips t
          JOIN users u ON u.user_id = t.driver_id
          LEFT JOIN taptrace_devices d ON d.device_id = t.device_id

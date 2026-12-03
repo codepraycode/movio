@@ -25,6 +25,7 @@ export interface ActiveTripRow
     latitude: LocationUpdate['latitude'] | null;
     longitude: LocationUpdate['longitude'] | null;
     last_location_at: LocationUpdate['recorded_at'] | null;
+    is_simulated: boolean; // a dashboard-simulator trip: clients label it
 }
 
 /**
@@ -32,4 +33,4 @@ export interface ActiveTripRow
  * Identical to ActiveTripRow minus the driver's name - see findPublicActiveTrips
  * in tracking.model.ts for why the personal fields are dropped.
  */
-export type PublicActiveTripRow = Omit<ActiveTripRow, 'driver_name'>;
+export type PublicActiveTripRow = Omit<ActiveTripRow, 'driver_name' | 'is_simulated'>;

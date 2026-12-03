@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Phone, TriangleAlert, Users } from 'lucide-react'
+import { FlaskConical, Phone, TriangleAlert, Users } from 'lucide-react'
 import {
     endTrip,
     setTripRoute,
@@ -97,9 +97,16 @@ export function TripDetail({
                 subtitle={`${VEHICLE_TYPE_LABEL[trip.vehicle_type]} · started ${formatDateTime(trip.start_time)}`}
                 onBack={onBack}
             >
-                <StatusChip tone={meta.tone} icon={meta.icon}>
-                    {meta.label}
-                </StatusChip>
+                <span className="flex flex-col items-end gap-1.5">
+                    <StatusChip tone={meta.tone} icon={meta.icon}>
+                        {meta.label}
+                    </StatusChip>
+                    {trip.is_simulated && (
+                        <StatusChip tone="warning" icon={FlaskConical}>
+                            Simulated
+                        </StatusChip>
+                    )}
+                </span>
             </PanelHeader>
 
             {error && <Banner className="mx-5 mt-4">{error}</Banner>}

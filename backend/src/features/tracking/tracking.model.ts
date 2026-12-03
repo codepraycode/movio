@@ -19,7 +19,7 @@ export async function insertLocationUpdate(
 // boardings - the ridership report is what counts total boardings.
 const ACTIVE_TRIP_SELECT = `
     SELECT
-        t.trip_id, t.status, t.start_time,
+        t.trip_id, t.status, t.start_time, t.is_simulated,
         v.plate_number, v.vehicle_type, v.capacity,
         t.route_id, r.route_name,
         COALESCE(u.full_name, u.username) AS driver_name,
@@ -74,7 +74,8 @@ const PUBLIC_ACTIVE_TRIP_SELECT = `
         ORDER BY recorded_at DESC
         LIMIT 1
     ) lu ON true
-    WHERE t.status = 'active'
+    -- Simulated trips (dashboard simulator) never reach the public website.
+    WHERE t.status = 'active' AND NOT t.is_simulated
 `;
 
 export async function findPublicActiveTrips(): Promise<PublicActiveTripRow[]> {

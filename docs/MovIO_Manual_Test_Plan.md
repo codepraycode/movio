@@ -536,3 +536,21 @@ Result column: "Phone" = engineer confirmed on the real phone; "Local" = automat
 | MAPUX-09 | App on a real phone, online | Open the live map and look around campus; close the app; turn airplane mode on; reopen the map | Areas already seen still show their tiles offline; new areas stay blank with the "Map tiles unavailable" notice; with signal back they load | | |
 | MAPUX-07 | App, replay along a route | Tap the vehicle; leave it; drag the map away and wait ~6 s | Camera follows steadily; drag pauses it; it eases back by itself; the centre button returns at once | Engineer accepted, 3 Dec ("make it work") | Pass (phone, smoothness not measured) |
 
+## 29. Dashboard simulator (3 Dec 2026, local testing only)
+
+The backend runs with `SIMULATOR_ENABLED=true`. "Local" = throwaway Postgres (+ Mosquitto for SIM-10) and headless Chromium, 3 Dec.
+
+| ID | Setup | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| SIM-01 | `trips` without `is_simulated` | Run `2026-12-03_simulated_trips.sql` twice; also a fresh `schema.sql` | Both succeed; column present, default false | Local, 3 Dec | Pass (local) |
+| SIM-02 | Simulator off (default) | Dashboard; `POST /admin/simulator/trips` | No Simulator entry in the sidebar; `GET /admin/simulator` says `enabled:false`; POSTs answer 404 | Local, 3 Dec (API only) | Pass (local) |
+| SIM-03 | Simulator on; units: registered + vehicle + driver, registered + vehicle without driver, registered without vehicle, pending | Open the unit list; start each; start the ready unit twice; speed 200 | List shows registered units only, the two broken ones disabled with the reason; each refused with a clear message; trip records the unit (trip detail shows it); unit's last seen unchanged | Local, 3 Dec | Pass (local) |
+| SIM-04 | Simulator on, route with a road line | Start at 60 km/h; wait 20 s | A position every 5 s along the line (4 steps = 0.33 km); vehicle moves on the Control Room map with a SIM tag and a "Simulated" chip | Local, 3 Dec | Pass (local) |
+| SIM-05 | Route with stops only (~157 m) | Start at 60 km/h; wait 30 s | Drives straight between stops, turns at the end and comes back | Local, 3 Dec | Pass (local) |
+| SIM-06 | Running simulation, student card with 3 credits | Tap the card (lowercase too); again at once; an unknown card | Tap-in, 1 credit taken, boarding stored with the bus position; repeat ignored (30 s window); unknown refused | Local, 3 Dec | Pass (local) |
+| SIM-07 | One real trip and two simulated ones with boardings | Analytics, Finance, Sustainability, old ridership report, website `/live` | Only the real trip and its ride counted; public map shows only the real vehicle | Local, 3 Dec | Pass (local) |
+| SIM-08 | Running simulation | End it on the Simulator page; end another from the Control Room | Trip completed, passengers alighted; the one ended elsewhere stops within 5 s | Local, 3 Dec | Pass (local) |
+| SIM-09 | Running simulation | Stop and restart the backend | At start-up the leftover simulated trip is ended (log line) | Local, 3 Dec | Pass (local) |
+| SIM-10 | Real reader path (bridge refactor) | Registered unit: TRIP_START, TAP, same TAP, unknown TAP, TRIP_END over MQTT | Same results as before; the reader's trip is not flagged simulated | Local, 3 Dec (Mosquitto, not flespi) | Pass (local) |
+| SIM-11 | Engineer's local backend on the shared database | Run a simulated trip, watch it on the app | Vehicle moves on the app map (the app has no SIM label yet) | | |
+

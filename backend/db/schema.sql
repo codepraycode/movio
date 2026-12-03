@@ -114,7 +114,9 @@ CREATE TABLE IF NOT EXISTS trips (
     device_id    UUID REFERENCES taptrace_devices(device_id),
     start_time  TIMESTAMPTZ NOT NULL DEFAULT now(),
     end_time    TIMESTAMPTZ,
-    status      VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'cancelled'))
+    status      VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'cancelled')),
+    -- Started from the dashboard simulator (local testing only). Reports leave these out.
+    is_simulated BOOLEAN NOT NULL DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS idx_trips_status ON trips(status);
 

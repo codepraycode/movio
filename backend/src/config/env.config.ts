@@ -45,6 +45,9 @@ export const env = {
     // local development but must be set in production (see docs/DEPLOYMENT.md).
     // Native clients (the Flutter app, TapTrace, Paystack) send no Origin
     // header, so CORS never blocks them either way.
+    // The dashboard simulator (Dashboard > Simulator). LOCAL TESTING ONLY: never set it
+    // on Render. Its trips are real rows, flagged is_simulated, and left out of reports.
+    SIMULATOR_ENABLED: process.env.SIMULATOR_ENABLED === 'true',
     CORS_ORIGINS: (process.env.CORS_ORIGINS || '')
         .split(',')
         .map((origin) => origin.trim().replace(/\/$/, ''))
@@ -67,5 +70,11 @@ if (!env.PAYSTACK_SECRET_KEY) {
     // Not fatal — top-up endpoints just won't be usable until this is set.
     logger.warn(
         'PAYSTACK_SECRET_KEY is not set — website Transit Credit top-up is disabled. Set it in .env to enable /wallet/topup-app.'
+    );
+}
+
+if (env.SIMULATOR_ENABLED) {
+    logger.warn(
+        'SIMULATOR_ENABLED is on - admins can run simulated trips. Local testing only, never in production.'
     );
 }

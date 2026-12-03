@@ -71,6 +71,8 @@ Supabase → SQL Editor.
 
 When a reset ships with new code (a changed schema), do steps 2–4 and push straight away: between the two, the deployed backend doesn't match the database. Then check the Render deploy succeeded, let Vercel rebuild, and install a new APK (`mobile/release.sh`).
 
+**Existing database, simulated trips (3 Dec 2026):** run `backend/db/migrations/2026-12-03_simulated_trips.sql` **before** pushing the backend that needs it (every report query reads `trips.is_simulated`). It adds one column with a default, so the backend that is live keeps working; safe to run twice. **Never set `SIMULATOR_ENABLED` on Render**: the Simulator is for a local backend only.
+
 **Existing database, admin modules (1 Dec 2026):** run `backend/db/migrations/2026-12-01_admin_modules.sql` in the Supabase SQL Editor **before** pushing the code that needs it. It only adds columns and a table (the old backend keeps working) and is safe to run twice. `FARE_NAIRA` is now only the fallback: a fare set under Dashboard > Settings overrides it, and changing settings needs `SUPER_ADMIN_*` set. The website asks the backend for the fare (`GET /api/v1/wallet/fare`), so the backend must be live before the new website is.
 
 ### 4.3 Create the backend on Render
@@ -165,7 +167,7 @@ yarn admin sync     # apply SUPER_ADMIN_* now, without restarting a server
 | Change an env var | Render → Environment → edit → Save (restarts the service; no rebuild) |
 | Redeploy without a code change | Render → **Manual Deploy → Deploy latest commit** |
 | Roll back | **Preferred:** `git revert <bad-commit> && git push`. It goes through CI like any change and history stays true. **Emergency:** Render → Events → an earlier deploy → **Rollback**, then fix forward with a revert, and check that Auto-Deploy is still enabled in Settings. |
-| Change the schema | Edit `backend/db/schema.sql` (it creates a fresh database). For a live database with data worth keeping, also write an idempotent `ALTER` script and run it in the Supabase SQL Editor **before** pushing code that needs it. Scripts are in `backend/db/migrations/` (latest: `2026-12-01_taptrace_registration.sql`). |
+| Change the schema | Edit `backend/db/schema.sql` (it creates a fresh database). For a live database with data worth keeping, also write an idempotent `ALTER` script and run it in the Supabase SQL Editor **before** pushing code that needs it. Scripts are in `backend/db/migrations/` (latest: `2026-12-03_simulated_trips.sql`). |
 | Add or remove an admin | Dashboard → **Admins** (super admin), or `yarn admin` (§4.8) |
 | Make someone a driver / transport desk | `backend/db/roles.sql` |
 

@@ -102,6 +102,7 @@ export interface Trip {
     start_time: Date;
     end_time: Date | null;
     status: TripStatus;
+    is_simulated: boolean; // started from the dashboard simulator (local testing only)
 }
 
 export interface LocationUpdate {

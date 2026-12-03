@@ -84,6 +84,7 @@ export interface ActiveTrip {
     latitude: number | null
     longitude: number | null
     last_location_at: string | null
+    is_simulated: boolean // started from the Simulator page (local testing only)
 }
 
 export function getActiveTrips(): Promise<ActiveTrip[]> {
@@ -324,6 +325,7 @@ export interface TripRow {
     passenger_count: number // aboard now while active, riders carried once ended
     total_boardings: number
     unresolved_complaints: number
+    is_simulated: boolean
 }
 
 export function getTrips(): Promise<TripRow[]> {
@@ -359,6 +361,7 @@ export interface TripDetail {
     route_id: string | null
     route_name: string | null
     route_stops: RouteStop[] | null
+    is_simulated: boolean
     boardings: number
     peak_aboard: number
     positions: number
@@ -531,4 +534,59 @@ export function addAdmin(email: string): Promise<AdminAccount> {
 
 export function removeAdmin(userId: string): Promise<AdminAccount> {
     return apiMutate<AdminAccount>(`/admin/admins/${userId}`, 'DELETE')
+}
+
+// ---- Simulator (local testing only: the backend must have SIMULATOR_ENABLED=true) ----
+
+export interface Simulation {
+    trip_id: string
+    device_id: string // the TapTrace unit being played
+    device_code: string
+    vehicle_id: string
+    plate_number: string
+    route_id: string
+    route_name: string
+    speed_kmh: number
+    started_at: string
+    lat: number
+    lng: number
+    progress: number // 0 = origin, 1 = destination
+    heading_to: 'destination' | 'origin'
+}
+
+export interface SimulatorState {
+    enabled: boolean
+    interval_seconds: number
+    runs: Simulation[]
+}
+
+// What a simulated tap did: ignored as a repeat, or the boarding result.
+export type SimulatedTapOutcome =
+    | { kind: 'repeat'; window_seconds: number }
+    | {
+          kind: 'result'
+          result: {
+              success: boolean
+              action?: 'tap_in' | 'tap_out'
+              reason?: 'unrecognized_or_inactive_card' | 'insufficient_credits'
+              student_name?: string
+          }
+      }
+
+export const getSimulator = () => apiGet<SimulatorState>('/admin/simulator')
+
+export function startSimulation(body: {
+    device_id: string
+    route_id?: string
+    speed_kmh?: number
+}): Promise<Simulation> {
+    return apiMutate<Simulation>('/admin/simulator/trips', 'POST', body)
+}
+
+export function simulateTap(tripId: string, uid: string): Promise<SimulatedTapOutcome> {
+    return apiMutate<SimulatedTapOutcome>(`/admin/simulator/trips/${tripId}/tap`, 'POST', { uid })
+}
+
+export function endSimulation(tripId: string): Promise<null> {
+    return apiMutate<null>(`/admin/simulator/trips/${tripId}/end`, 'POST')
 }

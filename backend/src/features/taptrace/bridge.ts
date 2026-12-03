@@ -2,9 +2,7 @@ import mqtt, { type MqttClient } from 'mqtt';
 import type { Server } from 'socket.io';
 import { env } from '../../config/env.config';
 import { logger } from '../../shared/utils/logger';
-import { authenticateBoarding } from '../boarding/boarding.service';
-import { countOnboard } from '../boarding/boarding.model';
-import { emitPassengerUpdate } from '../boarding/boarding.socket';
+import { handleTap as applyTap } from '../boarding/tap.service';
 import { recordLocationUpdate } from '../tracking/tracking.service';
 import { emitLocationUpdate } from '../tracking/tracking.socket';
 import { findActiveTripRowById } from '../tracking/tracking.model';
@@ -14,7 +12,6 @@ import { findVehicleWithDriverById } from '../vehicles/vehicles.model';
 import { findDeviceByCode, touchLastSeen } from './devices.model';
 import { recordStatus } from './devices.service';
 import { noteBridgeMessage, setBridgeState } from './bridge-status';
-import { getRepeatTapMs } from '../settings/settings.service';
 import {
     MAX_PAYLOAD_BYTES,
     parseRecord,
@@ -48,10 +45,6 @@ import type { DeviceStatus } from '../../types';
 
 const TOPIC_FILTER = 'movio/taptrace/+/+';
 
-// A second tap of the same card on the same trip within the repeat-tap window is the
-// same tap (the reader re-sends a card left on the lid, and people tap twice by habit).
-// Without this, authenticateBoarding() would toggle the student straight back off.
-const lastTapAt = new Map<string, number>(); // key: trip_id + uid
 // What the reader is told. 'pending' reads better to a person as "waiting".
 const REPLY_FOR: Record<DeviceStatus, 'waiting' | 'registered' | 'removed'> = {
     pending: 'waiting',
@@ -237,40 +230,27 @@ async function handleTap(
         return;
     }
 
-    const key = `${tripId}:${record.uid}`;
-    const repeatMs = await getRepeatTapMs();
-    const now = Date.now();
-    const last = lastTapAt.get(key);
-    if (last !== undefined && now - last < repeatMs) {
-        logger.info(
-            `TapTrace ${deviceCode}: repeat tap ${record.uid} within ${repeatMs / 1000} s - ignored`
-        );
-        return;
-    }
-    lastTapAt.set(key, now);
-
-    const result = await authenticateBoarding(
-        record.uid,
+    // The rules (repeat-tap window, tap-in / tap-out / refused) live in tap.service.ts,
+    // shared with the dashboard simulator.
+    const outcome = await applyTap(
+        io,
         tripId,
+        record.uid,
         record.lat ?? undefined,
         record.lng ?? undefined
     );
+    if (outcome.kind === 'repeat') {
+        logger.info(
+            `TapTrace ${deviceCode}: repeat tap ${record.uid} within ${outcome.window_seconds} s - ignored`
+        );
+        return;
+    }
+    const { result } = outcome;
     if (result.success && result.action) {
-        emitPassengerUpdate(io, {
-            trip_id: tripId,
-            passenger_count: await countOnboard(tripId),
-            action: result.action,
-            student_name: result.student_name,
-        });
         logger.info(
             `TapTrace ${deviceCode}: ${record.uid} -> ${result.action} (${result.student_name})`
         );
     } else {
         logger.info(`TapTrace ${deviceCode}: ${record.uid} -> refused (${result.reason})`);
-    }
-
-    // Keep the de-duplication map small: forget taps older than the window.
-    if (lastTapAt.size > 500) {
-        for (const [k, t] of lastTapAt) if (now - t > repeatMs) lastTapAt.delete(k);
     }
 }

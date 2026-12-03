@@ -32,7 +32,9 @@ export async function findTripFacts(since: Date, tripId?: string): Promise<TripF
     const result = await query<TripFacts>(
         `WITH chosen AS (
             SELECT * FROM trips
-            WHERE start_time >= $1 AND ($2::uuid IS NULL OR trip_id = $2)
+            WHERE start_time >= $1
+              -- Reports leave simulated trips out; one trip asked for by id is always shown.
+              AND (($2::uuid IS NULL AND NOT is_simulated) OR trip_id = $2)
         ),
         points AS (
             SELECT l.trip_id, l.recorded_at,
