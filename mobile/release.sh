@@ -27,6 +27,16 @@ APP_ID="com.movioapp.app"
 # app so it can tell when GitHub has a newer release (Profile > update notice).
 APP_VERSION="$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml)"
 [ -n "$APP_VERSION" ] || { echo "✗ No version in pubspec.yaml" >&2; exit 1; }
+# The build number after "+" becomes Android's versionCode. Android installs a file
+# over the app only if its versionCode is not lower, so it must rise every release.
+BUILD_NUMBER="$(sed -n 's/^version: *[0-9.]*+\([0-9][0-9]*\).*/\1/p' pubspec.yaml)"
+[ -n "$BUILD_NUMBER" ] || { echo "✗ No build number in pubspec.yaml (expected e.g. 1.0.1+2002)" >&2; exit 1; }
+
+# v1.0.0's movio-arm64.apk was built with --split-per-abi, which made its versionCode
+# 2001 (Flutter adds 2000 for arm64). Phones with that file refuse anything lower, so
+# every later release needs a build number of at least 2002. Both files now get the
+# plain build number, so they can replace each other.
+MIN_BUILD=2002
 
 # Download files for the website. Keep these names in step with website/src/lib/app-release.ts.
 OUT="build/release-assets"
@@ -104,8 +114,20 @@ publish_release() {
   [ -f android/key.properties ] || die "android/key.properties is missing, so the APK would be
   signed with the DEBUG key. Set up the release key first (mobile/README.md)."
   if gh release view "$tag" >/dev/null 2>&1; then
-    die "Release $tag already exists. Raise 'version:' in pubspec.yaml (e.g. 1.0.1+2), then run this again."
+    die "Release $tag already exists. Raise 'version:' in pubspec.yaml (e.g. 1.0.1+$MIN_BUILD), then run this again."
   fi
+  # The build number must be higher than the last release's, or phones that have it
+  # won't take the update ("App not installed").
+  local last last_build
+  git fetch -q --tags origin 2>/dev/null || true
+  last="$(gh release view --json tagName -q .tagName 2>/dev/null || true)"
+  if [ -n "$last" ]; then
+    last_build="$(git show "$last:mobile/pubspec.yaml" 2>/dev/null | sed -n 's/^version: *[0-9.]*+\([0-9][0-9]*\).*/\1/p')"
+    [ -z "$last_build" ] || [ "$BUILD_NUMBER" -gt "$last_build" ] \
+      || die "Build number $BUILD_NUMBER is not higher than $last's ($last_build). Raise the number after '+' in pubspec.yaml."
+  fi
+  [ "$BUILD_NUMBER" -ge "$MIN_BUILD" ] \
+    || die "Build number $BUILD_NUMBER is too low: it must be at least $MIN_BUILD (see MIN_BUILD in this script). Use e.g. $APP_VERSION+$MIN_BUILD."
   # The tag is made on GitHub's main branch, so say if this build isn't what's pushed there.
   git fetch -q origin main 2>/dev/null || true
   if [ -n "$(git status --porcelain -- .)" ] || [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main 2>/dev/null)" ]; then
@@ -117,12 +139,15 @@ publish_release() {
   mkdir -p "$OUT"
   cp "$APK" "$OUT/movio-universal.apk"
 
+  # Not --split-per-abi: that would add 2000 to this file's versionCode, and then
+  # phones with it would refuse the universal file of a later release.
   echo "Building the smaller 64-bit file"
-  flutter build apk --release --split-per-abi \
+  flutter build apk --release \
     --target-platform android-arm64 \
     --dart-define="API_BASE_URL=$API_URL" \
     --dart-define="APP_VERSION=$APP_VERSION"
-  cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$OUT/movio-arm64.apk"
+  cp "$APK" "$OUT/movio-arm64.apk"
+  check_version_codes
 
   local sums notes
   sums="$(cd "$OUT" && sha256sum movio-arm64.apk movio-universal.apk)"
@@ -149,6 +174,22 @@ $sums
   gh release create "$tag" "$OUT/movio-arm64.apk" "$OUT/movio-universal.apk" \
     --title "MovIO $APP_VERSION for Android" --notes "$notes" --latest
   echo "✓ Published $tag. The website's download button now serves it."
+}
+
+# Both download files must carry versionCode = BUILD_NUMBER. Checked with aapt2 from
+# the Android SDK; skipped with a warning if it can't be found.
+check_version_codes() {
+  local aapt2 f code
+  aapt2="$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1 || true)"
+  if [ -z "$aapt2" ]; then
+    echo "! aapt2 not found (set ANDROID_HOME): the files' versionCode was not checked."
+    return
+  fi
+  for f in "$OUT/movio-arm64.apk" "$OUT/movio-universal.apk"; do
+    code="$("$aapt2" dump badging "$f" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)"
+    [ "$code" = "$BUILD_NUMBER" ] || die "$(basename "$f") has versionCode '$code', expected $BUILD_NUMBER. Not published."
+  done
+  echo "✓ Both files: version $APP_VERSION, versionCode $BUILD_NUMBER"
 }
 
 install_apk() {
