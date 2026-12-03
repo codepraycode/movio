@@ -26,7 +26,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { useFleet } from '../hooks/useFleet'
 import { useNow } from '../hooks/useNow'
 import { useResource } from '../hooks/useResource'
-import { positionOf, useRouteDraft } from '../hooks/useRouteDraft'
+import { bendsOf, lineOf, positionOf, useRouteDraft } from '../hooks/useRouteDraft'
 import { useSnackbar } from '../hooks/useSnackbar'
 
 type View = 'trips' | 'routes' | 'complaints'
@@ -96,8 +96,11 @@ export default function ControlRoom() {
     const trip = tripId ? detail.data : null
     const route = routes.data?.find((r) => r.route_id === routeId)
     const tripLive = live.find((t) => t.trip_id === tripId)
+    // The trip's route as stored now: its road line lives there, not on the trip.
+    const tripRoute = routes.data?.find((r) => r.route_id === trip?.route_id)
     const { draft } = editor
     const placingIndex = draft?.points.findIndex((p) => p.key === editor.placing) ?? -1
+    const drawnLine = draft ? lineOf(draft) : null
 
     // Where the camera should go. It moves only when `key` changes.
     const frame = useMemo(() => {
@@ -140,6 +143,7 @@ export default function ControlRoom() {
                     selectedTripId={tripId}
                     onSelectTrip={openTrip}
                     stops={draft ? undefined : (trip?.route_stops ?? route?.stops)}
+                    routePath={route?.path ?? tripRoute?.path}
                     path={trip ? pathWith(trip, tripLive) : undefined}
                     otherRoutes={
                         view === 'routes' && !draft && !route
@@ -150,6 +154,18 @@ export default function ControlRoom() {
                     editing={
                         draft
                             ? {
+                                  line: drawnLine
+                                      ? {
+                                            full: drawnLine,
+                                            vertices: bendsOf(draft.line ?? []).map((v) => ({
+                                                key: v.key,
+                                                position: [v.lat, v.lng],
+                                            })),
+                                            onMove: editor.moveVertex,
+                                            onAdd: editor.addVertex,
+                                            onRemove: editor.removeVertex,
+                                        }
+                                      : null,
                                   pins: draft.points.map((p) => ({
                                       key: p.key,
                                       name: p.name,

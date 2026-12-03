@@ -51,7 +51,9 @@ export function RouteDetail({
             <div className="border-outline-variant border-b px-5 py-4">
                 <StopLine stops={route.stops} coordinates />
                 <p className="text-on-surface-variant mt-3 text-xs">
-                    Straight lines on the map show the order of stops, not the road taken.
+                    {route.path
+                        ? 'The line on the map follows the road drawn for this route.'
+                        : 'No road line drawn yet: straight lines on the map show the order of stops, not the road taken. Edit the route to draw it.'}
                 </p>
                 <div className="mt-3 flex gap-2">
                     <Button size="sm" variant="tonal" icon={Pencil} onClick={onEdit}>

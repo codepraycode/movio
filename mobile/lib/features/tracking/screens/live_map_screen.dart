@@ -17,6 +17,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/vehicle_marker.dart';
 import '../../auth/state/auth_provider.dart';
 import '../data/campus_geo.dart';
+import '../../routes/data/routes_repository.dart';
 import '../data/freshness.dart';
 import '../data/tracking_repository.dart';
 import '../data/user_location.dart';
@@ -74,8 +75,9 @@ class _VehicleTrack {
   LatLng positionAt(DateTime now) {
     final ms = _dur.inMilliseconds;
     if (ms <= 0) return _to;
-    final raw = (now.difference(_start).inMilliseconds / ms).clamp(0.0, 1.0);
-    final t = Curves.easeInOut.transform(raw);
+    // Linear, not eased: each glide runs straight into the next one, so easing
+    // would slow the vehicle to a stop at every ping.
+    final t = (now.difference(_start).inMilliseconds / ms).clamp(0.0, 1.0);
     return LatLng(
       _from.latitude + (_to.latitude - _from.latitude) * t,
       _from.longitude + (_to.longitude - _from.longitude) * t,
@@ -83,10 +85,19 @@ class _VehicleTrack {
   }
 
   void moveTo(LatLng destination, DateTime now) {
+    // Glide for as long as the last ping took to arrive, so the vehicle is still
+    // moving when the next one comes (it shows where the vehicle was one ping ago,
+    // which is the price of continuous motion). Bounded, so a long silence is
+    // caught up within a few seconds.
+    final sincePrevious = now.difference(lastUpdateAt);
+    const shortest = Duration(milliseconds: 800);
+    const longest = Duration(seconds: 6);
+    _dur = sincePrevious < shortest
+        ? shortest
+        : (sincePrevious > longest ? longest : sincePrevious);
     _from = positionAt(now);
     _to = destination;
     _start = now;
-    _dur = const Duration(milliseconds: 900);
     lastUpdateAt = now;
   }
 }
@@ -99,9 +110,17 @@ class LiveMapScreen extends StatefulWidget {
   final String socketUrl;
   final UserLocationSource location;
 
-  LiveMapScreen({super.key, String? socketUrl, UserLocationSource? location})
-    : socketUrl = socketUrl ?? Env.socketUrl,
-      location = location ?? GeolocatorLocationSource();
+  LiveMapScreen({
+    super.key,
+    String? socketUrl,
+    UserLocationSource? location,
+    this.followPause = const Duration(seconds: 6),
+  }) : socketUrl = socketUrl ?? Env.socketUrl,
+       location = location ?? GeolocatorLocationSource();
+
+  /// How long following waits after the user touches the map before it resumes.
+  /// A parameter so tests don't need to wait six real seconds.
+  final Duration followPause;
 
   @override
   State<LiveMapScreen> createState() => _LiveMapScreenState();
@@ -111,6 +130,13 @@ class _LiveMapScreenState extends State<LiveMapScreen>
     with SingleTickerProviderStateMixin {
   final MapController _mapController = MapController();
   final TrackingRepository _repo = TrackingRepository();
+  final RoutesRepository _routesRepo = RoutesRepository();
+
+  // Active routes by id, for the road lines. Lines are a bonus on top of the
+  // vehicles, so a failed load is silent and simply tried again later.
+  final Map<String, TransitRoute> _routes = {};
+  bool _routesLoading = false;
+  DateTime? _routesTriedAt;
 
   late io.Socket _socket;
   final Map<String, _VehicleTrack> _tracks = {};
@@ -119,6 +145,12 @@ class _LiveMapScreenState extends State<LiveMapScreen>
   // real track the moment their first `location:update` arrives.
   final Map<String, ActiveTrip> _pendingTrips = {};
   String? _selectedTripId;
+  // The vehicle the camera is following, if any. Set when a vehicle is selected;
+  // cleared when the user drags the map, deselects, or asks for another view.
+  String? _followingTripId;
+  // Set while the user is looking around: the camera waits, then eases back.
+  DateTime? _followPausedUntil;
+  bool _catchingUp = false; // easing back to the vehicle after a pause
 
   bool _loading = true;
   bool _connected = false;
@@ -144,12 +176,15 @@ class _LiveMapScreenState extends State<LiveMapScreen>
 
   // Zoom limits. Any zoom used to frame vehicles must sit between min and max:
   // asking for a fit with a maximum below the minimum throws.
-  // _minZoom 16: the campus fence is ~1420 px tall at zoom 16 but only ~710 px
-  // at 15, which is shorter than a phone screen (the fence then throws). 16 fits
-  // every phone with room to spare. Don't lower it without redoing that sum.
-  static const double _minZoom = 16.0;
+  // Zooming out stops at 14, where the whole campus is on screen. The fence only
+  // keeps the CENTRE of the map on campus (containCenter below), so zooming out
+  // never trips it: a fence that kept the whole screen inside the campus would
+  // forbid any zoom where the screen is bigger than the campus box (below ~16).
+  static const double _minZoom = 14.0;
   static const double _maxZoom = 19.0;
   static const double _focusZoom = 18.0;
+  static const double _followZoom =
+      17.0; // at least this close when following a bus
   static const double _homeZoom =
       18.5; // where the map opens, and "reset" returns
 
@@ -170,6 +205,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
       vsync: this,
       duration: const Duration(seconds: 1),
     )..repeat();
+    _ticker.addListener(_followTick); // runs every frame, like the markers
 
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       // Re-render so ages, states and the "reporting now" count keep moving.
@@ -250,11 +286,13 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         _tracks.removeWhere((id, _) => !activeIds.contains(id));
         if (_selectedTripId != null && !_tracks.containsKey(_selectedTripId)) {
           _selectedTripId = null;
+          _followingTripId = null;
         }
         _loading = false;
         _error = null;
       });
       _maybeFitAll();
+      _maybeLoadRoutes(trips);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -267,6 +305,51 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         _loading = false;
         if (!silent) _error = 'Could not load the live map';
       });
+    }
+  }
+
+  /// Road lines are for the people who run the trips (drivers and transport
+  /// personnel), not for students: a student only needs to see where the vehicles
+  /// are. Admins see them on the dashboard, which has its own map.
+  bool get _seesRoutes {
+    final role = context.read<AuthProvider>().user?.role;
+    return role == 'driver' || role == 'transport_personnel';
+  }
+
+  /// Fetch the routes when a running trip's route isn't known yet. Asking again
+  /// is limited to once a minute, so a route that isn't listed (deactivated)
+  /// doesn't cause a request on every roster refresh.
+  void _maybeLoadRoutes(List<ActiveTrip> trips) {
+    if (!_seesRoutes) return; // students never need them, so don't ask
+    final missing = trips.any(
+      (t) => t.routeId != null && !_routes.containsKey(t.routeId),
+    );
+    if (!missing || _routesLoading) return;
+    final tried = _routesTriedAt;
+    if (tried != null &&
+        DateTime.now().difference(tried) < const Duration(minutes: 1)) {
+      return;
+    }
+    _loadRoutes();
+  }
+
+  Future<void> _loadRoutes() async {
+    final token = context.read<AuthProvider>().token;
+    if (token == null) return;
+    _routesLoading = true;
+    _routesTriedAt = DateTime.now();
+    try {
+      final routes = await _routesRepo.activeRoutes(token);
+      if (!mounted) return;
+      setState(() {
+        _routes
+          ..clear()
+          ..addEntries(routes.map((r) => MapEntry(r.routeId, r)));
+      });
+    } catch (_) {
+      // No lines this time; the vehicles still show.
+    } finally {
+      _routesLoading = false;
     }
   }
 
@@ -412,6 +495,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
   /// opening zoom when there are none (so the button always does something).
   void _resetView() {
     HapticFeedback.selectionClick();
+    _stopFollowing();
     // Rotate first: fitCamera frames the points for the *current* rotation.
     _mapController.rotate(0);
     final points = _onMapPoints();
@@ -449,7 +533,10 @@ class _LiveMapScreenState extends State<LiveMapScreen>
     final me = _me;
     if (_locStatus == LocationStatus.ready && me != null) {
       // Off campus: the notice already says so, and the map can't go there.
-      if (isOnCampus(me.point)) _mapController.move(me.point, _focusZoom);
+      if (isOnCampus(me.point)) {
+        _stopFollowing();
+        _mapController.move(me.point, _focusZoom);
+      }
       return;
     }
     final access = await widget.location.access(prompt: true);
@@ -485,7 +572,10 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         });
         if (_flyToMeWhenReady) {
           _flyToMeWhenReady = false;
-          if (isOnCampus(fix.point)) _mapController.move(fix.point, _focusZoom);
+          if (isOnCampus(fix.point)) {
+            _stopFollowing();
+            _mapController.move(fix.point, _focusZoom);
+          }
         }
       },
       onError: (_) {
@@ -497,15 +587,91 @@ class _LiveMapScreenState extends State<LiveMapScreen>
     );
   }
 
+  /// Pick a vehicle: its panel opens and the camera follows it as it moves.
   void _select(String tripId) {
     HapticFeedback.selectionClick();
-    // The info panel simply overlays the map — the map never re-centres or
-    // halts, so vehicles keep gliding while a panel is open.
     setState(() => _selectedTripId = tripId);
+    _startFollowing(tripId);
   }
 
   void _deselect() {
-    if (_selectedTripId != null) setState(() => _selectedTripId = null);
+    if (_selectedTripId == null) return;
+    setState(() {
+      _selectedTripId = null;
+      _followingTripId = null;
+    });
+  }
+
+  void _startFollowing(String tripId) {
+    final track = _tracks[tripId];
+    if (track == null) return;
+    setState(() => _followingTripId = tripId);
+    _followPausedUntil = null;
+    _catchingUp = false;
+    final zoom = _mapController.camera.zoom;
+    _mapController.move(
+      track.positionAt(DateTime.now()),
+      zoom < _followZoom ? _followZoom : zoom, // never zoom the user out
+    );
+  }
+
+  /// Following is over: another view was asked for, or the vehicle was dropped.
+  void _stopFollowing() {
+    _followPausedUntil = null;
+    _catchingUp = false;
+    if (_followingTripId != null) setState(() => _followingTripId = null);
+  }
+
+  /// The user touched the map: leave the camera alone for a few seconds, then
+  /// ease back to the vehicle without any button.
+  void _pauseFollowing() {
+    if (_followingTripId == null) return;
+    _followPausedUntil = DateTime.now().add(widget.followPause);
+    _catchingUp = false;
+  }
+
+  /// The button in the vehicle panel: come back to the vehicle right now.
+  void _recenter() {
+    final id = _selectedTripId;
+    if (id != null) _startFollowing(id);
+  }
+
+  bool get _followActive =>
+      _followingTripId != null && _followPausedUntil == null;
+
+  /// Every frame while following: keep the vehicle's current (gliding) position
+  /// in the middle of the map, with the user's own zoom and rotation. After a
+  /// pause the camera eases back instead of jumping.
+  void _followTick() {
+    final id = _followingTripId;
+    if (id == null || _disposed) return;
+    final track = _tracks[id];
+    if (track == null) {
+      _followingTripId = null; // its trip ended
+      return;
+    }
+    final now = DateTime.now();
+    final pausedUntil = _followPausedUntil;
+    if (pausedUntil != null) {
+      if (now.isBefore(pausedUntil)) return; // still looking around
+      _followPausedUntil = null;
+      _catchingUp = true;
+    }
+
+    final camera = _mapController.camera;
+    final target = track.positionAt(now);
+    var center = target;
+    if (_catchingUp) {
+      const ease = 0.2; // a fifth of the remaining way each frame
+      center = LatLng(
+        camera.center.latitude +
+            (target.latitude - camera.center.latitude) * ease,
+        camera.center.longitude +
+            (target.longitude - camera.center.longitude) * ease,
+      );
+      if (distanceMeters(center, target) < 2) _catchingUp = false;
+    }
+    _mapController.move(center, camera.zoom);
   }
 
   /// The left button: the summary that used to sit permanently over the map.
@@ -531,8 +697,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
   void _focusVehicle(String tripId) {
     final track = _tracks[tripId];
     if (track == null) return;
-    _select(tripId);
-    _mapController.move(track.target, _focusZoom);
+    _select(tripId); // also centres on it and follows
   }
 
   _MapSummary _readSummary() {
@@ -600,6 +765,9 @@ class _LiveMapScreenState extends State<LiveMapScreen>
                       ? _VehicleInfoSheet(
                           key: ValueKey(selected.meta.tripId),
                           track: selected,
+                          route: _routes[selected.meta.routeId],
+                          following: _followActive,
+                          onRecenter: _recenter,
                           me: _me,
                           onClose: _deselect,
                         )
@@ -625,16 +793,13 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         // vehicles once positions arrive (all of which are on campus anyway).
         initialCenter: _southgateCenter,
         initialZoom: _homeZoom,
-        // IMPORTANT: keep minZoom ≥ 16 (see _minZoom). With the hard-contain
-        // fence below, a lower minZoom lets the viewport outgrow the FUTA bounds
-        // and trips flutter_map's "MapCamera is no longer within the
-        // cameraConstraint" assertion. If it ever fires, raise minZoom slightly —
-        // don't loosen the constraint.
+        // See _minZoom: containCenter lets users zoom out freely.
         minZoom: _minZoom,
         maxZoom: _maxZoom,
-        // Hard fence: the entire visible area is kept inside FUTA — this is a
-        // campus map, not a world map, so Akure/Ondo beyond it is unreachable.
-        cameraConstraint: CameraConstraint.contain(bounds: _futaBounds),
+        // Fence: the map's centre can't leave FUTA, so this stays a campus map and
+        // the rest of Akure/Ondo can't be scrolled to. (Zoomed out, the edges of
+        // the screen can show a little beyond the campus.)
+        cameraConstraint: CameraConstraint.containCenter(bounds: _futaBounds),
         // Pan, pinch/double-tap zoom and two-finger rotation are all enabled.
         // The pins below counter-rotate (`rotate: true`) so they stay upright.
         interactionOptions: const InteractionOptions(
@@ -642,6 +807,18 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         ),
         backgroundColor: AppColors.lineSoft,
         onTap: (_, _) => _deselect(),
+        // Dragging the map means "let me look around": following waits a few
+        // seconds, then resumes. Our own per-frame moves come from the controller,
+        // so they don't count.
+        onMapEvent: (event) {
+          if (_followingTripId == null) return;
+          const byHand = {
+            MapEventSource.dragStart,
+            MapEventSource.onDrag,
+            MapEventSource.flingAnimationController,
+          };
+          if (byHand.contains(event.source)) _pauseFollowing();
+        },
       ),
       children: [
         TileLayer(
@@ -665,6 +842,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
             }
           },
         ),
+        ..._routeLayers(),
         if (_me != null && isOnCampus(_me!.point)) ...[
           CircleLayer(
             circles: [
@@ -708,27 +886,117 @@ class _LiveMapScreenState extends State<LiveMapScreen>
             final now = DateTime.now();
             return MarkerLayer(
               // A vehicle outside the fence can't be shown; the summary lists it.
-              markers: _tracks.values
-                  .where((t) => isOnCampus(t.positionAt(now)))
-                  .map((track) {
-                    return Marker(
-                      point: track.positionAt(now),
-                      width: 78,
-                      height: 78,
-                      rotate: true, // stays upright when the map is turned
-                      child: _VehiclePin(
-                        type: track.meta.vehicleType,
-                        freshness: freshnessOf(track.lastUpdateAt, now),
-                        selected: track.meta.tripId == _selectedTripId,
-                        onTap: () => _select(track.meta.tripId),
-                      ),
-                    );
-                  })
-                  .toList(),
+              // The selected vehicle is drawn last, so it is never hidden under a
+              // neighbour when many are close together.
+              markers:
+                  (_tracks.values
+                          .where((t) => isOnCampus(t.positionAt(now)))
+                          .toList()
+                        ..sort((a, b) {
+                          bool sel(_VehicleTrack t) =>
+                              t.meta.tripId == _selectedTripId;
+                          return (sel(a) ? 1 : 0) - (sel(b) ? 1 : 0);
+                        }))
+                      .map((track) {
+                        return Marker(
+                          point: track.positionAt(now),
+                          width: _VehiclePin.boxSize,
+                          height: _VehiclePin.boxSize,
+                          rotate: true, // stays upright when the map is turned
+                          child: _VehiclePin(
+                            type: track.meta.vehicleType,
+                            freshness: freshnessOf(track.lastUpdateAt, now),
+                            selected: track.meta.tripId == _selectedTripId,
+                            onTap: () => _select(track.meta.tripId),
+                          ),
+                        );
+                      })
+                      .toList(),
             );
           },
         ),
       ],
+    );
+  }
+
+  /// Road lines under the vehicles. Every running vehicle's route is drawn
+  /// faintly; the selected vehicle's route is drawn bold, with its stops. A route
+  /// with no drawn line falls back to dotted straight segments between its stops.
+  List<Widget> _routeLayers() {
+    if (!_seesRoutes) return const [];
+    final selectedRouteId = _selectedTripId == null
+        ? null
+        : (_tracks[_selectedTripId]?.meta.routeId);
+    final ids = <String>{
+      for (final t in _tracks.values)
+        if (t.meta.routeId != null) t.meta.routeId!,
+      for (final t in _pendingTrips.values)
+        if (t.routeId != null) t.routeId!,
+    };
+
+    final lines = <Polyline>[];
+    // The selected route is added last, so it paints over the faint ones.
+    for (final id in [
+      ...ids.where((i) => i != selectedRouteId),
+      ?selectedRouteId,
+    ]) {
+      final route = _routes[id];
+      if (route == null) continue;
+      final line = _routeLine(route, selected: id == selectedRouteId);
+      if (line != null) lines.add(line);
+    }
+    if (lines.isEmpty) return const [];
+
+    final selectedRoute = selectedRouteId == null
+        ? null
+        : _routes[selectedRouteId];
+    final stops = <TransitStop>[
+      for (final s in selectedRoute?.stops ?? const <TransitStop>[])
+        if (s.lat != null && s.lng != null) s,
+    ];
+
+    return [
+      PolylineLayer(polylines: lines),
+      if (stops.length >= 2)
+        MarkerLayer(
+          markers: [
+            for (var i = 0; i < stops.length; i++)
+              Marker(
+                point: LatLng(stops[i].lat!, stops[i].lng!),
+                width: 24,
+                height: 24,
+                rotate: true, // stays upright when the map is turned
+                child: _StopDot(
+                  label: i == 0 ? 'A' : (i == stops.length - 1 ? 'B' : '$i'),
+                  isOrigin: i == 0,
+                  isDestination: i == stops.length - 1,
+                ),
+              ),
+          ],
+        ),
+    ];
+  }
+
+  Polyline? _routeLine(TransitRoute route, {required bool selected}) {
+    final drawn = route.path;
+    final points =
+        drawn ??
+        [
+          for (final s in route.stops)
+            if (s.lat != null && s.lng != null) LatLng(s.lat!, s.lng!),
+        ];
+    if (points.length < 2) return null;
+    return Polyline(
+      points: points,
+      strokeWidth: selected ? 6 : 4,
+      color: AppColors.brand600.withValues(alpha: selected ? 0.9 : 0.4),
+      // White edge keeps the line readable over roads, buildings and green.
+      borderStrokeWidth: selected ? 1.5 : 0,
+      borderColor: Colors.white,
+      // Not drawn on the dashboard yet: only the order of stops is known.
+      pattern: drawn == null
+          ? const StrokePattern.dotted()
+          : const StrokePattern.solid(),
     );
   }
 
@@ -896,6 +1164,12 @@ class _VehiclePin extends StatelessWidget {
     required this.onTap,
   });
 
+  // Small, so about twenty buses on screen don't pile up; the selected one is a
+  // little bigger and ringed. The marker box is the largest the pulse can grow to.
+  static const double size = 20;
+  static const double selectedSize = 30;
+  static const double boxSize = 64;
+
   final String type;
   final Freshness freshness;
   final bool selected;
@@ -903,34 +1177,41 @@ class _VehiclePin extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = selected ? 44.0 : 38.0;
+    final iconSize = selected ? selectedSize : size;
     // 0 → 1 every two seconds. The marker layer is rebuilt every frame.
     final pulse = (DateTime.now().millisecondsSinceEpoch % 2000) / 2000;
 
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // The only looping motion on the map: "this position is current".
-          if (freshness == Freshness.live)
-            Container(
-              width: size * (1 + pulse),
-              height: size * (1 + pulse),
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        // The only looping motion on the map: "this position is current". It
+        // ignores touches, so it never blocks a neighbouring vehicle.
+        if (freshness == Freshness.live)
+          IgnorePointer(
+            child: Container(
+              width: iconSize * (1 + 0.8 * pulse),
+              height: iconSize * (1 + 0.8 * pulse),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.live.withValues(alpha: (1 - pulse) * 0.35),
+                color: AppColors.live.withValues(alpha: (1 - pulse) * 0.3),
               ),
             ),
-          VehicleMarker(
-            freshness: freshness,
-            type: type,
-            size: size,
-            selected: selected,
           ),
-        ],
-      ),
+        // Only the vehicle itself (plus a little padding for a thumb) takes taps.
+        GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: VehicleMarker(
+              freshness: freshness,
+              type: type,
+              size: iconSize,
+              selected: selected,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -941,11 +1222,18 @@ class _VehicleInfoSheet extends StatelessWidget {
   const _VehicleInfoSheet({
     super.key,
     required this.track,
+    required this.route,
+    required this.following,
+    required this.onRecenter,
     required this.me,
     required this.onClose,
   });
 
+  final bool following; // the camera is on this vehicle right now
+  final VoidCallback onRecenter;
+
   final _VehicleTrack track;
+  final TransitRoute? route; // for the "from → to" line, when it is known
   final UserFix? me;
   final VoidCallback onClose;
 
@@ -1010,9 +1298,20 @@ class _VehicleInfoSheet extends StatelessWidget {
                   ],
                 ),
               ),
+              _RecenterButton(following: following, onTap: onRecenter),
+              const SizedBox(width: AppSpacing.sm),
               _CloseButton(onTap: onClose),
             ],
           ),
+          if (route != null && route!.stops.length >= 2) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              '${route!.stops.first.name} → ${route!.stops.last.name}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.caption,
+            ),
+          ],
           const SizedBox(height: AppSpacing.lg),
           Row(
             children: [
@@ -1081,6 +1380,52 @@ class _VehicleInfoSheet extends StatelessWidget {
             style: AppTypography.caption.copyWith(fontFamily: 'monospace'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A stop on the selected vehicle's route: A = origin, B = destination, numbers
+/// between. Same lettering as the dashboard's route editor.
+class _StopDot extends StatelessWidget {
+  const _StopDot({
+    required this.label,
+    required this.isOrigin,
+    required this.isDestination,
+  });
+
+  final String label;
+  final bool isOrigin;
+  final bool isDestination;
+
+  @override
+  Widget build(BuildContext context) {
+    final filled = isOrigin || isDestination;
+    return Container(
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isOrigin
+            ? AppColors.brand600
+            : (isDestination ? AppColors.deep : Colors.white),
+        border: Border.all(
+          color: filled ? Colors.white : AppColors.brand600,
+          width: 2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.ink.withValues(alpha: 0.25),
+            blurRadius: 4,
+          ),
+        ],
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: filled ? Colors.white : AppColors.ink,
+        ),
       ),
     );
   }
@@ -1180,6 +1525,14 @@ class _MapInfoSheet extends StatefulWidget {
 
 class _MapInfoSheetState extends State<_MapInfoSheet> {
   Timer? _clock;
+  Timer? _keyTimer;
+  bool _showKey =
+      false; // the marker-colour key, shown briefly from the "?" button
+  String _query = '';
+
+  // With only a few vehicles a search box is clutter; with many it is the fastest
+  // way to find one.
+  static const int _searchFrom = 6;
 
   @override
   void initState() {
@@ -1192,7 +1545,19 @@ class _MapInfoSheetState extends State<_MapInfoSheet> {
   @override
   void dispose() {
     _clock?.cancel();
+    _keyTimer?.cancel();
     super.dispose();
+  }
+
+  /// "?" shows the key for a few seconds, then hides it. Tapping again hides it.
+  void _toggleKey() {
+    _keyTimer?.cancel();
+    setState(() => _showKey = !_showKey);
+    if (_showKey) {
+      _keyTimer = Timer(const Duration(seconds: 6), () {
+        if (mounted) setState(() => _showKey = false);
+      });
+    }
   }
 
   @override
@@ -1210,6 +1575,30 @@ class _MapInfoSheetState extends State<_MapInfoSheet> {
     } else {
       headline = '${data.count} vehicle${data.count == 1 ? '' : 's'} on a trip';
     }
+
+    // Nearest first once we know where you are; otherwise the freshest first
+    // (the order the screen hands over).
+    final me = data.me;
+    final vehicles = [...data.onCampus];
+    if (me != null) {
+      vehicles.sort(
+        (a, b) => distanceMeters(
+          me.point,
+          a.target,
+        ).compareTo(distanceMeters(me.point, b.target)),
+      );
+    }
+    final query = _query.trim().toLowerCase();
+    final shown = query.isEmpty
+        ? vehicles
+        : vehicles
+              .where(
+                (t) =>
+                    t.meta.plateNumber.toLowerCase().contains(query) ||
+                    t.meta.title.toLowerCase().contains(query),
+              )
+              .toList();
+    final showSearch = vehicles.length >= _searchFrom || query.isNotEmpty;
 
     return DraggableScrollableSheet(
       expand: false,
@@ -1230,27 +1619,138 @@ class _MapInfoSheetState extends State<_MapInfoSheet> {
             ),
           ],
         ),
-        child: ListView(
+        // Slivers, not a plain ListView of children: a long list only builds the
+        // rows that are on screen, and the headline stays put while you scroll.
+        child: CustomScrollView(
           controller: scroll,
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.xl,
-            AppSpacing.md,
-            AppSpacing.xl,
-            bottomInset + AppSpacing.xl,
-          ),
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.line,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+          slivers: [
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _SheetHeader(
+                headline: headline,
+                reporting: data.count > 0 ? data.reporting : null,
+                keyShown: _showKey,
+                onKey: _toggleKey,
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
-            Row(
+            if (_showKey) const SliverToBoxAdapter(child: _ColourKey()),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  if (showSearch)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: TextField(
+                          onChanged: (v) => setState(() => _query = v),
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: 'Search by plate or route',
+                            prefixIcon: const Icon(
+                              Icons.search_rounded,
+                              size: 20,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: AppRadius.brMd,
+                              borderSide: const BorderSide(
+                                color: AppColors.line,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (data.count == 0 && !data.loading && data.error == null)
+                    SliverToBoxAdapter(
+                      child: Text(
+                        'Shuttles show up here, and on the map, as soon as a '
+                        'driver starts a trip.',
+                        style: AppTypography.bodyMd,
+                      ),
+                    ),
+                  if (query.isNotEmpty && shown.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.md,
+                        ),
+                        child: Text(
+                          'No vehicle matches "${_query.trim()}".',
+                          style: AppTypography.caption,
+                        ),
+                      ),
+                    ),
+                  // Built on demand: 20 or 200 vehicles cost the same to open.
+                  SliverList.builder(
+                    itemCount: shown.length,
+                    itemBuilder: (context, i) => _VehicleRow(
+                      key: ValueKey(shown[i].meta.tripId),
+                      track: shown[i],
+                      me: me,
+                      onTap: () => widget.onPickVehicle(shown[i].meta.tripId),
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: _SheetFooter(data: data, bottomInset: bottomInset),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Handle, headline, count and the "?" button. Stays at the top of the sheet.
+class _SheetHeader extends SliverPersistentHeaderDelegate {
+  const _SheetHeader({
+    required this.headline,
+    required this.reporting,
+    required this.keyShown,
+    required this.onKey,
+  });
+
+  final String headline;
+  final int? reporting; // null = nothing to count
+  final bool keyShown;
+  final VoidCallback onKey;
+
+  static const double _height = 68;
+
+  @override
+  double get minExtent => _height;
+  @override
+  double get maxExtent => _height;
+
+  @override
+  bool shouldRebuild(_SheetHeader old) => true; // cheap, and it follows the clock
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
+    return Container(
+      color: AppColors.surface,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.md,
+        AppSpacing.sm,
+        0,
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppColors.line,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          Expanded(
+            child: Row(
               children: [
                 Expanded(
                   child: Text(
@@ -1260,141 +1760,168 @@ class _MapInfoSheetState extends State<_MapInfoSheet> {
                     style: AppTypography.titleMd,
                   ),
                 ),
-                if (data.count > 0)
+                if (reporting != null)
                   Text(
-                    '${data.reporting} reporting now',
+                    '$reporting reporting now',
                     style: AppTypography.caption,
+                  ),
+                IconButton(
+                  tooltip: keyShown ? 'Hide key' : 'What do the colours mean?',
+                  onPressed: onKey,
+                  icon: Icon(
+                    keyShown ? Icons.help_rounded : Icons.help_outline_rounded,
+                    color: keyShown ? AppColors.brand600 : AppColors.inkMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The marker colours, explained. Shown for a few seconds from the "?" button.
+class _ColourKey extends StatelessWidget {
+  const _ColourKey();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        0,
+        AppSpacing.xl,
+        AppSpacing.md,
+      ),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.brand50,
+        borderRadius: AppRadius.brMd,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "The colour shows how recent a vehicle's position is.",
+            style: AppTypography.caption,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          const Wrap(
+            spacing: AppSpacing.lg,
+            runSpacing: 6,
+            children: [
+              _LegendChip(Freshness.live),
+              _LegendChip(Freshness.delayed),
+              _LegendChip(Freshness.offline),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Under the list: vehicles with no GPS fix or off campus, then where you are.
+class _SheetFooter extends StatelessWidget {
+  const _SheetFooter({required this.data, required this.bottomInset});
+
+  final _MapSummary data;
+  final double bottomInset;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (data.waitingForGps > 0) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            '${data.waitingForGps} vehicle'
+            '${data.waitingForGps == 1 ? '' : 's'} '
+            'waiting for a GPS fix.',
+            style: AppTypography.caption,
+          ),
+        ],
+        if (data.offCampus.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.sm + 2),
+            decoration: BoxDecoration(
+              color: AppColors.warningContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Off campus right now:',
+                  style: AppTypography.caption.copyWith(
+                    color: AppColors.onWarningContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                for (final t in data.offCampus)
+                  Text(
+                    '${t.meta.plateNumber} · ${formatCoords(t.target)}',
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.onWarningContainer,
+                      fontFamily: 'monospace',
+                    ),
                   ),
               ],
             ),
-            const SizedBox(height: AppSpacing.lg),
-
-            // Vehicles drawn on the map: tap one to find it.
-            if (data.onCampus.isEmpty &&
-                !data.loading &&
-                data.error == null &&
-                data.count == 0)
-              Text(
-                'Shuttles show up here, and on the map, as soon as a driver '
-                'starts a trip.',
-                style: AppTypography.bodyMd,
-              ),
-            for (final t in data.onCampus)
-              _VehicleRow(
-                track: t,
-                me: data.me,
-                onTap: () => widget.onPickVehicle(t.meta.tripId),
-              ),
-
-            if (data.waitingForGps > 0) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                '${data.waitingForGps} vehicle'
-                '${data.waitingForGps == 1 ? '' : 's'} '
-                'waiting for a GPS fix.',
-                style: AppTypography.caption,
-              ),
-            ],
-            if (data.offCampus.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.lg),
+        const Divider(height: 1, color: AppColors.lineSoft),
+        const SizedBox(height: AppSpacing.md),
+        if (data.me != null) ...[
+          Row(
+            children: [
               Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                width: 10,
+                height: 10,
                 decoration: BoxDecoration(
-                  color: AppColors.warningContainer,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Off campus right now:',
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.onWarningContainer,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  color: _userBlue,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _userBlue.withValues(alpha: 0.4),
+                      blurRadius: 3,
                     ),
-                    for (final t in data.offCampus)
-                      Text(
-                        '${t.meta.plateNumber} · ${formatCoords(t.target)}',
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.onWarningContainer,
-                          fontFamily: 'monospace',
-                        ),
-                      ),
                   ],
                 ),
               ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  isOnCampus(data.me!.point)
+                      ? "You're on campus"
+                      : "You're off campus · "
+                            '${formatDistance(distanceToCampusMeters(data.me!.point))} '
+                            'from the campus premises',
+                  style: AppTypography.label,
+                ),
+              ),
             ],
-
-            const SizedBox(height: AppSpacing.lg),
-            const Divider(height: 1, color: AppColors.lineSoft),
-            const SizedBox(height: AppSpacing.md),
-            Text('Marker colours', style: AppTypography.label),
-            const SizedBox(height: 4),
-            Text(
-              'The colour shows how recent a vehicle\'s position is.',
-              style: AppTypography.caption,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            const Wrap(
-              spacing: AppSpacing.lg,
-              runSpacing: 6,
-              children: [
-                _LegendChip(Freshness.live),
-                _LegendChip(Freshness.delayed),
-                _LegendChip(Freshness.offline),
-              ],
-            ),
-
-            const SizedBox(height: AppSpacing.lg),
-            const Divider(height: 1, color: AppColors.lineSoft),
-            const SizedBox(height: AppSpacing.md),
-            if (data.me != null) ...[
-              Row(
-                children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: _userBlue,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _userBlue.withValues(alpha: 0.4),
-                          blurRadius: 3,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      isOnCampus(data.me!.point)
-                          ? "You're on campus"
-                          : "You're off campus · "
-                                '${formatDistance(distanceToCampusMeters(data.me!.point))} '
-                                'from the campus premises',
-                      style: AppTypography.label,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${formatCoords(data.me!.point)} · ±${data.me!.accuracyMeters.round()} m',
-                style: AppTypography.caption.copyWith(fontFamily: 'monospace'),
-              ),
-            ] else
-              Text(
-                'Tap the location button on the map to see where you are and '
-                'how far each vehicle is from you.',
-                style: AppTypography.caption,
-              ),
-          ],
-        ),
-      ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${formatCoords(data.me!.point)} · ±${data.me!.accuracyMeters.round()} m',
+            style: AppTypography.caption.copyWith(fontFamily: 'monospace'),
+          ),
+        ] else
+          Text(
+            'Tap the location button on the map to see where you are and '
+            'how far each vehicle is from you.',
+            style: AppTypography.caption,
+          ),
+        SizedBox(height: bottomInset + AppSpacing.xl),
+      ],
     );
   }
 }
@@ -1402,6 +1929,7 @@ class _MapInfoSheetState extends State<_MapInfoSheet> {
 /// One vehicle in the sheet: who it is, how full, how fresh, how far from you.
 class _VehicleRow extends StatelessWidget {
   const _VehicleRow({
+    super.key,
     required this.track,
     required this.me,
     required this.onTap,
@@ -1674,6 +2202,42 @@ class _MapChipButton extends StatelessWidget {
                   ],
                 )
               : Icon(icon, size: 20, color: color),
+        ),
+      ),
+    );
+  }
+}
+
+/// In the vehicle panel: bring the map back to this vehicle. The map follows by
+/// itself, so this matters only after looking around: filled and green while the
+/// camera is on the vehicle, grey while it is paused (it comes back on its own).
+class _RecenterButton extends StatelessWidget {
+  const _RecenterButton({required this.following, required this.onTap});
+
+  final bool following;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Centre on this vehicle',
+      child: Material(
+        color: following ? AppColors.brand100 : AppColors.lineSoft,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            height: 32,
+            width: 32,
+            child: Icon(
+              following
+                  ? Icons.center_focus_strong_rounded
+                  : Icons.center_focus_weak_rounded,
+              size: 18,
+              color: following ? AppColors.brand700 : AppColors.inkMuted,
+            ),
+          ),
         ),
       ),
     );
