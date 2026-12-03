@@ -257,6 +257,48 @@ static void sendStatus()
         logNet("hardware report sent");
 }
 
+// Network time: '+CCLK: "26/12/03,19:20:31+04"' = local time and the zone in quarter hours.
+// Gives unix seconds (UTC), or 0 if the module has no network time.
+static uint32_t parseCclk(const String &r)
+{
+    int p = r.indexOf("+CCLK: \"");
+    if (p < 0)
+        return 0;
+    int yy, mo, dd, hh, mi, ss, tz;
+    char sign;
+    if (sscanf(r.c_str() + p + 8, "%d/%d/%d,%d:%d:%d%c%d", &yy, &mo, &dd, &hh, &mi, &ss, &sign, &tz) != 8)
+        return 0;
+    // Two-digit year: 25-69 = 2025-2069. SIMCom modules say 80/01/06 (1980) when they have no
+    // network time, and other defaults sit in the 2000s, so both ends are refused.
+    if (yy < 25 || yy > 69 || mo < 1 || mo > 12 || dd < 1 || dd > 31)
+        return 0;
+    // days since 1970-01-01 (Howard Hinnant's days_from_civil)
+    int y = 2000 + yy - (mo <= 2);
+    int era = y / 400;
+    int yoe = y - era * 400;
+    int doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + dd - 1;
+    int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    long days = (long)era * 146097 + doe - 719468;
+    long local = days * 86400L + hh * 3600L + mi * 60L + ss;
+    long offset = (long)tz * 15 * 60 * (sign == '-' ? -1 : 1);
+    return (uint32_t)(local - offset);
+}
+
+static void readClock()
+{
+    String r;
+    if (!at("AT+CCLK?", "OK", 2000, &r))
+        return;
+    uint32_t t = parseCclk(r);
+    if (t)
+    {
+        clockSet(t);
+        Serial.printf("[NET] network time %lu (unix, UTC)\n", (unsigned long)t);
+    }
+    else
+        logNet("no network time yet - records carry ts 0 (the backend uses its own time)");
+}
+
 // Signal strength for the health report: "+CSQ: 27,99" -> 27 (99 = unknown).
 static void readCsq()
 {
@@ -290,10 +332,11 @@ static bool bringUp()
     }
     at("ATE0");       // no echo: cleaner replies
     at("AT+CNMP=13"); // 2G (GSM) only - see report 3-5
+    at("AT+CLTS=1");  // take the time from the network (read with AT+CCLK? once registered)
 
     logNet("waiting for network registration...");
     bool reg = false;
-    for (int i = 0; i < 30 && !reg; i++)
+    for (int i = 0; i < 60 && !reg; i++) // up to ~120 s: a freshly powered module once needed more than 60
     {
         String r;
         at("AT+CREG?", "OK", 2000, &r);
@@ -317,6 +360,7 @@ static bool bringUp()
         r.replace("\n", " ");
         Serial.printf("[NET] registered, %s\n", r.c_str());
     }
+    readClock();
 
     snprintf(buf, sizeof(buf), "AT+CNCFG=0,1,\"%s\"", APN);
     at(buf);
@@ -395,8 +439,10 @@ static void modemTask(void *)
             }
             Serial.printf("[NET] ONLINE - %u record(s) waiting\n", (unsigned)uxQueueMessagesWaiting(outQ));
         }
-        // 1. records first: taps and trips matter most
+        // 1. records first: taps and trips matter most; then the latest location
         if (!have && xQueueReceive(outQ, &m, 0) == pdTRUE)
+            have = true;
+        if (!have && xQueueReceive(locQ, &m, 0) == pdTRUE)
             have = true;
         if (!have)
         {

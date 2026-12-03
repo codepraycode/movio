@@ -120,6 +120,7 @@ void applyConfig(const char *json)
     if (wasInService && !inService() && tripActive)
     {
         tripActive = false;
+        saveTrip(false);
         play(SND_END);
         Serial.println("[CFG] trip ended on the reader (unit out of service; nothing sent)");
     }

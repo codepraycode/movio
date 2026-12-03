@@ -27,7 +27,7 @@
 #include "maintenance.h"
 #include "watch.h"
 
-const char *FW_VERSION = "12.2"; // 12.2: reads linked phones (docs/TAPPING.md)
+const char *FW_VERSION = "12.3"; // 12.3: network time on records, trip kept over a restart, location slot (F5)
 
 TinyGPSPlus gps;
 TinyGPSCustom satsInView(gps, "GPGSV", 3);
@@ -130,6 +130,36 @@ static void reportLastReset()
     }
 }
 
+void saveTrip(bool on)
+{
+    Preferences p;
+    p.begin("trip", false);
+    p.putBool("on", on);
+    p.end();
+}
+
+// A trip that was running when the power went: carry on with it (only if the unit may still run
+// trips). TRIP_START is sent again; the backend ignores it if the trip is still open.
+static void restoreTrip()
+{
+    Preferences p;
+    p.begin("trip", true);
+    bool wasOn = p.getBool("on", false);
+    p.end();
+    if (!wasOn)
+        return;
+    if (!inService() || !unitReady)
+    {
+        Serial.println("[BOOT] a trip was running before the restart, but the unit can't run trips now: not resumed");
+        saveTrip(false);
+        return;
+    }
+    tripActive = true;
+    report("TRIP_START");
+    nextLocAt = millis() + locationEveryMs;
+    Serial.println("[BOOT] trip resumed after the restart");
+}
+
 // Red + long beep: "no" to the button or a tap. Same as a tap that could not be queued.
 static void refuse() { showTap(false); }
 
@@ -151,6 +181,7 @@ static void onTripButton()
     if (!tripActive)
         endCheck("a trip started"); // a check must never swallow real boardings
     tripActive = !tripActive;
+    saveTrip(tripActive);
     report(tripActive ? "TRIP_START" : "TRIP_END");
     nextLocAt = millis() + locationEveryMs;
     whiteBlinking = false;
@@ -180,7 +211,8 @@ void setup()
     modemStart();
 
     nfcBegin();
-    Serial.println("EVENT,uid,trip,lat,lng,sats,uptime_ms   ([NET] lines = network status)");
+    Serial.println("EVENT,uid,trip,lat,lng,sats,uptime_ms,ts   ([NET] lines = network status)");
+    restoreTrip();
     startStatusLed();
     play(SND_START);
 }

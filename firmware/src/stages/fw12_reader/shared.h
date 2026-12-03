@@ -36,3 +36,14 @@ extern volatile bool fixOk;                // GPS has a fresh fix
 extern volatile bool netUp;                // MQTT session is up (modem task)
 extern volatile bool whiteBlinking;        // white LED is in its "sent" blink-off
 extern volatile unsigned long whiteBackOnAt;
+
+// ---------- network time (F5) ----------
+// The modem task reads the network's clock (AT+CCLK?) after each registration; records are
+// stamped with it when they are MADE, so a record that waits in the queue keeps its real time.
+void clockSet(uint32_t unixNow);  // modem task: "it is unixNow seconds (UTC) right now"
+uint32_t clockNow();              // unix seconds, or 0 if the network time is not known yet
+
+// ---------- trip kept in flash (F5) ----------
+// A power cut mid-trip must not end the trip: the state is saved on every change and restored
+// at start-up (TRIP_START is sent again; the backend ignores a start while one is running).
+void saveTrip(bool on);
