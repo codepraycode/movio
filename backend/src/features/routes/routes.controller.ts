@@ -9,10 +9,10 @@ import type { CreateRouteDto, UpdateRouteDto } from './routes.types';
  * validateDto(CreateRouteDto) middleware. Admin JWT required.
  */
 export async function createRoute(req: Request, res: Response, next: NextFunction): Promise<void> {
-    const { route_name, stops } = req.body as CreateRouteDto;
+    const { route_name, stops, path } = req.body as CreateRouteDto;
 
     try {
-        const route = await routesService.createRoute(route_name, stops);
+        const route = await routesService.createRoute(route_name, stops, path ?? null);
         sendSuccess(res, route, 'Route created', 201);
     } catch (err) {
         next(err);
@@ -51,10 +51,10 @@ export async function listActiveRoutes(_req: Request, res: Response, next: NextF
  * req.body is a validated UpdateRouteDto. Admin JWT required.
  */
 export async function updateRoute(req: Request, res: Response, next: NextFunction): Promise<void> {
-    const { route_name, stops, is_active } = req.body as UpdateRouteDto;
+    const { route_name, stops, path, is_active } = req.body as UpdateRouteDto;
 
     try {
-        const route = await routesService.updateRoute(req.params.id, { route_name, stops, is_active });
+        const route = await routesService.updateRoute(req.params.id, { route_name, stops, path, is_active });
         sendSuccess(res, route, 'Route updated');
     } catch (err) {
         next(err);

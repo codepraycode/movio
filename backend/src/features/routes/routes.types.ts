@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+    ArrayMaxSize,
     ArrayMinSize,
     IsArray,
     IsBoolean,
@@ -11,7 +12,7 @@ import {
     IsString,
     ValidateNested,
 } from 'class-validator';
-import type { Route, RouteStop } from '../../types';
+import type { Route, RoutePoint, RouteStop } from '../../types';
 
 // A route's stops in travel order: the first is the origin, the last the destination.
 export class RouteStopDto implements RouteStop {
@@ -28,6 +29,20 @@ export class RouteStopDto implements RouteStop {
     lng!: number;
 }
 
+// One point of a route's road line. No name: it only shapes the line.
+export class RoutePointDto implements RoutePoint {
+    @IsNumber()
+    @IsLatitude()
+    lat!: number;
+
+    @IsNumber()
+    @IsLongitude()
+    lng!: number;
+}
+
+// The line is capped so one route can't make every roster download huge on 2G.
+export const MAX_PATH_POINTS = 500;
+
 export class CreateRouteDto {
     @IsString()
     @IsNotEmpty()
@@ -38,6 +53,14 @@ export class CreateRouteDto {
     @ValidateNested({ each: true })
     @Type(() => RouteStopDto)
     stops!: RouteStopDto[];
+
+    @IsOptional()
+    @IsArray()
+    @ArrayMinSize(2, { message: 'path must contain at least 2 points' })
+    @ArrayMaxSize(MAX_PATH_POINTS, { message: `path can have at most ${MAX_PATH_POINTS} points` })
+    @ValidateNested({ each: true })
+    @Type(() => RoutePointDto)
+    path?: RoutePointDto[] | null;
 }
 
 export class UpdateRouteDto {
@@ -52,6 +75,15 @@ export class UpdateRouteDto {
     @ValidateNested({ each: true })
     @Type(() => RouteStopDto)
     stops?: RouteStopDto[];
+
+    // Omitted = leave the line alone. null = clear it (back to straight segments).
+    @IsOptional()
+    @IsArray()
+    @ArrayMinSize(2, { message: 'path must contain at least 2 points' })
+    @ArrayMaxSize(MAX_PATH_POINTS, { message: `path can have at most ${MAX_PATH_POINTS} points` })
+    @ValidateNested({ each: true })
+    @Type(() => RoutePointDto)
+    path?: RoutePointDto[] | null;
 
     @IsOptional()
     @IsBoolean()

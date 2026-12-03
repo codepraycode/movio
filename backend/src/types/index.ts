@@ -56,10 +56,16 @@ export interface RouteStop {
     lng: number;
 }
 
+export interface RoutePoint {
+    lat: number;
+    lng: number;
+}
+
 export interface Route {
     route_id: string;
     route_name: string;
     stops: RouteStop[];
+    path: RoutePoint[] | null; // the road line, origin to destination; null = not drawn yet
     is_active: boolean;
 }
 

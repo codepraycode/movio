@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS routes (
     route_id   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     route_name VARCHAR(150) NOT NULL,
     stops      JSONB NOT NULL DEFAULT '[]', -- [origin, ...stops, destination], each { "name", "lat", "lng" }
+    path       JSONB,                       -- the road line, origin to destination: [{ "lat", "lng" }, ...]. NULL = not drawn yet
     is_active  BOOLEAN NOT NULL DEFAULT true
 );
 

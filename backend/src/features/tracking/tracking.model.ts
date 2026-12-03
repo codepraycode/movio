@@ -21,7 +21,7 @@ const ACTIVE_TRIP_SELECT = `
     SELECT
         t.trip_id, t.status, t.start_time,
         v.plate_number, v.vehicle_type, v.capacity,
-        r.route_name,
+        t.route_id, r.route_name,
         COALESCE(u.full_name, u.username) AS driver_name,
         (
             SELECT COUNT(*)::int
@@ -57,7 +57,7 @@ const PUBLIC_ACTIVE_TRIP_SELECT = `
     SELECT
         t.trip_id, t.status, t.start_time,
         v.plate_number, v.vehicle_type, v.capacity,
-        r.route_name,
+        t.route_id, r.route_name,
         (
             SELECT COUNT(*)::int
             FROM boarding_events be
