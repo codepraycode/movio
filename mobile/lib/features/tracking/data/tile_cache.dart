@@ -21,16 +21,23 @@ const _headers = {
 Future<TileProvider> buildTileProvider() async {
   try {
     final folder = await getTemporaryDirectory(); // the app's cache directory
-    return CachedTileProvider(
-      store: FileCacheStore('${folder.path}/map_tiles'),
-      maxStale: const Duration(days: 30),
-      headers: _headers,
-    );
+    return cachedTileProvider('${folder.path}/map_tiles');
   } catch (e) {
     debugPrint('Tile cache unavailable, using the network only: $e');
     return plainTileProvider();
   }
 }
+
+/// Tiles cached in [path].
+// flutter_map's TileLayer calls putIfAbsent on the provider's headers, which
+// throws on a const map and leaves the live map grey. So each provider gets
+// its own modifiable copy.
+@visibleForTesting
+TileProvider cachedTileProvider(String path) => CachedTileProvider(
+  store: FileCacheStore(path),
+  maxStale: const Duration(days: 30),
+  headers: {..._headers},
+);
 
 /// No cache. Also what the tests use, so they can answer tile requests themselves.
 // flutter_map calls putIfAbsent on the headers, so the map must not be const.
