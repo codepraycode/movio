@@ -48,7 +48,7 @@ People download the app from the website's [`/download`](https://movioapp.vercel
 
 1. Raise `version:` in `pubspec.yaml` (e.g. `1.0.0+1` → `1.0.1+2002`). The part before `+` is the version people see and the release tag. The number after `+` is Android's `versionCode`: it must go up every time, or Android won't install the update. It must be **at least 2002**: v1.0.0's `movio-arm64.apk` was built with `--split-per-abi`, which gave it versionCode 2001, and phones with it refuse anything lower (`MIN_BUILD` in `release.sh`). Both files now carry the plain build number.
 2. Push the code you're releasing to `main`.
-3. `./release.sh publish`. It builds `movio-arm64.apk` (most phones, smaller) and `movio-universal.apk` (older 32-bit phones), prints their sizes and SHA-256 checksums, asks for confirmation, and creates release `v<version>` with both files.
+3. `./release.sh publish`. It builds `movio-<version>-arm64.apk` (most phones, smaller) and `movio-<version>-universal.apk` (older 32-bit phones), e.g. `movio-1.2.1-arm64.apk`, prints their sizes and SHA-256 checksums, asks for confirmation, and creates release `v<version>` with both files.
 
 It refuses to publish a build for a non-`https` backend, a debug-signed build (no `android/key.properties`), a version that already has a release, or a build number that is not higher than the last release's (or below 2002). After building it reads both files' versionCode with the SDK's `aapt2` and stops if they don't match the build number. Installed apps see the new version on their Profile screen. The version is built into the app by `release.sh` (`--dart-define=APP_VERSION`); `flutter run` builds show "Development build" and never show the notice.
 

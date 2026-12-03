@@ -2,14 +2,7 @@ import { Link } from 'react-router-dom'
 import { Download as DownloadIcon, ExternalLink, ShieldCheck, Smartphone } from 'lucide-react'
 import { PageShell } from '@/components/PageShell'
 import { Button } from '@/components/ui/Button'
-import {
-    APK_MAIN,
-    APK_UNIVERSAL,
-    RELEASES_PAGE,
-    apkUrl,
-    formatSize,
-    useAppRelease,
-} from '@/lib/app-release'
+import { RELEASES_PAGE, formatSize, useAppRelease } from '@/lib/app-release'
 
 // What a student actually sees on Android when installing an app from outside
 // Google Play. Wording on phones varies by brand and Android version, so the
@@ -39,6 +32,10 @@ export function Download() {
     const universalSize =
         release.state === 'available' ? formatSize(release.universalBytes) : null
     const version = release.state === 'available' ? release.version : undefined
+    // Without GitHub's answer there is no file link: the release page lists the files.
+    const mainUrl = (release.state === 'available' && release.mainUrl) || RELEASES_PAGE
+    const universalUrl =
+        (release.state === 'available' && release.universalUrl) || RELEASES_PAGE
 
     return (
         <PageShell
@@ -70,7 +67,7 @@ export function Download() {
             {release.state === 'available' && (
                 <div className="space-y-8">
                     <div className="rounded-3xl border border-neutral-200 bg-white p-6 sm:p-8">
-                        <a href={apkUrl(APK_MAIN)} className="block" data-testid="download-main">
+                        <a href={mainUrl} className="block" data-testid="download-main">
                             <Button size="lg" className="w-full">
                                 <DownloadIcon className="h-5 w-5" />
                                 Download for Android
@@ -84,7 +81,7 @@ export function Download() {
                         <p className="mt-4 border-t border-neutral-100 pt-4 text-center text-sm text-neutral-600">
                             Older phone, or “App not installed”?{' '}
                             <a
-                                href={apkUrl(APK_UNIVERSAL)}
+                                href={universalUrl}
                                 className="text-brand-700 font-medium underline underline-offset-2"
                                 data-testid="download-universal"
                             >

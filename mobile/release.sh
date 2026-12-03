@@ -38,8 +38,12 @@ BUILD_NUMBER="$(sed -n 's/^version: *[0-9.]*+\([0-9][0-9]*\).*/\1/p' pubspec.yam
 # plain build number, so they can replace each other.
 MIN_BUILD=2002
 
-# Download files for the website. Keep these names in step with website/src/lib/app-release.ts.
+# Download files, named by version (e.g. movio-1.2.0-arm64.apk) so a downloaded file
+# says which version it is. The website finds them by pattern: keep the shape in step
+# with website/src/lib/app-release.ts.
 OUT="build/release-assets"
+MAIN_FILE="movio-$APP_VERSION-arm64.apk"
+UNIVERSAL_FILE="movio-$APP_VERSION-universal.apk"
 
 die() { echo "✗ $*" >&2; exit 1; }
 
@@ -112,8 +116,8 @@ build_apk() {
 }
 
 # Builds both download files, then publishes them as GitHub Release v<version>.
-#   movio-arm64.apk      64-bit ARM only: most phones, less than half the size
-#   movio-universal.apk  32- and 64-bit ARM: the fallback for older phones
+#   movio-<version>-arm64.apk      64-bit ARM only: most phones, less than half the size
+#   movio-<version>-universal.apk  32- and 64-bit ARM: the fallback for older phones
 publish_release() {
   local tag="v$APP_VERSION"
   command -v gh >/dev/null || die "gh (GitHub CLI) is not on PATH."
@@ -146,8 +150,8 @@ publish_release() {
   fi
 
   build_apk
-  mkdir -p "$OUT"
-  cp "$APK" "$OUT/movio-universal.apk"
+  rm -rf "$OUT" && mkdir -p "$OUT" # no files from an earlier version
+  cp "$APK" "$OUT/$UNIVERSAL_FILE"
 
   # Not --split-per-abi: that would add 2000 to this file's versionCode, and then
   # phones with it would refuse the universal file of a later release.
@@ -156,19 +160,19 @@ publish_release() {
     --target-platform android-arm64 \
     --dart-define="API_BASE_URL=$API_URL" \
     --dart-define="APP_VERSION=$APP_VERSION"
-  cp "$APK" "$OUT/movio-arm64.apk"
+  cp "$APK" "$OUT/$MAIN_FILE"
   check_version_codes
 
   local sums notes
-  sums="$(cd "$OUT" && sha256sum movio-arm64.apk movio-universal.apk)"
+  sums="$(cd "$OUT" && sha256sum "$MAIN_FILE" "$UNIVERSAL_FILE")"
   notes="MovIO $APP_VERSION for Android.
 
 **Download and install:** https://movioapp.vercel.app/download
 
 | File | For |
 | --- | --- |
-| \`movio-arm64.apk\` | Most phones (smaller download) |
-| \`movio-universal.apk\` | Older phones, or if the first one says \"App not installed\" |
+| \`$MAIN_FILE\` | Most phones (smaller download) |
+| \`$UNIVERSAL_FILE\` | Older phones, or if the first one says \"App not installed\" |
 
 SHA-256 checksums:
 \`\`\`
@@ -188,7 +192,7 @@ $sums
     [[ "$answer" =~ ^[Yy]$ ]] || die "Not published. The files are in $OUT."
   fi
 
-  gh release create "$tag" "$OUT/movio-arm64.apk" "$OUT/movio-universal.apk" \
+  gh release create "$tag" "$OUT/$MAIN_FILE" "$OUT/$UNIVERSAL_FILE" \
     --title "MovIO $APP_VERSION for Android" --notes "$notes" --latest
   echo "✓ Published $tag. The website's download button now serves it."
 }
@@ -205,7 +209,7 @@ check_version_codes() {
     echo "! aapt2 not found (set ANDROID_HOME): the files' versionCode was not checked."
     return
   fi
-  for f in "$OUT/movio-arm64.apk" "$OUT/movio-universal.apk"; do
+  for f in "$OUT/$MAIN_FILE" "$OUT/$UNIVERSAL_FILE"; do
     code="$("$aapt2" dump badging "$f" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)"
     [ "$code" = "$BUILD_NUMBER" ] || die "$(basename "$f") has versionCode '$code', expected $BUILD_NUMBER. Not published."
   done

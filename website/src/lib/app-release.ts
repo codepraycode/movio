@@ -6,12 +6,14 @@ import { useEffect, useState } from 'react'
 export const RELEASES_PAGE = 'https://github.com/codepraycode/movio/releases/latest'
 const LATEST_API = 'https://api.github.com/repos/codepraycode/movio/releases/latest'
 
-/** File names written by release.sh; keep the two in step. */
-export const APK_MAIN = 'movio-arm64.apk' // most phones; smaller download
-export const APK_UNIVERSAL = 'movio-universal.apk' // fallback for older 32-bit phones
-
-export const apkUrl = (file: string) =>
-    `https://github.com/codepraycode/movio/releases/latest/download/${file}`
+/**
+ * File names written by release.sh: movio-<version>-arm64.apk (most phones,
+ * smaller) and movio-<version>-universal.apk (older 32-bit phones). Releases
+ * before 1.2.0 used movio-arm64.apk / movio-universal.apk; both shapes match.
+ * Keep in step with mobile/release.sh.
+ */
+const APK_MAIN = /^movio-(?:[0-9][0-9.]*-)?arm64\.apk$/
+const APK_UNIVERSAL = /^movio-(?:[0-9][0-9.]*-)?universal\.apk$/
 
 export type AppRelease =
     | { state: 'loading' }
@@ -25,19 +27,25 @@ export type AppRelease =
     | {
           state: 'available'
           version?: string
+          /** Direct file links. Missing when GitHub's API couldn't be asked:
+           *  link to RELEASES_PAGE then (a file's name carries its version, so
+           *  there is no fixed "latest" file link). */
+          mainUrl?: string
+          universalUrl?: string
           mainBytes?: number
           universalBytes?: number
       }
 
 interface GithubRelease {
     tag_name: string
-    assets: { name: string; size: number }[]
+    assets: { name: string; size: number; browser_download_url: string }[]
 }
 
 // A found release is remembered for an hour per browser, so a busy day doesn't
 // use up the API limit. "No release yet" is never remembered: a visitor who
 // came before the first release must see it as soon as it's published.
-const CACHE_KEY = 'movio.appRelease'
+// v2: entries now carry the file links (1.2.0 renamed the files by version).
+const CACHE_KEY = 'movio.appRelease.v2'
 const CACHE_MS = 60 * 60 * 1000
 
 async function lookUpRelease(): Promise<AppRelease> {
@@ -67,16 +75,18 @@ async function lookUpRelease(): Promise<AppRelease> {
             return { state: 'available' }
         } else {
             const data = (await res.json()) as GithubRelease
-            const size = (file: string) => data.assets.find((a) => a.name === file)?.size
-            release =
-                size(APK_MAIN) === undefined
-                    ? { state: 'none' } // a release without the app file isn't downloadable
-                    : {
-                          state: 'available',
-                          version: data.tag_name.replace(/^v/, ''),
-                          mainBytes: size(APK_MAIN),
-                          universalBytes: size(APK_UNIVERSAL),
-                      }
+            const main = data.assets.find((a) => APK_MAIN.test(a.name))
+            const universal = data.assets.find((a) => APK_UNIVERSAL.test(a.name))
+            release = !main
+                ? { state: 'none' } // a release without the app file isn't downloadable
+                : {
+                      state: 'available',
+                      version: data.tag_name.replace(/^v/, ''),
+                      mainUrl: main.browser_download_url,
+                      universalUrl: universal?.browser_download_url,
+                      mainBytes: main.size,
+                      universalBytes: universal?.size,
+                  }
         }
     } catch {
         return { state: 'available' } // offline or blocked: links may still work
@@ -86,7 +96,7 @@ async function lookUpRelease(): Promise<AppRelease> {
         if (release.state === 'available') {
             localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), release }))
         } else {
-            localStorage.removeItem(CACHE_KEY) // also clears a "none" saved by the old code
+            localStorage.removeItem(CACHE_KEY)
         }
     } catch {
         // Storage full or disabled: fine, we'll ask again next time.

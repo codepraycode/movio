@@ -26,7 +26,7 @@ import { HeroVisual } from '@/components/HeroVisual'
 import { AcademicCredit } from '@/components/AcademicCredit'
 import { Seo } from '@/components/Seo'
 import { Button } from '@/components/ui/Button'
-import { APK_MAIN, apkUrl, formatSize, useAppRelease } from '@/lib/app-release'
+import { RELEASES_PAGE, formatSize, useAppRelease } from '@/lib/app-release'
 import { GithubIcon } from '@/components/GithubIcon'
 import { PARTNER_CONTACT, PARTNER_EMAIL, REPO_URL } from '@/lib/contact'
 
@@ -447,7 +447,10 @@ function AppSection() {
                     </p>
                     {available ? (
                         <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
-                            <a href={apkUrl(APK_MAIN)} data-testid="landing-download">
+                            <a
+                                href={(available && release.mainUrl) || RELEASES_PAGE}
+                                data-testid="landing-download"
+                            >
                                 <Button size="lg">
                                     <Download className="h-4 w-4" />
                                     Download for Android

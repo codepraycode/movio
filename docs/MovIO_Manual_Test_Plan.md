@@ -807,7 +807,7 @@ The Android app is published as a GitHub Release (`mobile/release.sh publish`). 
 
 | ID | Setup | Steps | Expected | Run | Result |
 | --- | --- | --- | --- | --- | --- |
-| DL-1 | Website, a release with `movio-arm64.apk` | Open `/download` and the landing page's app section | "Download for Android" with "Version X · N MB"; link to the version for all phones with its size; 4 install steps; release-notes link; landing shows "Android · free", the button and "How to install" | Local, 3 Dec (built site, faked GitHub API) | Pass (local) |
+| DL-1 | Website, a release with `movio-<version>-arm64.apk` (or the pre-1.2.1 `movio-arm64.apk`) | Open `/download` and the landing page's app section | "Download for Android" with "Version X · N MB"; link to the version for all phones with its size; 4 install steps; release-notes link; landing shows "Android · free", the button and "How to install" | Local, 3 Dec (built site, faked GitHub API) | Pass (local) |
 | DL-2 | No release, or the repository still private (GitHub answers 404), or a release without the APK | Same pages | `/download`: "Not available yet" + Join the waitlist; landing: "on the way" and "Coming soon for Android"; no download link | Local, 3 Dec (faked) | Pass (local) |
 | DL-3 | GitHub API rate limited (403) or unreachable | Same pages | Download buttons still shown (the files' links don't use the API), without version and size | Local, 3 Dec (faked) | Pass (local) |
 | DL-4 | Real release, real Android phone | Tap Download, follow the 4 steps | File downloads, installs after allowing the browser; Play Protect warning, if any, matches the wording on the page; app opens | | Not run (no release yet) |
