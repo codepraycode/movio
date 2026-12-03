@@ -37,6 +37,12 @@ dependencies:
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
 
+  # Map tile cache: tiles already seen load instantly, work with a weak signal,
+  # and are not downloaded again from OpenStreetMap's servers.
+  flutter_map_cache: ^2.1.2
+  http_cache_file_store: ^3.1.0
+  path_provider: ^2.1.5
+
   # NFC card reading for student boarding
   flutter_nfc_kit: ^3.4.0
 

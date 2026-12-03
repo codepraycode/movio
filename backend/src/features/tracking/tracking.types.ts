@@ -18,6 +18,7 @@ export type LocationUpdateRow = LocationUpdate;
 export interface ActiveTripRow
     extends Pick<Trip, 'trip_id' | 'status' | 'start_time'>,
         Pick<Vehicle, 'plate_number' | 'vehicle_type' | 'capacity'> {
+    route_id: Route['route_id'] | null; // clients match it to a route's line (GET /routes)
     route_name: Route['route_name'] | null;
     driver_name: string;
     passenger_count: number;

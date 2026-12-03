@@ -7,22 +7,22 @@ import '../../features/tracking/data/freshness.dart';
 
 /// Backend enum: bus | cab | tricycle.
 IconData vehicleIcon(String type) => switch (type) {
-      'cab' => Icons.local_taxi_rounded,
-      'tricycle' => Icons.electric_rickshaw,
-      _ => Icons.directions_bus_rounded,
-    };
+  'cab' => Icons.local_taxi_rounded,
+  'tricycle' => Icons.electric_rickshaw,
+  _ => Icons.directions_bus_rounded,
+};
 
 String vehicleLabel(String type) => switch (type) {
-      'cab' => 'Cab',
-      'tricycle' => 'Keke',
-      _ => 'Bus',
-    };
+  'cab' => 'Cab',
+  'tricycle' => 'Keke',
+  _ => 'Bus',
+};
 
 Color freshnessColor(Freshness state) => switch (state) {
-      Freshness.live => AppColors.live,
-      Freshness.delayed => AppColors.delayed,
-      Freshness.offline => AppColors.offline,
-    };
+  Freshness.live => AppColors.live,
+  Freshness.delayed => AppColors.delayed,
+  Freshness.offline => AppColors.offline,
+};
 
 /// A vehicle as drawn on every MovIO map. Colour says how fresh the position is;
 /// the icon says what kind of vehicle it is. The states also differ in fill and
@@ -57,7 +57,10 @@ class VehicleMarker extends StatelessWidget {
         shape: BoxShape.circle,
         color: filled ? color : AppColors.surface,
         border: switch (freshness) {
-          Freshness.live => Border.all(color: AppColors.surface, width: size / 20),
+          Freshness.live => Border.all(
+            color: AppColors.surface,
+            width: size / 20,
+          ),
           Freshness.delayed => Border.all(color: color, width: size / 18),
           Freshness.offline => null, // dashed, painted below
         },
@@ -87,11 +90,13 @@ class VehicleMarker extends StatelessWidget {
       );
     }
     if (selected) {
+      // The ring has the marker's own state colour, so a selected vehicle still
+      // says whether its position is live, delayed or offline.
       marker = Container(
         padding: const EdgeInsets.all(2),
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: AppColors.ink, width: 2.5),
+          border: Border.all(color: color, width: 2.5),
         ),
         child: marker,
       );

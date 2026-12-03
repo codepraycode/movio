@@ -1,17 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
 import { Circle, Marker, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
-import { divIcon } from 'leaflet'
-import type { LatLngTuple, Map as LeafletMap, Marker as LeafletMarker } from 'leaflet'
+import { divIcon, DomEvent, LineUtil } from 'leaflet'
+import type {
+    LatLng,
+    LatLngTuple,
+    Map as LeafletMap,
+    Marker as LeafletMarker,
+} from 'leaflet'
 import { LocateFixed, TriangleAlert, X, type LucideIcon } from 'lucide-react'
 import { CampusMap } from './CampusMap'
 import { RouteLayer } from './RouteLayer'
 import { vehicleIcon } from './vehicle-marker'
+import { GlideMarker } from './GlideMarker'
 import { pinLabel, pinRole, routePin } from './route-pins'
 import { isOnCampus } from './campus'
-import type { ActiveTrip, RouteRecord, RouteStop, TripPosition } from '../../lib/api'
+import type {
+    ActiveTrip,
+    RoutePoint,
+    RouteRecord,
+    RouteStop,
+    TripPosition,
+} from '../../lib/api'
 import { FRESHNESS_LABEL, freshnessOf, type Freshness } from '../../lib/freshness'
 import { distanceToCampusMetres, formatCoords, formatDistance } from '../../lib/geo'
 import { useUserLocation } from '../../lib/use-user-location'
+
+// A bend in a route's road line (see EditorLayer).
+const LINE_HANDLE = divIcon({
+    html: '<span class="line-handle"></span>',
+    className: '',
+    iconSize: [14, 14],
+    iconAnchor: [7, 7],
+})
 
 // "You are here". Blue, because nothing else on the map is.
 const USER_ICON = divIcon({
@@ -33,7 +53,17 @@ export interface EditorPin {
     position: LatLngTuple | null
 }
 
+// A bend in the road line being drawn: draggable handle between the two end pins.
+export interface LineEditing {
+    full: LatLngTuple[] // origin pin, every bend, destination pin
+    vertices: { key: number; position: LatLngTuple }[] // the bends only
+    onMove: (key: number, lat: number, lng: number) => void
+    onAdd: (index: number, lat: number, lng: number) => void
+    onRemove: (key: number) => void
+}
+
 export interface RouteEditing {
+    line: LineEditing | null // null = no road line drawn yet
     pins: EditorPin[] // origin, stops, destination
     placing: number | null // key of the pin the next click sets
     onPick: (lat: number, lng: number) => void
@@ -46,6 +76,7 @@ interface ControlMapProps {
     selectedTripId: string | null
     onSelectTrip: (tripId: string) => void
     stops?: RouteStop[] // route of the selected trip, or the selected route
+    routePath?: RoutePoint[] | null // that route's road line, if one was drawn
     path?: TripPosition[] // where the selected trip has been
     otherRoutes?: RouteRecord[] // drawn faintly, clickable
     onSelectRoute?: (routeId: string) => void
@@ -64,6 +95,7 @@ export function ControlMap({
     selectedTripId,
     onSelectTrip,
     stops,
+    routePath,
     path,
     otherRoutes,
     onSelectRoute,
@@ -132,7 +164,7 @@ export function ControlMap({
                 {otherRoutes?.map((route) => (
                     <Polyline
                         key={route.route_id}
-                        positions={route.stops.map((s) => [s.lat, s.lng])}
+                        positions={(route.path ?? route.stops).map((s) => [s.lat, s.lng])}
                         pathOptions={{ color: '#4b5951', weight: 5, opacity: 0.35 }}
                         eventHandlers={{ click: () => onSelectRoute?.(route.route_id) }}
                     >
@@ -140,7 +172,7 @@ export function ControlMap({
                     </Polyline>
                 ))}
 
-                {stops && <RouteLayer stops={stops} />}
+                {stops && <RouteLayer stops={stops} path={routePath} />}
 
                 {me.position && meOnCampus && (
                     <>
@@ -170,7 +202,7 @@ export function ControlMap({
                     <EditorLayer {...editing} />
                 ) : (
                     located.map((trip) => (
-                        <Marker
+                        <GlideMarker
                             key={trip.trip_id}
                             position={[trip.latitude, trip.longitude]}
                             icon={vehicleIcon(
@@ -181,14 +213,14 @@ export function ControlMap({
                             zIndexOffset={1000} // vehicles sit above stop pins
                             eventHandlers={{ click: () => onSelectTrip(trip.trip_id) }}
                         >
-                            <Tooltip direction="top" offset={[0, -20]}>
+                            <Tooltip direction="top" offset={[0, -14]}>
                                 {trip.plate_number}
                                 <br />
                                 <span className="font-mono">
                                     {formatCoords(trip.latitude, trip.longitude)}
                                 </span>
                             </Tooltip>
-                        </Marker>
+                        </GlideMarker>
                     ))
                 )}
             </CampusMap>
@@ -268,7 +300,7 @@ function Camera({ frame }: { frame: ControlMapProps['frame'] }) {
 
 // Click to drop the pin being placed; drag any pin to adjust it. Admins only: this
 // whole dashboard is, and the backend checks every save.
-function EditorLayer({ pins, placing, onPick, onMove }: RouteEditing) {
+function EditorLayer({ pins, line, placing, onPick, onMove }: RouteEditing) {
     const map = useMap()
     useMapEvents({
         click: (e) => placing !== null && onPick(e.latlng.lat, e.latlng.lng),
@@ -282,12 +314,66 @@ function EditorLayer({ pins, placing, onPick, onMove }: RouteEditing) {
 
     const placed = pins.flatMap((pin) => (pin.position ? [pin.position] : []))
 
+    // A click on the road line adds a bend there: it goes into the segment that was
+    // clicked, on the line itself, so the line doesn't change shape until it's dragged.
+    function addBendAt(clicked: LatLng) {
+        if (!line) return
+        const at = map.latLngToLayerPoint(clicked)
+        let best = { segment: 0, distance: Infinity, point: at }
+        for (let i = 0; i < line.full.length - 1; i++) {
+            const a = map.latLngToLayerPoint(line.full[i])
+            const b = map.latLngToLayerPoint(line.full[i + 1])
+            const distance = LineUtil.pointToSegmentDistance(at, a, b)
+            if (distance < best.distance) {
+                best = { segment: i, distance, point: LineUtil.closestPointOnSegment(at, a, b) }
+            }
+        }
+        const { lat, lng } = map.layerPointToLatLng(best.point)
+        line.onAdd(best.segment, lat, lng) // bend i sits between full[i] and full[i + 1]
+    }
+
     return (
         <>
-            <Polyline
-                positions={placed}
-                pathOptions={{ color: '#0f7a52', weight: 3, opacity: 0.7, dashArray: '2 8' }}
-            />
+            {line ? (
+                <Polyline
+                    positions={line.full}
+                    pathOptions={{ color: '#0f7a52', weight: 5, opacity: 0.85 }}
+                    // While a pin is being placed, a click belongs to the pin.
+                    interactive={placing === null}
+                    eventHandlers={{
+                        click: (e) => {
+                            DomEvent.stopPropagation(e)
+                            addBendAt(e.latlng)
+                        },
+                    }}
+                />
+            ) : (
+                <Polyline
+                    positions={placed}
+                    pathOptions={{ color: '#0f7a52', weight: 3, opacity: 0.7, dashArray: '2 8' }}
+                />
+            )}
+            {line?.vertices.map((vertex) => (
+                <Marker
+                    key={vertex.key}
+                    position={vertex.position}
+                    draggable
+                    icon={LINE_HANDLE}
+                    zIndexOffset={-100} // pins stay on top of bends
+                    eventHandlers={{
+                        dragend: (e) => {
+                            const { lat, lng } = (e.target as LeafletMarker).getLatLng()
+                            line.onMove(vertex.key, lat, lng)
+                        },
+                        // Double-click, or right-click, takes the bend out.
+                        dblclick: () => line.onRemove(vertex.key),
+                        contextmenu: (e) => {
+                            DomEvent.preventDefault(e.originalEvent) // no browser menu
+                            line.onRemove(vertex.key)
+                        },
+                    }}
+                />
+            ))}
             {pins.map((pin, i) =>
                 pin.position ? (
                     <Marker

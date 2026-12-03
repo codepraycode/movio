@@ -697,3 +697,27 @@ Local means: `scripts/taptrace-console.sh` run against a local `aedes` broker (`
 | CON-10 | Unit registered in the backend | After CON-06, read `device_diag` and `device_commands` | The unit's answers are stored as plain lines (the `9xxxxxxxx` id kept in the text, no command attached); no command rows exist | Local, 3 Dec | Pass (local) |
 | CON-11 | flespi, `movio-operator` token created | `scripts/taptrace-console.sh taptrace-01` from the laptop, token typed hidden | Connects over TLS; the unit's `config` is shown; a command reaches the unit (the unit logs it) and its answers come back | | |
 | CON-12 | Same token | Try to send as that token to another topic family (e.g. publish to `.../events`) | Refused by flespi (the token may only publish `cmd`) | | |
+
+## 36. Route lines and live-map experience (3 Dec 2026)
+
+Result column: "Phone" = engineer confirmed on the real phone; "Local" = automated test or throwaway database, no phone.
+
+| ID | Setup | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| RTL-01 | Old `routes` table without `path` | Run `2026-12-03_route_path.sql` twice | Both runs succeed; old routes have `path` NULL | Local, 3 Dec | Pass (local) |
+| RTL-02 | Backend, admin | Create/update a route with `path`; omit it; send `null`; send 1 point, a bad latitude, 501 points | Saved and returned; omitted keeps the line; `null` clears it; the bad ones are rejected; 500 accepted | Local, 3 Dec (model + validation; HTTP layer not curled) | Pass (local) |
+| RTL-03 | A running trip on a route | `GET /tracking/active` | Each trip has `route_id` | Local, 3 Dec (queries only) | Pass (local, HTTP not checked) |
+| RTL-04 | Dashboard, local backend | Routes → edit → Draw road line; add and drag handles onto the road; Save; reopen | Line follows the road and is still there after reopening | Engineer, 3 Dec | Pass (phone-less, real dashboard) |
+| RTL-05 | A route with a line | Drag pin A; reorder or remove a stop; Remove line + Save | Line end follows pin A; the line keeps visiting stops in order; cleared line shows "no road line drawn" | | |
+| RTL-06 | A running trip on a route with a line | Control Room → open the trip | Solid line on the map, vehicle moving along it | | |
+| RTL-07 | App, driver or transport_personnel account, running trip with a line | Open the live map; tap the vehicle | Faint line per running vehicle; bold line, A/B stop dots and "from → to" for the selected one | Local, 3 Dec (widget test) | Pass (local); phone blank |
+| RTL-08 | App, student account | Open the live map | No route line, and no `/routes` request | Local, 3 Dec (widget test, proven to fail with the gate open) | Pass (local); phone blank |
+| MAPUX-01 | App | Rotate the phone sideways | App stays portrait | Engineer, 3 Dec | Pass (phone) |
+| MAPUX-02 | App | Pinch out; twist; tap the top-right compass | Zooms out to the whole campus (min 14); compass resets north and framing | Engineer, 3 Dec (zoom 16 confirmed; 14 by widget test) | Pass (phone at 16; local at 14) |
+| MAPUX-03 | App, airplane mode on/off | Watch the top of the screen | "No internet connection" bar, then "Back online"; status-bar icons white while it shows | Engineer, 3 Dec | Pass (phone) |
+| MAPUX-04 | App, locate button, off campus | Tap locate, allow | Blue dot; "You're off campus · X from the campus premises" | Engineer, 3 Dec | Pass (phone, off-campus only) |
+| MAPUX-05 | App, 20 real vehicles on campus | Look at the map | Pins (20 px) readable and tappable without hitting neighbours; selected pin ringed in its state colour | Engineer accepted size and ring, 3 Dec (replay, 1 vehicle) | Partial: 20 vehicles not tried |
+| MAPUX-06 | App | Bus button → sheet; scroll; search a plate; tap "?" | Pinned header; lazy rows; search from 6 vehicles; nearest first once located; colour key shows ~6 s then hides | Engineer confirmed the sheet (before the lazy/search rewrite); rewrite: widget tests | Pass (local); phone after rewrite blank |
+| MAPUX-08 | App | Open the live map; open Profile > Legal & support > Map credits | A small "© OpenStreetMap contributors" line sits at the bottom-left of the map and opens the licence page when tapped; Map credits names OpenStreetMap, the ODbL and the copyright page; Privacy Policy has a "Map pictures" note | Local, 3 Dec (widget tests; the tap opening the browser not checked) | Pass (local); phone blank |
+| MAPUX-09 | App on a real phone, online | Open the live map and look around campus; close the app; turn airplane mode on; reopen the map | Areas already seen still show their tiles offline; new areas stay blank with the "Map tiles unavailable" notice; with signal back they load | | |
+| MAPUX-07 | App, replay along a route | Tap the vehicle; leave it; drag the map away and wait ~6 s | Camera follows steadily; drag pauses it; it eases back by itself; the centre button returns at once | Engineer accepted, 3 Dec ("make it work") | Pass (phone, smoothness not measured) |

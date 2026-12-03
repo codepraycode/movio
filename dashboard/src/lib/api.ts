@@ -359,10 +359,17 @@ export interface RouteStop {
     lng: number
 }
 
+// One point of a route's road line (no name: it only shapes the line).
+export interface RoutePoint {
+    lat: number
+    lng: number
+}
+
 export interface RouteRecord {
     route_id: string
     route_name: string
     stops: RouteStop[]
+    path: RoutePoint[] | null // the road line, origin to destination; null = not drawn yet
     is_active: boolean
 }
 
@@ -370,13 +377,22 @@ export function getRoutes(): Promise<RouteRecord[]> {
     return apiGet<RouteRecord[]>('/admin/routes')
 }
 
-export function createRoute(routeName: string, stops: RouteStop[]): Promise<RouteRecord> {
-    return apiMutate<RouteRecord>('/admin/routes', 'POST', { route_name: routeName, stops })
+export function createRoute(
+    routeName: string,
+    stops: RouteStop[],
+    path: RoutePoint[] | null
+): Promise<RouteRecord> {
+    return apiMutate<RouteRecord>('/admin/routes', 'POST', {
+        route_name: routeName,
+        stops,
+        path,
+    })
 }
 
 export interface RoutePatch {
     route_name?: string
     stops?: RouteStop[]
+    path?: RoutePoint[] | null // omitted = leave the line alone, null = clear it
     is_active?: boolean
 }
 
