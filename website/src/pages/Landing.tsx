@@ -7,8 +7,10 @@ import {
     Coins,
     Download,
     CreditCard,
+    Cpu,
     GraduationCap,
     Handshake,
+    LayoutDashboard,
     Leaf,
     Map,
     MapPin,
@@ -21,10 +23,12 @@ import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
 import { WaitlistForm } from '@/components/WaitlistForm'
 import { HeroVisual } from '@/components/HeroVisual'
+import { AcademicCredit } from '@/components/AcademicCredit'
 import { Seo } from '@/components/Seo'
 import { Button } from '@/components/ui/Button'
 import { APK_MAIN, apkUrl, formatSize, useAppRelease } from '@/lib/app-release'
-import { PARTNER_CONTACT, PARTNER_EMAIL } from '@/lib/contact'
+import { GithubIcon } from '@/components/GithubIcon'
+import { PARTNER_CONTACT, PARTNER_EMAIL, REPO_URL } from '@/lib/contact'
 
 const problems = [
     {
@@ -117,6 +121,39 @@ const sdgs = [
     },
 ]
 
+// What an operator or institution gets. Describe only what is built and
+// tested on the prototype (CLAUDE.md §5, §7, §8); nothing here is in service
+// on a real vehicle yet, and the copy says so.
+const operatorOffer = [
+    {
+        icon: Cpu,
+        title: 'TapTrace, the vehicle reader',
+        text: 'An NFC card reader with GPS and its own cellular link, built to work on 2G. It keeps taps and positions queued when the network drops.',
+    },
+    {
+        icon: LayoutDashboard,
+        title: 'An operations dashboard',
+        text: 'Live map, trips and routes, each reader’s health with remote checks, and card linking for the transport desk.',
+    },
+    {
+        icon: Wallet,
+        title: 'Cashless fares',
+        text: 'A prepaid wallet: one credit per boarding, topped up online by card or in cash at a desk. No change to give.',
+    },
+    {
+        icon: BarChart3,
+        title: 'Data to plan with',
+        text: 'Trips, boardings, distance and takings by route, vehicle and day, plus a sustainability view tied to SDG 11.',
+    },
+]
+
+// Measured on the prototype (CLAUDE.md §5.5). Real numbers only.
+const prototypeResults = [
+    { figure: '32 / 32', text: 'records delivered over MTN 2G in the end-to-end test' },
+    { figure: '4 s', text: 'GPS fix after a restart (first fix in open sky: 144 s)' },
+    { figure: '104', text: 'FUTA students surveyed on the problem (June 2026)' },
+]
+
 const sectionTitle = 'text-2xl font-semibold tracking-tight sm:text-3xl'
 
 export function Landing() {
@@ -157,8 +194,23 @@ export function Landing() {
                                 </Button>
                             </Link>
                         </div>
+                        <a
+                            href="#operators"
+                            className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-neutral-600 hover:text-neutral-900"
+                        >
+                            <Handshake className="h-4 w-4" aria-hidden="true" />
+                            Run a fleet or a campus? MovIO for operators
+                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </a>
                     </div>
                     <HeroVisual />
+                </div>
+            </section>
+
+            {/* Academic credit: MovIO is a university research project first */}
+            <section className="border-b border-neutral-200 bg-neutral-50">
+                <div className="mx-auto max-w-6xl px-4 py-8">
+                    <AcademicCredit />
                 </div>
             </section>
 
@@ -252,6 +304,84 @@ export function Landing() {
                 </div>
             </section>
 
+            {/* For operators and institutions: adoption, pilots, funding */}
+            <section id="operators" className="scroll-mt-20 py-16">
+                <div className="mx-auto max-w-6xl px-4">
+                    <p className="text-brand-700 flex items-center gap-2 text-sm font-medium">
+                        <Handshake className="h-4 w-4" aria-hidden="true" />
+                        For operators and institutions
+                    </p>
+                    <h2 className={`${sectionTitle} mt-2 max-w-2xl`}>
+                        Bring tap-to-pay boarding and live tracking to your fleet
+                    </h2>
+                    <p className="mt-4 max-w-2xl leading-relaxed text-neutral-600">
+                        MovIO was built for FUTA’s cash-only shuttles, but nothing in it is tied to
+                        one campus. Universities, transport unions, shuttle and bus operators and
+                        estates can run it on their own vehicles and routes. It works end to end on a
+                        prototype today: a card tap on the reader, the vehicle’s position and the
+                        passenger’s wallet, all in the cloud. The next step is a pilot on real
+                        vehicles.
+                    </p>
+
+                    <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        {operatorOffer.map(({ icon: Icon, title, text }) => (
+                            <li key={title} className="rounded-2xl border border-neutral-200 p-6">
+                                <Icon className="text-brand-600 h-6 w-6" aria-hidden="true" />
+                                <h3 className="mt-4 font-semibold">{title}</h3>
+                                <p className="mt-2 text-[15px] leading-relaxed text-neutral-600">
+                                    {text}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+
+                    <div className="bg-brand-50 mt-10 grid items-center gap-8 rounded-2xl p-8 sm:p-10 lg:grid-cols-[1.6fr_1fr]">
+                        <div>
+                            <h3 className="text-sm font-semibold text-neutral-800">
+                                Measured on the prototype
+                            </h3>
+                            <dl className="mt-4 grid gap-5 sm:grid-cols-3">
+                                {prototypeResults.map(({ figure, text }) => (
+                                    <div key={text}>
+                                        <dt className="text-brand-700 text-2xl font-semibold">
+                                            {figure}
+                                        </dt>
+                                        <dd className="mt-1 text-sm text-neutral-700">{text}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </div>
+                        <div className="lg:justify-self-end">
+                            <a href={PARTNER_CONTACT}>
+                                <Button size="lg" className="w-full sm:w-auto">
+                                    Talk about a pilot
+                                    <ArrowRight className="h-4 w-4" />
+                                </Button>
+                            </a>
+                            <p className="mt-3 text-sm text-neutral-600">
+                                Pilots, funding or running it on your routes ·{' '}
+                                <span className="text-neutral-800">{PARTNER_EMAIL}</span>
+                            </p>
+                            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium">
+                                <Link
+                                    to="/about"
+                                    className="text-brand-700 underline underline-offset-2"
+                                >
+                                    How it was built
+                                </Link>
+                                <a
+                                    href={REPO_URL}
+                                    className="text-brand-700 inline-flex items-center gap-1.5 underline underline-offset-2"
+                                >
+                                    <GithubIcon className="h-3.5 w-3.5" />
+                                    Source code
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             {/* Sustainability */}
             <section className="mx-auto max-w-6xl px-4 py-16">
                 <h2 className={sectionTitle}>A campus shuttle that pulls its weight</h2>
@@ -276,38 +406,6 @@ export function Landing() {
                     is gathered from FUTA’s transport unit — we’d rather leave it blank than quote a
                     number we can’t stand behind.
                 </p>
-            </section>
-
-            {/* Partners: the next step is a pilot on real vehicles */}
-            <section className="mx-auto max-w-6xl px-4 pb-16">
-                <div className="bg-brand-50 grid items-center gap-8 rounded-2xl p-8 sm:p-12 lg:grid-cols-[1.6fr_1fr]">
-                    <div>
-                        <p className="text-brand-700 flex items-center gap-2 text-sm font-medium">
-                            <Handshake className="h-4 w-4" />
-                            For FUTA, operators and sponsors
-                        </p>
-                        <h2 className={`${sectionTitle} mt-2`}>Help put MovIO on the road</h2>
-                        <p className="mt-4 max-w-xl leading-relaxed text-neutral-700">
-                            MovIO works end to end on a prototype reader: a card tap, the vehicle’s
-                            position and the passenger’s wallet, all in the cloud. The next step is a
-                            pilot on real shuttles. We’re looking for partners to make it happen:
-                            FUTA’s transport stakeholders, the Student Union, shuttle operators and
-                            sponsors.
-                        </p>
-                    </div>
-                    <div className="lg:justify-self-end">
-                        <a href={PARTNER_CONTACT}>
-                            <Button size="lg" className="w-full sm:w-auto">
-                                Partner with MovIO
-                                <ArrowRight className="h-4 w-4" />
-                            </Button>
-                        </a>
-                        <p className="mt-3 text-sm text-neutral-600">
-                            Pilots, funding, or running it on your routes ·{' '}
-                            <span className="text-neutral-800">{PARTNER_EMAIL}</span>
-                        </p>
-                    </div>
-                </div>
             </section>
 
             {/* The app: a download once a release exists, "on the way" until then */}
