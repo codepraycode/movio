@@ -3,6 +3,7 @@ import type { Server } from 'socket.io';
 import { env } from '../../config/env.config';
 import { logger } from '../../shared/utils/logger';
 import { authenticateBoarding } from '../boarding/boarding.service';
+import { notifyBoarding } from '../push/push.service';
 import { countOnboard } from '../boarding/boarding.model';
 import { emitPassengerUpdate } from '../boarding/boarding.socket';
 import { recordLocationUpdate } from '../tracking/tracking.service';
@@ -60,8 +61,10 @@ import {
  * The reader is deliberately naive: it reports every physical tap. Everything a tap
  * MEANS is decided here:
  *   - which trip it belongs to (the active trip of the device's vehicle),
- *   - quick repeat taps of the same card count once (Settings > repeat-tap window),
- *   - tap-in / tap-out / refused, via the existing authenticateBoarding().
+ *   - a trip is a bucket of riders: one boarding (one credit) per ACCOUNT per trip, whatever
+ *     card or phone it taps and however often (authenticateBoarding()),
+ *   - quick repeat taps of the same card are dropped early (Settings > repeat-tap window),
+ *   - the account's phones get the result as a push notification (push.service.ts).
  *
  * Trip start/end comes from the reader's button. The trip is opened for the
  * vehicle's assigned driver (no driver login on the bus), on its default route.
@@ -71,7 +74,8 @@ const TOPIC_FILTER = 'movio/taptrace/+/+';
 
 // A second tap of the same card on the same trip within the repeat-tap window is the
 // same tap (the reader re-sends a card left on the lid, and people tap twice by habit).
-// Without this, authenticateBoarding() would toggle the student straight back off.
+// authenticateBoarding() would answer "already boarded" anyway; this saves the database
+// work and stops a card resting on the lid from sending a push every second.
 const lastTapAt = new Map<string, number>(); // key: trip_id + uid; value: the tap's record time (ms)
 
 // A location older than this is saved but not pushed to live maps.
@@ -317,16 +321,18 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
             return;
         }
 
-        case 'CARD': {
-            // Only sent while reading cards; with no session open there is nothing to count.
-            logger.info(`TapTrace ${deviceCode}: card ${record.uid} outside a card-reading session - ignored`);
-            return;
-        }
-
+        case 'CARD':
         case 'TAP': {
-            // Charged to the trip that was running when the card was tapped.
+            // Charged to the trip that was running when the card was tapped. Any tap during
+            // a trip is a boarding, even a CARD (firmware 12's card-reading mode): a trip
+            // wins over card reading (engineer's rule, 3 Dec 2026).
             const trip = await findTripByVehicleAt(device.vehicle_id, at);
-            await handleTap(io, deviceCode, trip?.trip_id, record, at);
+            if (!trip && record.event === 'CARD') {
+                // Only sent while reading cards; with no session open there is nothing to count.
+                logger.info(`TapTrace ${deviceCode}: card ${record.uid} outside a card-reading session - ignored`);
+                return;
+            }
+            await handleTap(io, deviceCode, device.vehicle_id, trip?.trip_id, record, at);
             return;
         }
     }
@@ -363,6 +369,7 @@ async function handleHealth(io: Server, deviceCode: string, text: string): Promi
 async function handleTap(
     io: Server,
     deviceCode: string,
+    vehicleId: string,
     tripId: string | undefined,
     record: ReaderRecord,
     at: Date | undefined
@@ -395,18 +402,22 @@ async function handleTap(
         record.lng ?? undefined,
         at
     );
-    if (result.success && result.action) {
+    if (result.action === 'tap_in') {
+        // Only a new boarding changes the count.
         emitPassengerUpdate(io, {
             trip_id: tripId,
             passenger_count: await countOnboard(tripId),
-            action: result.action,
+            action: 'tap_in',
         });
-        logger.info(
-            `TapTrace ${deviceCode}: ${record.uid} -> ${result.action} (${result.student_name})`
-        );
-    } else {
-        logger.info(`TapTrace ${deviceCode}: ${record.uid} -> refused (${result.reason})`);
     }
+    logger.info(
+        `TapTrace ${deviceCode}: ${record.uid} -> ${result.action ?? `refused (${result.reason})`}` +
+            (result.student_name ? ` (${result.student_name})` : '')
+    );
+
+    // Tell the student's phone. Not awaited: a slow push must not hold up the next record.
+    const plate = (await findVehicleWithDriverById(vehicleId))?.plate_number;
+    void notifyBoarding(result, tripId, plate);
 
     // Keep the de-duplication map small: forget taps older than the window.
     if (lastTapAt.size > 500) {

@@ -34,6 +34,7 @@ The backend serves a REST API under **`/api/v1`** and live events over **Socket.
 | POST | `/auth/login` | public | `{ email, password }` → JWT |
 | GET | `/users/me` | user | Your profile |
 | PATCH | `/users/me` | user | Set `full_name`, `matric_no`, `phone` (all optional; `""` clears) |
+| POST / DELETE | `/users/me/push-token` | user | Body `{token}`: this phone's Firebase Cloud Messaging token. POST after sign-in (a token held by another account moves to this one), DELETE on sign-out. Tap results are pushed to every token of the account |
 | GET / POST / DELETE | `/users/me/phone` | user | The phone that taps to board (Android HCE): status `{linked, linked_at, token_hint}`; link (returns the `token` once, replaces an older phone); unlink (404 if none). How it works: [TAPPING.md](TAPPING.md#linking-a-phone) |
 
 **Username rules:** 3–30 characters, start with a letter, single `.` or `_` between letters and digits, some names reserved.
@@ -61,7 +62,7 @@ The backend serves a REST API under **`/api/v1`** and live events over **Socket.
 | GET | `/boarding/my-trips` | user | Your boarding history |
 | POST | `/trips/start` | driver | Start a trip (one active trip per vehicle) |
 | POST | `/trips/:id/end` | driver | End your trip |
-| POST | `/boarding/authenticate` | device key | Legacy HTTP tap endpoint. Needs the `x-device-key` header; closed in production unless `DEVICE_API_KEY` is set. The real reader uses MQTT |
+| POST | `/boarding/authenticate` | device key | Legacy HTTP tap endpoint. Same rule as the reader: one boarding per account per trip (`tap_in`, then `already_boarded`; no tap-out). Needs the `x-device-key` header; closed in production unless `DEVICE_API_KEY` is set. The real reader uses MQTT |
 | POST | `/tracking/update` | device key | Legacy HTTP location endpoint, same rule |
 
 ## Complaints
@@ -144,7 +145,7 @@ Connect to the backend's origin. The dashboard sends its JWT in the handshake (`
 | `location:update` | A GPS point for a trip |
 | `trip:started` | The trip, in the same shape as `/tracking/active` |
 | `trip:ended` | `{ trip_id }` |
-| `trip:passengers` | `{ trip_id, passenger_count, action }` |
+| `trip:passengers` | `{ trip_id, passenger_count, action: "tap_in" }`, sent only when a new rider boards (one per account per trip) |
 
 **Admins only** (joined automatically when the token's account is an admin in the database):
 

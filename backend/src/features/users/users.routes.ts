@@ -11,6 +11,8 @@ import {
 import { requireAdmin, requireAuth, requireSuperAdmin } from '../../shared/middlewares/auth.middleware';
 import { validateDto } from '../../shared/middlewares/validate.middleware';
 import { ChangeRoleDto, UpdateProfileDto } from './users.types';
+import { deleteMyPushToken, saveMyPushToken } from '../push/push.controller';
+import { PushTokenDto } from '../push/push.types';
 
 // A user's own account, mounted at /api/v1/users in app.ts. The user id always
 // comes from the token, never from the request, so nobody can edit someone else.
@@ -21,6 +23,9 @@ router.patch('/me', requireAuth, validateDto(UpdateProfileDto), updateMe);
 router.get('/me/phone', requireAuth, getMyPhone);
 router.post('/me/phone', requireAuth, linkMyPhone);
 router.delete('/me/phone', requireAuth, unlinkMyPhone);
+// This phone's push token (Firebase Cloud Messaging): tap results arrive as notifications.
+router.post('/me/push-token', requireAuth, validateDto(PushTokenDto), saveMyPushToken);
+router.delete('/me/push-token', requireAuth, validateDto(PushTokenDto), deleteMyPushToken);
 export default router;
 
 // Admin-only, mounted at /api/v1/admin/users in app.ts

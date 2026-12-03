@@ -76,6 +76,18 @@ export async function endOpenSessionOfDevice(deviceId: string): Promise<string |
     return result.rows[0]?.session_id;
 }
 
+/** Ends the open session of any unit on this vehicle (a trip has started on it). */
+export async function endOpenSessionsOfVehicle(vehicleId: string): Promise<string[]> {
+    const result = await query<{ session_id: string }>(
+        `UPDATE enrol_sessions SET ended_at = now()
+         WHERE ended_at IS NULL
+           AND device_id IN (SELECT device_id FROM taptrace_devices WHERE vehicle_id = $1)
+         RETURNING session_id`,
+        [vehicleId]
+    );
+    return result.rows.map((r) => r.session_id);
+}
+
 /** Gives a running session `minutes` more from now. Returns false when it is already over. */
 export async function extendSession(sessionId: string, minutes: number): Promise<boolean> {
     const result = await query(

@@ -58,6 +58,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_nfc_credentials_active_phone_per_user
     ON nfc_credentials (user_id) WHERE is_active AND credential_type = 'hce_phone';
 
 -- ============================================================
+-- PUSH TOKENS (Firebase Cloud Messaging; one row per signed-in phone)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS push_tokens (
+    token       TEXT PRIMARY KEY CHECK (length(token) BETWEEN 20 AND 4096),
+    user_id     UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_push_tokens_user ON push_tokens (user_id);
+
+-- ============================================================
 -- ROUTES
 -- ============================================================
 CREATE TABLE IF NOT EXISTS routes (
@@ -306,6 +317,7 @@ INSERT INTO system_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 -- policies for exactly what that feature needs at that point.
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE nfc_credentials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE push_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vehicles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE routes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE taptrace_devices ENABLE ROW LEVEL SECURITY;

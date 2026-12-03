@@ -38,15 +38,20 @@ export interface StudentTripRow {
 export interface BoardingResult {
     success: boolean;
     /**
-     * A tap toggles: no open boarding event on this trip -> tap_in (deducts one
-     * credit); an open event exists -> tap_out (free, just closes the event).
-     * Matches the physical TapTrace flow - same card, same reader; the backend
-     * decides which action the tap was.
+     * A trip is a bucket of riders: one boarding per account per trip.
+     * - tap_in: first tap of this account on this trip; one credit deducted.
+     * - already_boarded: the account is already on this trip (same card again, or its
+     *   other card/phone); nothing charged, nothing recorded.
+     * There is no tap-out: the reader reports taps, it doesn't track who got off.
      */
-    action?: 'tap_in' | 'tap_out';
+    action?: 'tap_in' | 'already_boarded';
     reason?: 'unrecognized_or_inactive_card' | 'insufficient_credits';
     student_name?: string;
+    /** Who the credential belongs to (absent when the card is unknown): for the push. */
+    user_id?: string;
+    credential_type?: 'mifare_card' | 'hce_phone';
+    /** Credits left after this tap (absent when the account has no wallet). */
+    balance_credits?: number;
     event_id?: string;
     boarded_at?: Date;
-    alighted_at?: Date | null;
 }

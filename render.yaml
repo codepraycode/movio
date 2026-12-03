@@ -51,3 +51,5 @@ services:
         sync: false
       - key: PAYSTACK_PUBLIC_KEY
         sync: false
+      - key: FCM_SERVICE_ACCOUNT_JSON  # Firebase service-account key (JSON or base64 of it); unset = no tap pushes
+        sync: false

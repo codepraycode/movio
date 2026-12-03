@@ -93,6 +93,7 @@ When a reset ships with new code (a changed schema), do steps 2–4 and push str
    | `CORS_ORIGINS` | Leave empty for now. Fill it in at 4.5, once the Vercel URLs exist |
    | `PAYSTACK_SECRET_KEY` / `PAYSTACK_PUBLIC_KEY` | Your test keys (`sk_test_…` / `pk_test_…`) |
    | `DEVICE_API_KEY` | Optional. Leave it unset and the two HTTP device endpoints (`/boarding/authenticate`, `/tracking/update`) refuse every request, which is what you want: the real reader uses MQTT. Set a long random value only if something must call them, and send it as the `x-device-key` header |
+   | `FCM_SERVICE_ACCOUNT_JSON` | Optional. The Firebase service-account key that sends tap results to students' phones (§4.9). Unset = no pushes; taps still work |
    | `MQTT_BROKER_URL` / `MQTT_USERNAME` / `MQTT_PASSWORD` | `mqtts://mqtt.flespi.io:8883`, the backend's flespi token, and an empty password. Without them no TapTrace unit can reach the backend. Set them here only, not also on a laptop: the bridge allows one connection |
 
    `JWT_SECRET` is generated automatically.
@@ -113,6 +114,8 @@ When a reset ships with new code (a changed schema), do steps 2–4 and push str
 The old rules used a `reply` topic, which no longer exists. Today only `config` is used; `cmd`, `health` and `diag` are for the next steps. Check with `scripts/mqtt-check.sh`.
 
 **Note:** `DEVICE_API_KEY` was added on 2 Dec 2026, after the first Blueprint. Nothing breaks if you leave it unset (the endpoints stay closed in production); Render shows it as a new, empty variable.
+
+**Note:** `FCM_SERVICE_ACCOUNT_JSON` was added on 3 Dec 2026 (push notifications). Run `backend/db/migrations/2026-12-03_push_tokens.sql` on Supabase **before** deploying that code, then enter the key in Render → **Environment** (§4.9).
 
 **Note:** Render asks for `sync: false` values only when the Blueprint is first created. A secret added to `render.yaml` later must also be entered by hand in Render → movio-backend → **Environment**.
 
@@ -176,6 +179,15 @@ yarn admin add person@example.com
 yarn admin remove person@example.com
 yarn admin sync     # apply SUPER_ADMIN_* now, without restarting a server
 ```
+
+### 4.9 Push notifications (Firebase Cloud Messaging)
+Each tap's result (boarded, already on this trip, no credits) is pushed to the student's phone. One Firebase project serves the app and the backend. Free: FCM has no per-message charge (check the current Firebase pricing page before the pilot).
+1. [console.firebase.google.com](https://console.firebase.google.com) → **Add project** (`movio`). Google Analytics is not needed.
+2. **Add app → Android**, package name `com.movioapp.app`. Download `google-services.json` and put it in `mobile/android/app/` (gitignored). Skip the SDK steps: the repo already has them.
+3. **Project settings → Service accounts → Generate new private key.** This file is a **secret**: keep it out of the repo and off chat. On the laptop: `base64 -w0 key.json`, paste the result as `FCM_SERVICE_ACCOUNT_JSON` in Render → movio-backend → **Environment** (and in `backend/.env` for local tests).
+4. Run `backend/db/migrations/2026-12-03_push_tokens.sql` in the Supabase SQL Editor.
+5. Build a new APK (`mobile/release.sh build`). The first sign-in asks "Allow notifications?".
+6. Check: tap a linked card during a trip; the phone shows "Boarded · <plate>". Render's log shows `FCM send failed` if the key is wrong.
 
 ## 5. Day-to-day
 

@@ -14,6 +14,7 @@ import { findVehicleWithDriverById } from '../vehicles/vehicles.model';
 import { findDeviceById } from '../taptrace/devices.model';
 import { advance, measurePath, pointAt, type MeasuredPath } from './path';
 import type { SimulationView, SimulatorState } from './simulator.types';
+import { endSessionsOfVehicle } from '../cards/cards.service';
 
 /**
  * Dashboard simulator (LOCAL TESTING ONLY, SIMULATOR_ENABLED=true).
@@ -114,6 +115,8 @@ export async function startSimulation(
     );
     const row = await findActiveTripRowById(trip.trip_id);
     if (row) emitTripStarted(io, row);
+    // A simulated trip is still a trip: real taps on this unit are boardings now.
+    await endSessionsOfVehicle(io, vehicleId);
 
     const run: Run = {
         view: {

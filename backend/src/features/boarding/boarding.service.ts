@@ -22,39 +22,46 @@ export async function authenticateBoarding(
     }
 
     const studentName = credential.display_name;
+    const who = {
+        student_name: studentName,
+        user_id: credential.user_id,
+        credential_type: credential.credential_type,
+    };
     const fare = await getFareNaira(); // recorded with the ride, for the finance report
 
     // 2. Everything that depends on the student's state happens in ONE transaction, with
     // their wallet row locked first. Two taps at once therefore take turns: the second
-    // one sees what the first did (an open boarding event) instead of charging again.
+    // one sees the first one's boarding instead of charging again.
     const client = await boardingModel.pool.connect();
     try {
         await client.query('BEGIN');
         const wallet = await boardingModel.lockWalletByUserId(client, credential.user_id);
 
-        // Toggle: an open boarding event on this trip means this tap is a tap-out -
-        // close it, no wallet involvement (flat fare, charged at tap-in).
-        const openEvent = await boardingModel.findOpenBoardingEvent(
-            client,
-            tripId,
-            credential.user_id
-        );
-        if (openEvent) {
-            const closed = await boardingModel.closeBoardingEvent(client, openEvent.event_id, at);
+        // A trip is a bucket of riders: one boarding per ACCOUNT per trip. A second tap
+        // (same card, or the same student's phone) charges nothing and records nothing.
+        // Keyed by account, not credential: card and phone share one wallet.
+        const existing = await boardingModel.findBoardingOnTrip(client, tripId, credential.user_id);
+        if (existing) {
             await client.query('COMMIT');
             return {
                 success: true,
-                action: 'tap_out',
-                student_name: studentName,
-                event_id: closed.event_id,
-                alighted_at: closed.alighted_at,
+                action: 'already_boarded',
+                ...who,
+                balance_credits: wallet?.balance_credits,
+                event_id: existing.event_id,
+                boarded_at: existing.boarded_at,
             };
         }
 
-        // Tap-in: needs at least one credit.
+        // First tap on this trip: needs at least one credit.
         if (!wallet || wallet.balance_credits <= 0) {
             await client.query('ROLLBACK');
-            return { success: false, reason: 'insufficient_credits', student_name: studentName };
+            return {
+                success: false,
+                reason: 'insufficient_credits',
+                ...who,
+                balance_credits: wallet?.balance_credits,
+            };
         }
 
         await boardingModel.deductWalletCredit(client, wallet.wallet_id);
@@ -74,7 +81,8 @@ export async function authenticateBoarding(
         return {
             success: true,
             action: 'tap_in',
-            student_name: studentName,
+            ...who,
+            balance_credits: wallet.balance_credits - 1,
             event_id: event.event_id,
             boarded_at: event.boarded_at,
         };

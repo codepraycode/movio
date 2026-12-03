@@ -5,12 +5,14 @@ import type { StudentTripRow } from './boarding.types';
 
 export { pool };
 
-export type ActiveCredential = Pick<NfcCredential, 'credential_id' | 'user_id' | 'is_active'> &
-    { display_name: string };
+export type ActiveCredential = Pick<
+    NfcCredential,
+    'credential_id' | 'user_id' | 'is_active' | 'credential_type'
+> & { display_name: string };
 
 export async function findActiveCredentialByUid(uid: string): Promise<ActiveCredential | undefined> {
     const result = await query<ActiveCredential>(
-        `SELECT c.credential_id, c.user_id, c.is_active,
+        `SELECT c.credential_id, c.user_id, c.is_active, c.credential_type,
                 COALESCE(u.full_name, u.username) AS display_name
          FROM nfc_credentials c
          JOIN users u ON u.user_id = c.user_id
@@ -60,39 +62,24 @@ export async function insertCreditTransaction(
     );
 }
 
-export type OpenBoardingEvent = Pick<BoardingEvent, 'event_id' | 'boarded_at'>;
+export type TripBoarding = Pick<BoardingEvent, 'event_id' | 'boarded_at'>;
 
-/** The student's un-closed boarding event on this trip, if they're currently aboard. */
-export async function findOpenBoardingEvent(
+/**
+ * The student's boarding on this trip, if any. A trip holds at most one boarding per
+ * account: whichever card or phone they tap, and however often, the first one stands.
+ */
+export async function findBoardingOnTrip(
     client: PoolClient,
     tripId: string,
     studentId: string
-): Promise<OpenBoardingEvent | undefined> {
-    const result = await client.query<OpenBoardingEvent>(
+): Promise<TripBoarding | undefined> {
+    const result = await client.query<TripBoarding>(
         `SELECT event_id, boarded_at
          FROM boarding_events
-         WHERE trip_id = $1 AND student_id = $2 AND alighted_at IS NULL
-         ORDER BY boarded_at DESC
+         WHERE trip_id = $1 AND student_id = $2
+         ORDER BY boarded_at
          LIMIT 1`,
         [tripId, studentId]
-    );
-    return result.rows[0];
-}
-
-export type ClosedBoardingEvent = Pick<BoardingEvent, 'event_id' | 'alighted_at'>;
-
-/** Tap-out: closes an open boarding event. No wallet involvement - fare is flat per boarding. */
-export async function closeBoardingEvent(
-    client: PoolClient,
-    eventId: string,
-    at?: Date // when the card was tapped; never before the boarding itself
-): Promise<ClosedBoardingEvent> {
-    const result = await client.query<ClosedBoardingEvent>(
-        `UPDATE boarding_events
-         SET alighted_at = GREATEST(COALESCE($2::timestamptz, now()), boarded_at)
-         WHERE event_id = $1
-         RETURNING event_id, alighted_at`,
-        [eventId, at ?? null]
     );
     return result.rows[0];
 }

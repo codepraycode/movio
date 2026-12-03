@@ -29,5 +29,6 @@ DROP TABLE IF EXISTS
     taptrace_devices,
     routes,
     vehicles,
+    push_tokens,
     nfc_credentials,
     users;

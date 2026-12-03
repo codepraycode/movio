@@ -4,6 +4,7 @@ import { emitTripStarted, emitTripEnded } from './trips.socket';
 import { findActiveTripRowById } from '../tracking/tracking.model';
 import { sendSuccess } from '../../shared/utils/ApiResponse';
 import type { SetTripRouteDto, TripStartDto } from './trips.types';
+import { endSessionsOfVehicle } from '../cards/cards.service';
 
 /**
  * POST /api/v1/trips/start
@@ -20,6 +21,8 @@ export async function startTrip(req: Request, res: Response, next: NextFunction)
         // so live map clients can show it without waiting for their next poll.
         const row = await findActiveTripRowById(trip.trip_id);
         if (row) emitTripStarted(req.app.get('io'), row);
+        // During a trip every tap is a boarding: a unit on this vehicle stops reading cards.
+        await endSessionsOfVehicle(req.app.get('io'), vehicle_id);
 
         sendSuccess(res, trip, 'Trip started', 201);
     } catch (err) {

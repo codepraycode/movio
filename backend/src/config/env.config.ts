@@ -40,6 +40,10 @@ export const env = {
     // not a silent gap. Test-mode keys during development.
     PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY,
     PAYSTACK_PUBLIC_KEY: process.env.PAYSTACK_PUBLIC_KEY,
+    // Push notifications: the Firebase service-account key (JSON, or that JSON base64-encoded,
+    // which survives copy-paste into Render's dashboard better). Unset = no pushes; taps
+    // still work. A SECRET: never commit it (shared/utils/fcm.ts).
+    FCM_SERVICE_ACCOUNT_JSON: process.env.FCM_SERVICE_ACCOUNT_JSON || '',
     // ₦ per Transit Credit, used until the super admin sets a fare on the
     // dashboard (Settings). Flat fare per Ch.1/3 and the conference paper is
     // ₦200/trip = 1 credit. CONFIRM this is still current with the FUTA SUG
@@ -84,6 +88,10 @@ if (!env.PAYSTACK_SECRET_KEY) {
     logger.warn(
         'PAYSTACK_SECRET_KEY is not set — website Transit Credit top-up is disabled. Set it in .env to enable /wallet/topup-app.'
     );
+}
+
+if (!env.FCM_SERVICE_ACCOUNT_JSON) {
+    logger.warn('FCM_SERVICE_ACCOUNT_JSON is not set - tap results are not pushed to students\' phones.');
 }
 
 if (env.SIMULATOR_ENABLED) {

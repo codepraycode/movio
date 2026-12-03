@@ -39,9 +39,9 @@ export async function authenticateBoarding(
     try {
         const result = await runBoardingAuth(uid, trip_id, latitude, longitude);
 
-        // Successful tap-in/tap-out changes the trip's live occupancy - push the
-        // fresh count to connected clients (mobile map info sheet, dashboard).
-        if (result.success && result.action) {
+        // A new boarding changes the trip's live occupancy - push the fresh count to
+        // connected clients (mobile map info sheet, dashboard). A repeat tap changes nothing.
+        if (result.success && result.action === 'tap_in') {
             const passengerCount = await countOnboard(trip_id);
             emitPassengerUpdate(req.app.get('io'), {
                 trip_id,
@@ -50,7 +50,9 @@ export async function authenticateBoarding(
             });
         }
 
-        sendSuccess(res, result, 'Boarding attempt processed');
+        // The caller is a device, not the student: it doesn't need the account id.
+        const { user_id: _userId, ...forDevice } = result;
+        sendSuccess(res, forDevice, 'Boarding attempt processed');
     } catch (err) {
         next(err);
     }

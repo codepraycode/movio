@@ -56,7 +56,23 @@ async function viewOf(sessionId: string): Promise<EnrolSessionView> {
 /** One session with each card seen and its tap count; the page reloads from here. */
 export async function getSession(io: Server | undefined, sessionId: string) {
     await closeExpired(io);
+    await closeIfTripRunning(io, sessionId);
     return viewOf(sessionId);
+}
+
+/**
+ * A trip wins over card reading. Every trip start in the server ends the session
+ * (endSessionsOfVehicle), but a trip opened outside it (`yarn trips start`) can't tell
+ * us; the next read of the session closes it instead.
+ */
+async function closeIfTripRunning(io: Server | undefined, sessionId: string): Promise<void> {
+    if (!ID_PATTERN.test(sessionId)) return;
+    const session = await cardsModel.findSessionById(sessionId);
+    if (!session || session.ended_at) return;
+    const device = await findDeviceById(session.device_id);
+    if (device?.vehicle_id && (await findActiveTripByVehicle(device.vehicle_id))) {
+        await endSessionOfDevice(io, session.device_id, 'trip_started');
+    }
 }
 
 /**
@@ -123,6 +139,16 @@ export async function extendSession(io: Server | undefined, sessionId: string) {
     return fresh;
 }
 
+/**
+ * A trip has started on this vehicle (driver app, Simulator): a unit on it that is
+ * reading cards stops, because during a trip every tap is a boarding.
+ */
+export async function endSessionsOfVehicle(io: Server | undefined, vehicleId: string): Promise<void> {
+    for (const sessionId of await cardsModel.endOpenSessionsOfVehicle(vehicleId)) {
+        emitEnrolEnded(io, sessionId, 'trip_started');
+    }
+}
+
 /** Used by the bridge when a trip starts on a unit that is reading cards. */
 export async function endSessionOfDevice(
     io: Server | undefined,
@@ -138,10 +164,11 @@ export async function endSessionOfDevice(
  * for that session and true is returned: it is NOT a boarding, and nothing is charged.
  * False means "not for enrolment", and the bridge carries on as usual.
  *
- *  - TAP is what firmware 11 sends for every card. It only counts when no trip is running
- *    (with a trip it is a boarding) and when the card was tapped after the session began,
- *    so taps that waited in the reader's queue for hours are not mistaken for it.
- *  - CARD is what a later firmware sends in its reading mode; it always counts.
+ *  - While a trip runs on the unit's vehicle, nothing counts: every tap (TAP or CARD) is a
+ *    boarding. A trip wins over card reading (engineer's rule, 3 Dec 2026).
+ *  - TAP is what firmware 11 sends for every card. It only counts when it was tapped after
+ *    the session began, so taps that waited in the reader's queue are not mistaken for it.
+ *  - CARD is what firmware 12 sends in its reading mode; otherwise it always counts.
  */
 export async function recordEnrolTap(
     io: Server | undefined,
@@ -153,8 +180,8 @@ export async function recordEnrolTap(
     const session = await cardsModel.findOpenSessionByDevice(unit.device_id);
     if (!session) return false;
 
+    if (unit.vehicle_id && (await findActiveTripByVehicle(unit.vehicle_id))) return false;
     if (event === 'TAP') {
-        if (unit.vehicle_id && (await findActiveTripByVehicle(unit.vehicle_id))) return false;
         const tapped = at?.getTime() ?? Date.now();
         // 30 s of slack for the difference between the reader's clock and ours.
         if (tapped < session.started_at.getTime() - 30_000) return false;
