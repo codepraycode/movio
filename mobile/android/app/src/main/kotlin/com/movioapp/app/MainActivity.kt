@@ -1,4 +1,4 @@
-package com.example.mobile
+package com.movioapp.app
 
 import android.content.Intent
 import android.content.pm.PackageManager
