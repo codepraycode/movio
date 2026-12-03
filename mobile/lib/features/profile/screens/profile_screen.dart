@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../core/config/env.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
@@ -18,6 +21,8 @@ import '../../nfc/screens/nfc_setup_screen.dart';
 import '../../routes/screens/routes_screen.dart';
 import '../../support/screens/help_screen.dart';
 import '../../trips/screens/my_trips_screen.dart';
+import '../../update/data/update_service.dart';
+import '../../update/widgets/update_card.dart';
 import '../../wallet/screens/credit_history_screen.dart';
 import 'edit_profile_screen.dart';
 
@@ -25,7 +30,10 @@ import 'edit_profile_screen.dart';
 /// the transit features, and the (confirmed) way out. Replaces the bare logout
 /// icon that used to sit on the home greeting bar.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.updateService});
+
+  /// Defaults to the app-wide service; tests pass a fake one.
+  final UpdateService? updateService;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -33,6 +41,22 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _loggingOut = false;
+  late final Future<AppUpdate?> _update =
+      (widget.updateService ?? UpdateService.instance).check();
+
+  Future<void> _openDownloadPage() async {
+    HapticFeedback.selectionClick();
+    var opened = false;
+    try {
+      opened = await launchUrl(UpdateService.downloadPage,
+          mode: LaunchMode.externalApplication);
+    } catch (_) {}
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Couldn’t open the browser. Visit ${UpdateService.downloadPage}'),
+      ));
+    }
+  }
 
   void _push(BuildContext context, Widget screen) {
     HapticFeedback.selectionClick();
@@ -103,6 +127,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       Entrance(child: _IdentityCard(user: user)),
                       const SizedBox(height: AppSpacing.lg),
+                      FutureBuilder<AppUpdate?>(
+                        future: _update,
+                        builder: (context, snap) {
+                          final update = snap.data;
+                          if (update == null) return const SizedBox.shrink();
+                          return Padding(
+                            padding:
+                                const EdgeInsets.only(bottom: AppSpacing.lg),
+                            child: Entrance(
+                              child: UpdateCard(
+                                  update: update, onTap: _openDownloadPage),
+                            ),
+                          );
+                        },
+                      ),
                       if (user?.needsProfile ?? false) ...[
                         Entrance(
                           child: _CompleteProfileCard(
@@ -219,8 +258,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             _InfoRow(
                               icon: Icons.info_outline_rounded,
                               label: 'Version',
-                              value: '1.0.0',
-                              mono: true,
+                              value: Env.appVersion.isEmpty
+                                  ? 'Development build'
+                                  : Env.appVersion,
+                              mono: Env.appVersion.isNotEmpty,
                             ),
                             _InfoRow(
                               icon: Icons.school_outlined,

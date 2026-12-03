@@ -1,7 +1,7 @@
 # MovIO design system
 
 One system for the website, the admin dashboard and the student app. It replaces the colour and
-type sections of `admin_design_brief.md`; the screen-by-screen guidance there still applies.
+type sections of `internal/admin_design_brief.md`; the screen-by-screen guidance there still applies.
 
 **Direction:** Material 3 structure with a transport-technology character. Calm surfaces, one
 green, real data set in monospace, and motion only where something is actually live.

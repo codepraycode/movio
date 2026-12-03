@@ -5,6 +5,7 @@ import { Logo } from '@/components/Logo'
 import { useToast } from '@/components/ui/toast'
 
 const explore = [
+    { to: '/download', label: 'Get the Android app' },
     { to: '/live', label: 'Live campus map' },
     { to: '/topup', label: 'Top up Transit Credit' },
     { to: '/complaint', label: 'Report a problem' },

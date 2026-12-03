@@ -1,6 +1,8 @@
 {
   "name": "movio-backend",
+  "private": true,
   "version": "0.3.0",
+  "license": "UNLICENSED",
   "description": "MovIO backend - REST + WebSocket + MQTT API for FUTA smart campus transportation (TypeScript)",
   "main": "dist/server.js",
   "engines": {

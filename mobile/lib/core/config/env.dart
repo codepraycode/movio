@@ -27,6 +27,11 @@ class Env {
     defaultValue: 'https://movioapp.vercel.app',
   );
 
+  /// This build's version ("1.0.0"), set by `release.sh` from pubspec.yaml.
+  /// Empty in development builds (`flutter run`), which then never show an
+  /// update notice: there is nothing meaningful to compare.
+  static const String appVersion = String.fromEnvironment('APP_VERSION');
+
   /// Origin the Socket.io server listens on — the same host/port as the REST API
   /// but WITHOUT the `/api/v1` path (Socket.io mounts at the server root). Derived
   /// so there's a single source of truth for the backend address.

@@ -1,17 +1,94 @@
-# mobile
+# MovIO student app
 
-A new Flutter project.
+The MovIO app for students and staff: see shuttles live, manage Transit Credit, and keep track of trips.
 
-## Getting Started
+**Flutter · Android · `flutter_map` (OpenStreetMap) · Socket.io · `flutter_secure_storage`**
 
-This project is a starting point for a Flutter application.
+## Features
 
-A few resources to get you started if this is your first Flutter project:
+- **Live map:** every vehicle on a trip, coloured by how fresh its position is. Follow a vehicle, search the vehicle list, find your own position, and get told when you're off campus. Drivers and transport staff also see route lines.
+- **Wallet:** Transit Credit balance and history. *Add Transit Credit* opens the website's secure Paystack top-up and returns to the app.
+- **My trips:** boarding history.
+- **Complaints, routes, profile, help, legal pages.**
+- **NFC check:** tells you whether your phone has NFC. Boarding itself uses the MovIO card on the TapTrace reader.
+- **Update notice:** Profile shows *Update available* when a newer version has been published, and opens the download page.
+- **Resilience:** offline banner, session-expiry handling, map tiles cached for 30 days.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Run on a phone
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Needs the Flutter SDK, a physical Android phone with USB debugging, and the [backend](../backend/README.md) running on your laptop.
+
+```bash
+flutter pub get
+./run.sh                 # finds your laptop's LAN IP and the phone, then runs the app against the local backend
+```
+
+Or by hand. The phone can't use `localhost`; use the laptop's LAN IP:
+
+```bash
+flutter run --dart-define=API_BASE_URL=http://<laptop-LAN-IP>:4000/api/v1
+```
+
+| Build setting | Default | Purpose |
+| --- | --- | --- |
+| `API_BASE_URL` | a development LAN address | Backend REST base, including `/api/v1` |
+| `WEB_BASE_URL` | `https://movioapp.vercel.app` | Website used for top-up |
+
+## Release build
+
+```bash
+./release.sh             # build the release APK against the deployed backend and install it on the phone
+./release.sh build       # build only
+./release.sh publish     # build the download files and publish them as a GitHub Release
+```
+
+### Publishing a version for students
+
+People download the app from the website's [`/download`](https://movioapp.vercel.app/download) page, which always serves the newest GitHub Release. To ship a new version:
+
+1. Raise `version:` in `pubspec.yaml` (e.g. `1.0.0+1` → `1.0.1+2`). The part before `+` is the version people see and the release tag; the number after `+` must go up every time, or Android won't install the update.
+2. Push the code you're releasing to `main`.
+3. `./release.sh publish`. It builds `movio-arm64.apk` (most phones, smaller) and `movio-universal.apk` (older 32-bit phones), prints their sizes and SHA-256 checksums, asks for confirmation, and creates release `v<version>` with both files.
+
+It refuses to publish a build for a non-`https` backend, a debug-signed build (no `android/key.properties`), or a version that already has a release. Installed apps see the new version on their Profile screen. The version is built into the app by `release.sh` (`--dart-define=APP_VERSION`); `flutter run` builds show "Development build" and never show the notice.
+
+`MOVIO_API_URL=… ./release.sh` targets a different backend. The APK is sideloaded; there is no store listing yet. The application ID is `com.movioapp.app`. Release builds are signed with the key in `android/key.properties` (see *Release signing key* below); without it they fall back to the debug key, which must never be shared (see [docs/internal/MOBILE_PRODUCTION_READINESS.md](../docs/internal/MOBILE_PRODUCTION_READINESS.md)).
+
+## Release signing key
+
+Android only accepts an update to an installed app if it's signed with the same key, so the key is created once and kept for good.
+
+1. Create the keystore **outside the repository** (it asks for passwords; use a password manager):
+   ```bash
+   mkdir -p ~/keys && keytool -genkeypair -v -keystore ~/keys/movio-upload.jks \
+     -keyalg RSA -keysize 2048 -validity 10000 -alias movio
+   ```
+2. Create `android/key.properties` (gitignored):
+   ```properties
+   storePassword=<keystore password>
+   keyPassword=<key password>
+   keyAlias=movio
+   storeFile=/home/<you>/keys/movio-upload.jks
+   ```
+3. `./release.sh build`. The Gradle warning about the debug key should be gone.
+4. **Back up** the `.jks` file and both passwords somewhere off this laptop. If they're lost, existing installs can never be updated.
+
+## Checks
+
+```bash
+flutter analyze
+flutter test
+```
+
+## Layout
+
+```
+lib/
+├── main.dart, app.dart     start-up, portrait lock, routing
+├── core/                   config, network (API + socket), storage, theme, utils
+├── shared/                 shared widgets
+└── features/<feature>/     auth, home, tracking (live map), wallet, trips, complaints,
+                            routes, profile, nfc, onboarding, splash, support, legal
+```
+
+Look and feel: [docs/DESIGN_SYSTEM.md](../docs/DESIGN_SYSTEM.md).

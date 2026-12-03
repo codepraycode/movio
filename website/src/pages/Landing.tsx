@@ -5,6 +5,7 @@ import {
     Bell,
     Building2,
     Coins,
+    Download,
     CreditCard,
     GraduationCap,
     Leaf,
@@ -21,6 +22,7 @@ import { WaitlistForm } from '@/components/WaitlistForm'
 import { HeroVisual } from '@/components/HeroVisual'
 import { Seo } from '@/components/Seo'
 import { Button } from '@/components/ui/Button'
+import { APK_MAIN, apkUrl, formatSize, useAppRelease } from '@/lib/app-release'
 
 const problems = [
     {
@@ -303,34 +305,71 @@ export function Landing() {
                 </div>
             </section>
 
-            {/* The app (pre-launch) */}
-            <section id="waitlist" className="scroll-mt-20 border-t border-neutral-200 py-16">
-                <div className="mx-auto grid max-w-6xl items-start gap-10 px-4 lg:grid-cols-2">
-                    <div>
-                        <p className="text-brand-700 flex items-center gap-2 text-sm font-medium">
-                            <Smartphone className="h-4 w-4" />
-                            Android · pre-launch
-                        </p>
-                        <h2 className={`${sectionTitle} mt-2`}>MovIO for your phone is on the way</h2>
-                        <p className="mt-3 max-w-md leading-relaxed text-neutral-600">
-                            The student app — live map, tap-to-board and your Transit Credit wallet in
-                            one place — is being prepared for Google Play. Join the waitlist and
-                            you’ll be the first to know the moment it’s installable.
-                        </p>
-                        {/* Deliberately NOT a Play Store badge — showing one for an app that
-                            isn't published yet is itself a Play policy problem. Swap this for a
-                            real badge + link once it clears closed testing. */}
-                        <p className="mt-5 inline-block rounded-lg border border-dashed border-neutral-300 px-4 py-2.5 text-sm text-neutral-600">
-                            Coming soon to Google Play
-                        </p>
-                    </div>
-                    <div className="rounded-2xl border border-neutral-200 p-6">
-                        <WaitlistForm />
-                    </div>
-                </div>
-            </section>
+            {/* The app: a download once a release exists, "on the way" until then */}
+            <AppSection />
 
             <Footer />
         </div>
+    )
+}
+
+const appBlurb =
+    'The student app puts the live shuttle map, your Transit Credit wallet and your trips in one place.'
+
+function AppSection() {
+    const release = useAppRelease()
+    const available = release.state === 'available'
+    const details = available
+        ? [release.version && `Version ${release.version}`, formatSize(release.mainBytes)]
+              .filter(Boolean)
+              .join(' · ')
+        : ''
+
+    return (
+        <section id="waitlist" className="scroll-mt-20 border-t border-neutral-200 py-16">
+            <div className="mx-auto grid max-w-6xl items-start gap-10 px-4 lg:grid-cols-2">
+                <div>
+                    <p className="text-brand-700 flex items-center gap-2 text-sm font-medium">
+                        <Smartphone className="h-4 w-4" />
+                        {available ? 'Android · free' : 'Android · on the way'}
+                    </p>
+                    <h2 className={`${sectionTitle} mt-2`}>
+                        {available ? 'Get MovIO on your phone' : 'MovIO for your phone is on the way'}
+                    </h2>
+                    <p className="mt-3 max-w-md leading-relaxed text-neutral-600">
+                        {appBlurb}{' '}
+                        {available
+                            ? 'Download it here, straight from MovIO. It isn’t on Google Play yet.'
+                            : 'Join the waitlist and you’ll be the first to know the moment it’s ready to install.'}
+                    </p>
+                    {available ? (
+                        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+                            <a href={apkUrl(APK_MAIN)} data-testid="landing-download">
+                                <Button size="lg">
+                                    <Download className="h-4 w-4" />
+                                    Download for Android
+                                </Button>
+                            </a>
+                            <Link
+                                to="/download"
+                                className="text-brand-700 text-sm font-medium underline underline-offset-2"
+                            >
+                                How to install
+                            </Link>
+                            {details && <p className="w-full text-sm text-neutral-600">{details}</p>}
+                        </div>
+                    ) : (
+                        // Not a Play Store badge: showing one for an app that isn't on
+                        // Google Play would itself break Play's policy.
+                        <p className="mt-5 inline-block rounded-lg border border-dashed border-neutral-300 px-4 py-2.5 text-sm text-neutral-600">
+                            {release.state === 'loading' ? 'Checking for the app…' : 'Coming soon for Android'}
+                        </p>
+                    )}
+                </div>
+                <div className="rounded-2xl border border-neutral-200 p-6">
+                    <WaitlistForm />
+                </div>
+            </div>
+        </section>
     )
 }

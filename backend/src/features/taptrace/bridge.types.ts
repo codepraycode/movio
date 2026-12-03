@@ -22,7 +22,7 @@ export function parseTopic(topic: string): ReaderTopic | null {
 }
 
 /**
- * One reader record, as sent by firmware 11_reader_queue:
+ * One reader record, as sent by firmware fw11_reader:
  *   EVENT,uid,trip,lat,lng,sats,uptime_ms[,ts]
  * ts (8th field, firmware 12) = unix seconds from the network time, 0 if the reader
  * doesn't know it; firmware 11 sends 7 fields. e.g.  TAP,C137606A,1,7.288400,5.150500,9,123456

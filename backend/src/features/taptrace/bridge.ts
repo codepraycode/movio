@@ -46,7 +46,7 @@ import {
  * TapTrace -> backend bridge (CLAUDE.md §9).
  *
  * Each reader publishes one CSV line per event to  movio/taptrace/<device_code>/events
- * (firmware 11_reader_queue), and a JSON hardware report to .../status when it connects.
+ * (firmware fw11_reader), and a JSON hardware report to .../status when it connects.
  * <device_code> is the unit's name, e.g. "taptrace-01". The flespi token the reader
  * logs in with only allows its own topics, so the code is read from the topic.
  *

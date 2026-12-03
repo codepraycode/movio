@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, Lightbulb, Nfc, Power, RotateCw, Satellite, Square } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Activity, BookOpen, Lightbulb, Nfc, Power, RotateCw, Satellite, Square } from 'lucide-react'
 import { sendDeviceCommand, type CheckName, type TapTraceDevice } from '../../lib/api'
 import type { useDeviceConsole } from '../../hooks/useDeviceConsole'
 import { useSnackbar } from '../../hooks/useSnackbar'
@@ -127,6 +128,14 @@ export function UnitChecks({
                 >
                     Restart
                 </Button>
+                {/* New tab: the guide is read while a check runs, without losing this console. */}
+                <Link
+                    to="/fleet/checks-guide"
+                    target="_blank"
+                    className="text-primary ml-auto inline-flex items-center gap-1 text-xs font-medium hover:underline"
+                >
+                    <BookOpen className="size-3.5" /> What each check does
+                </Link>
             </div>
 
             {error && <p className="text-error text-xs">{error}</p>}
