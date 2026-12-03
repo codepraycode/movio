@@ -8,6 +8,7 @@ import {
     Download,
     CreditCard,
     GraduationCap,
+    Handshake,
     Leaf,
     Map,
     MapPin,
@@ -23,6 +24,7 @@ import { HeroVisual } from '@/components/HeroVisual'
 import { Seo } from '@/components/Seo'
 import { Button } from '@/components/ui/Button'
 import { APK_MAIN, apkUrl, formatSize, useAppRelease } from '@/lib/app-release'
+import { PARTNER_CONTACT, PARTNER_EMAIL } from '@/lib/contact'
 
 const problems = [
     {
@@ -122,7 +124,7 @@ export function Landing() {
         <div className="min-h-screen">
             <Seo
                 title="MovIO — Mobility Optimization Via Intelligent Operations | FUTA"
-                description="Real-time vehicle tracking and tap-to-board for the FUTA campus. Watch the live campus map, take the student survey, and join the waitlist."
+                description="Real-time vehicle tracking and tap-to-board for the FUTA campus. Watch the live campus map, get the Android app, and top up Transit Credit."
                 path="/"
             />
             <Navbar />
@@ -148,15 +150,13 @@ export function Landing() {
                                     <ArrowRight className="h-4 w-4" />
                                 </Button>
                             </Link>
-                            <Link to="/survey">
+                            <Link to="/download">
                                 <Button size="lg" variant="outline" className="w-full sm:w-auto">
-                                    Take the quick survey
+                                    <Download className="h-4 w-4" />
+                                    Get the app
                                 </Button>
                             </Link>
                         </div>
-                        <p className="mt-4 text-sm text-neutral-500">
-                            The survey is anonymous and takes under 5 minutes.
-                        </p>
                     </div>
                     <HeroVisual />
                 </div>
@@ -278,28 +278,33 @@ export function Landing() {
                 </p>
             </section>
 
-            {/* Survey, with the personal note */}
+            {/* Partners: the next step is a pilot on real vehicles */}
             <section className="mx-auto max-w-6xl px-4 pb-16">
                 <div className="bg-brand-50 grid items-center gap-8 rounded-2xl p-8 sm:p-12 lg:grid-cols-[1.6fr_1fr]">
                     <div>
-                        <h2 className={sectionTitle}>Your answers become real features</h2>
+                        <p className="text-brand-700 flex items-center gap-2 text-sm font-medium">
+                            <Handshake className="h-4 w-4" />
+                            For FUTA, operators and sponsors
+                        </p>
+                        <h2 className={`${sectionTitle} mt-2`}>Help put MovIO on the road</h2>
                         <p className="mt-4 max-w-xl leading-relaxed text-neutral-700">
-                            I’m a final-year Software Engineering student at the School of Computing,
-                            FUTA, and MovIO is my final year project. It only becomes something real
-                            if it’s built around what <em>you</em> actually go through at the bus
-                            stop. Every response is analysed and cited in the project’s requirements
-                            research, and it’s completely anonymous.
+                            MovIO works end to end on a prototype reader: a card tap, the vehicle’s
+                            position and the passenger’s wallet, all in the cloud. The next step is a
+                            pilot on real shuttles. We’re looking for partners to make it happen:
+                            FUTA’s transport stakeholders, the Student Union, shuttle operators and
+                            sponsors.
                         </p>
                     </div>
                     <div className="lg:justify-self-end">
-                        <Link to="/survey">
+                        <a href={PARTNER_CONTACT}>
                             <Button size="lg" className="w-full sm:w-auto">
-                                Start the survey
+                                Partner with MovIO
                                 <ArrowRight className="h-4 w-4" />
                             </Button>
-                        </Link>
+                        </a>
                         <p className="mt-3 text-sm text-neutral-600">
-                            A few minutes · anonymous · 18 quick questions
+                            Pilots, funding, or running it on your routes ·{' '}
+                            <span className="text-neutral-800">{PARTNER_EMAIL}</span>
                         </p>
                     </div>
                 </div>

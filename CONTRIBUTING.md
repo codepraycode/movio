@@ -5,7 +5,7 @@ Thanks for your interest in MovIO.
 ## What's welcome
 
 - **Bug reports and suggestions.** Open an [issue](https://github.com/codepraycode/movio/issues) using one of the templates.
-- **Pilot and partnership enquiries.** FUTA transport stakeholders, shuttle operators and sponsors: open an issue titled *Partnership* or contact [@codepraycode](https://github.com/codepraycode).
+- **Pilot and partnership enquiries.** FUTA transport stakeholders, shuttle operators and sponsors: email preciousbusiness10@gmail.com or open an issue titled *Partnership*.
 - **Security reports.** Report these privately; see [SECURITY.md](SECURITY.md).
 
 ## Code contributions

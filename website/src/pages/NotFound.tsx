@@ -36,10 +36,10 @@ export const NotFound = () => (
                         Back to home
                     </Link>
                     <Link
-                        to="/survey"
+                        to="/live"
                         className="inline-flex h-12 items-center justify-center rounded-lg border border-neutral-300 bg-white px-6 text-base font-medium text-neutral-800 transition-colors hover:bg-neutral-50"
                     >
-                        Take the survey
+                        Open the live map
                     </Link>
                 </div>
             </div>

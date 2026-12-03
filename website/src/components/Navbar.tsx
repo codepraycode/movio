@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
 import { Logo } from '@/components/Logo'
+import { GithubIcon } from '@/components/GithubIcon'
+import { REPO_URL } from '@/lib/contact'
 import { cn } from '@/lib/utils'
 
 const links = [
@@ -37,11 +39,21 @@ export function Navbar() {
                 </nav>
 
                 <div className="flex items-center gap-2">
+                    <a
+                        href={REPO_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label="MovIO on GitHub"
+                        title="MovIO on GitHub"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
+                    >
+                        <GithubIcon className="h-5 w-5" />
+                    </a>
                     <Link
-                        to="/survey"
+                        to="/download"
                         className="bg-brand-600 hover:bg-brand-700 hidden h-10 items-center rounded-full px-5 text-sm font-medium text-white transition-colors sm:inline-flex"
                     >
-                        Take the survey
+                        Get the app
                     </Link>
                     <button
                         aria-label={open ? 'Close menu' : 'Open menu'}
@@ -69,11 +81,11 @@ export function Navbar() {
                             </NavLink>
                         ))}
                         <Link
-                            to="/survey"
+                            to="/download"
                             onClick={close}
                             className="bg-brand-600 mt-2 rounded-full px-4 py-2.5 text-center text-sm font-medium text-white"
                         >
-                            Take the survey
+                            Get the app
                         </Link>
                     </nav>
                 </div>

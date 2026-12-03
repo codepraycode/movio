@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Link2 } from 'lucide-react'
 import { Logo } from '@/components/Logo'
+import { GithubIcon } from '@/components/GithubIcon'
+import { AUTHOR_SITE, REPO_URL } from '@/lib/contact'
 import { useToast } from '@/components/ui/toast'
 
 const explore = [
@@ -63,17 +65,17 @@ export function Footer() {
                     </nav>
 
                     <div>
-                        <h2 className="mb-3 font-medium text-white">Help shape MovIO</h2>
+                        <h2 className="mb-3 font-medium text-white">Get MovIO</h2>
                         <p className="max-w-sm leading-relaxed">
-                            You don&rsquo;t have to be on campus. Your three minutes become real
-                            evidence in the research behind MovIO.
+                            The live map works in any browser, and the app is free for Android. Know
+                            a course mate who waits at the stop? Send them the link.
                         </p>
                         <div className="mt-4 flex flex-wrap gap-2">
                             <Link
-                                to="/survey"
+                                to="/download"
                                 className="text-deep hover:bg-brand-100 inline-flex h-10 items-center rounded-full bg-white px-5 font-medium transition-colors"
                             >
-                                Take the survey
+                                Get the app
                             </Link>
                             <button
                                 onClick={copyLink}
@@ -92,10 +94,10 @@ export function Footer() {
 
                 <div className="flex flex-col gap-3 border-t border-white/15 py-6 text-xs sm:flex-row sm:items-center sm:justify-between">
                     <p>
-                        © {year} MovIO · A Software Engineering final year project · Designed and
+                        © {year} MovIO · Started as a final-year project at FUTA · Designed and
                         built by{' '}
                         <a
-                            href="https://github.com/codepraycode"
+                            href={AUTHOR_SITE}
                             target="_blank"
                             rel="noreferrer"
                             className="text-white underline underline-offset-4"
@@ -103,13 +105,25 @@ export function Footer() {
                             codepraycode
                         </a>
                     </p>
-                    <nav aria-label="Legal" className="flex flex-wrap gap-4">
-                        {legal.map((l) => (
-                            <Link key={l.to} to={l.to} className="hover:text-white">
-                                {l.label}
-                            </Link>
-                        ))}
-                    </nav>
+                    <div className="flex flex-wrap items-center gap-4">
+                        <nav aria-label="Legal" className="flex flex-wrap gap-4">
+                            {legal.map((l) => (
+                                <Link key={l.to} to={l.to} className="hover:text-white">
+                                    {l.label}
+                                </Link>
+                            ))}
+                        </nav>
+                        <a
+                            href={REPO_URL}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label="MovIO on GitHub"
+                            title="MovIO on GitHub"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10 hover:text-white"
+                        >
+                            <GithubIcon className="h-4 w-4" />
+                        </a>
+                    </div>
                 </div>
             </div>
         </footer>

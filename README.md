@@ -174,7 +174,7 @@ The project follows one rule throughout: **only claim what has been run and obse
 
 ## Partnering and contributions
 
-MovIO is looking for a **pilot partner** (FUTA transport stakeholders, shuttle operators) and **sponsors** to move from proof of concept to pilot. If that's you, open a [GitHub issue](https://github.com/codepraycode/movio/issues) or contact [@codepraycode](https://github.com/codepraycode).
+MovIO is looking for a **pilot partner** (FUTA transport stakeholders, shuttle operators) and **sponsors** to move from proof of concept to pilot. If that's you, email **preciousbusiness10@gmail.com** or open a [GitHub issue](https://github.com/codepraycode/movio/issues). Built by [codepraycode](https://codepraycode.vercel.app/).
 
 Bug reports and suggestions are welcome as issues. Code contributions aren't being accepted right now; see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, follow [SECURITY.md](SECURITY.md).
 

@@ -9,7 +9,7 @@ The public face of **MovIO**, smart campus transport for the Federal University 
 | `/download` | Android app download (the latest GitHub Release) with install steps; shows "coming soon" until a release exists |
 | `/topup` | Transit Credit top-up with Paystack, by username, matric number or email; no login needed |
 | `/complaint`, `/delete-account` | Guest complaints and account-deletion requests |
-| `/survey` | The needs-assessment survey (104 responses, June 2026) and waitlist |
+| `/survey` | Closed: thanks respondents and shows the key results (104 responses, June 2026). Old links still land here |
 | `/privacy`, `/terms` | Legal pages |
 
 The live map, top-up and complaints use the [MovIO backend](../backend/README.md). The survey and waitlist write directly to Supabase, gated by row-level security.
@@ -158,41 +158,9 @@ Full descriptions of each are in [`.env.example`](.env.example).
 
 ---
 
-## The survey
+## The survey (closed)
 
-18 questions across 3 sections, defined declaratively in
-[`src/lib/survey.ts`](src/lib/survey.ts) so the questions, types, and database
-columns stay in one place. It plays as a **conversation**, not a form:
-
-- **One question per frame** — questions advance one at a time with direction-aware
-  slide animations, a per-section **"Question _x_ of N"** progress bar, and
-  `Enter`-to-continue.
-- **A talking host** — a founder avatar + speech bubble (`SurveyHost`) narrates
-  each section, and the survey **whispers back** to telling answers inline (e.g.
-  *"Over 30 minutes?! That's a whole lecture intro lost."*).
-- **Three transport modes** — captures which modes the student uses (shuttle /
-  Keke / cab), their primary mode, and a compact **per-mode 1–5 rating grid**
-  (`ModeRatingGrid`) so the data is comparable across all three.
-- **Conditional exit** — selecting *"Never — I walk or use my own vehicle"* on the
-  gate question ends the survey early with a polite exit screen + waitlist form.
-- **Max-3 feature select** + **per-question required validation** before advancing.
-- **Contact step + waitlist opt-in** — an optional name/email step at the end with
-  a default-on waitlist opt-in. The survey row itself stays **anonymous**; the
-  email only ever feeds the `waitlist` table.
-- **Thank-you screen** with a confetti burst, a copy-the-link share button, and a
-  waitlist confirmation.
-
-All responses insert into the `survey_responses` table in a single call; export
-them as CSV from the Supabase Table Editor for your report.
-
-> **Heads-up:** the schema changed for the three-mode update — re-run
-> [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL editor. It
-> renames `shuttle_frequency → transport_frequency` (guarded) and adds
-> `transport_modes`, `primary_mode`, and the `shuttle_rating` / `keke_rating` /
-> `cab_rating` columns. Existing rows are preserved.
-
-See [`docs/SUPABASE.md`](docs/SUPABASE.md) for the schema and how the data maps
-back into the report.
+The 18-question needs-assessment survey ran in June 2026 (104 responses) and is now closed. `/survey` shows a thank-you page with the key results; the questionnaire and its components were removed from the site (they remain in git history). The data stays in Supabase (`survey_responses`, `waitlist`) and is still exported from `/admin` (`src/lib/survey.ts` holds the question definitions the export uses). Schema and how the data maps into the report: [`docs/SUPABASE.md`](docs/SUPABASE.md).
 
 ---
 
