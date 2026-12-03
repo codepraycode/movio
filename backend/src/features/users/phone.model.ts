@@ -70,3 +70,20 @@ export async function unlinkPhone(userId: string): Promise<boolean> {
     );
     return (result.rowCount ?? 0) > 0;
 }
+
+export interface ActiveCredentialRow {
+    credential_type: 'mifare_card' | 'hce_phone';
+    nfc_uid: string;
+    registered_at: Date;
+}
+
+/** The account's working card and phone (at most one of each, by the database's indexes). */
+export async function findActiveCredentials(userId: string): Promise<ActiveCredentialRow[]> {
+    const result = await query<ActiveCredentialRow>(
+        `SELECT credential_type, nfc_uid, registered_at
+         FROM nfc_credentials
+         WHERE user_id = $1 AND is_active`,
+        [userId]
+    );
+    return result.rows;
+}

@@ -34,6 +34,7 @@ The backend serves a REST API under **`/api/v1`** and live events over **Socket.
 | POST | `/auth/login` | public | `{ email, password }` → JWT |
 | GET | `/users/me` | user | Your profile |
 | PATCH | `/users/me` | user | Set `full_name`, `matric_no`, `phone` (all optional; `""` clears) |
+| GET | `/users/me/credentials` | user | Everything that boards on your account: `{card: {uid_hint, linked_at} \| null, phone: {linked, linked_at, token_hint}}`. The card UID is cut to its last 4 characters and the phone token to its 8-character hint; neither is ever returned whole |
 | POST / DELETE | `/users/me/push-token` | user | Body `{token}`: this phone's Firebase Cloud Messaging token. POST after sign-in (a token held by another account moves to this one), DELETE on sign-out. Tap results are pushed to every token of the account |
 | GET / POST / DELETE | `/users/me/phone` | user | The phone that taps to board (Android HCE): status `{linked, linked_at, token_hint}`; link (returns the `token` once, replaces an older phone); unlink (404 if none). How it works: [TAPPING.md](TAPPING.md#linking-a-phone) |
 

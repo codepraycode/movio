@@ -52,3 +52,24 @@ export async function unlinkPhone(userId: string): Promise<PhoneStatus> {
     }
     return statusOf(undefined);
 }
+
+/**
+ * Everything that boards on this account, for the app's "Ways to board" screen.
+ * Neither identifier is returned whole: a card shows its last 4 characters (enough
+ * for the student to tell cards apart), a phone its usual 8-character hint (the app
+ * compares it with the token it holds to say "this phone").
+ */
+export interface MyCredentials {
+    card: { uid_hint: string; linked_at: Date } | null;
+    phone: PhoneStatus;
+}
+
+export async function getMyCredentials(userId: string): Promise<MyCredentials> {
+    const rows = await phoneModel.findActiveCredentials(userId);
+    const card = rows.find((r) => r.credential_type === 'mifare_card');
+    const phone = rows.find((r) => r.credential_type === 'hce_phone');
+    return {
+        card: card ? { uid_hint: card.nfc_uid.slice(-4), linked_at: card.registered_at } : null,
+        phone: statusOf(phone && { ...phone, credential_id: '' }),
+    };
+}

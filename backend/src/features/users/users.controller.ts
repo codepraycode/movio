@@ -68,6 +68,15 @@ export async function changeRole(req: Request, res: Response, next: NextFunction
     }
 }
 
+/** GET /api/v1/users/me/credentials - my card and phone (both masked), for "Ways to board". */
+export async function getMyCredentials(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+        sendSuccess(res, await phoneService.getMyCredentials(req.user!.user_id), 'Credentials');
+    } catch (err) {
+        next(err);
+    }
+}
+
 /** GET /api/v1/users/me/phone - is a phone linked to my account? */
 export async function getMyPhone(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {

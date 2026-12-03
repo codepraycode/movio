@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
     changeRole,
     getMe,
+    getMyCredentials,
     getMyPhone,
     linkMyPhone,
     listUsers,
@@ -19,6 +20,8 @@ import { PushTokenDto } from '../push/push.types';
 const router = Router();
 router.get('/me', requireAuth, getMe);
 router.patch('/me', requireAuth, validateDto(UpdateProfileDto), updateMe);
+// Everything that boards on my account (card + phone, masked).
+router.get('/me/credentials', requireAuth, getMyCredentials);
 // The phone that taps to board (Android HCE); see phone.service.ts.
 router.get('/me/phone', requireAuth, getMyPhone);
 router.post('/me/phone', requireAuth, linkMyPhone);
