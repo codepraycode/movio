@@ -52,6 +52,11 @@ export function UnitTable({
                                             {d.sim_number}
                                         </span>
                                     )}
+                                    {d.ready && (
+                                        <span className="mt-1 block">
+                                            <StatusChip tone="positive">Ready for trips</StatusChip>
+                                        </span>
+                                    )}
                                 </td>
                                 <td className="whitespace-nowrap">
                                     {vehicle ? (
@@ -67,17 +72,17 @@ export function UnitTable({
                                             <VehicleNote vehicle={vehicle} />
                                         </button>
                                     ) : (
-                                        <StatusChip tone="warning">Not on a vehicle</StatusChip>
+                                        <StatusChip tone="warning">Needs a vehicle</StatusChip>
                                     )}
                                 </td>
                                 <td>
-                                    {!vehicle ? (
+                                    {!vehicle || !vehicle.is_active ? (
                                         <Dash />
                                     ) : vehicle.assigned_driver_id ? (
                                         vehicle.driver_name
                                     ) : (
                                         <StatusChip tone="warning" icon={AlertTriangle}>
-                                            No driver: trips can’t start
+                                            Needs a driver
                                         </StatusChip>
                                     )}
                                 </td>

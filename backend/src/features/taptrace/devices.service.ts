@@ -4,7 +4,14 @@ import { BadRequestError, ConflictError, NotFoundError } from '../../shared/erro
 import { logger } from '../../shared/utils/logger';
 import { HARDWARE_FIELDS, ID_PATTERN } from './devices.types';
 import type { DevicePatch } from './devices.model';
-import type { DeviceWithVehicle, HardwareIds, HardwareReport } from './devices.types';
+import type {
+    DeviceView,
+    DeviceWithVehicle,
+    FleetUnit,
+    HardwareIds,
+    HardwareReport,
+} from './devices.types';
+import { readinessOf } from './readiness';
 
 /** Turns database constraint errors into messages an admin can act on. */
 function toAppError(err: unknown): unknown {
@@ -32,14 +39,31 @@ async function getDevice(deviceId: string): Promise<DeviceWithVehicle> {
     return device;
 }
 
-export async function listDevices(): Promise<DeviceWithVehicle[]> {
-    return devicesModel.listDevices();
+/** Adds `ready` and `missing`, worked out from the row as it is now. */
+export function withReadiness(device: DeviceWithVehicle): DeviceView {
+    return {
+        ...device,
+        ...readinessOf({
+            status: device.status,
+            hasVehicle: device.vehicle_id !== null,
+            vehicleActive: device.vehicle_active === true,
+            hasDriver: device.has_driver,
+        }),
+    };
+}
+
+export async function listFleet(): Promise<FleetUnit[]> {
+    return devicesModel.listFleetUnits();
+}
+
+export async function listDevices(): Promise<DeviceView[]> {
+    return (await devicesModel.listDevices()).map(withReadiness);
 }
 
 export async function registerDevice(
     deviceId: string,
     patch: DevicePatch
-): Promise<DeviceWithVehicle> {
+): Promise<DeviceView> {
     await getDevice(deviceId);
     let registered: boolean;
     try {
@@ -50,13 +74,13 @@ export async function registerDevice(
     if (!registered) {
         throw new ConflictError('This unit is already registered');
     }
-    return getDevice(deviceId);
+    return withReadiness(await getDevice(deviceId));
 }
 
 export async function updateDevice(
     deviceId: string,
     patch: DevicePatch
-): Promise<DeviceWithVehicle> {
+): Promise<DeviceView> {
     await getDevice(deviceId);
     let updated: boolean;
     try {
@@ -67,25 +91,25 @@ export async function updateDevice(
     if (!updated) {
         throw new ConflictError('Register this unit before editing it');
     }
-    return getDevice(deviceId);
+    return withReadiness(await getDevice(deviceId));
 }
 
-export async function removeDevice(deviceId: string): Promise<DeviceWithVehicle> {
+export async function removeDevice(deviceId: string): Promise<DeviceView> {
     await getDevice(deviceId);
     const removed = await devicesModel.removeDevice(deviceId);
     if (!removed) {
         throw new ConflictError('This unit has already been removed');
     }
-    return getDevice(deviceId);
+    return withReadiness(await getDevice(deviceId));
 }
 
-export async function acceptHardware(deviceId: string): Promise<DeviceWithVehicle> {
+export async function acceptHardware(deviceId: string): Promise<DeviceView> {
     await getDevice(deviceId);
     const accepted = await devicesModel.acceptPendingHardware(deviceId);
     if (!accepted) {
         throw new ConflictError('This unit has no hardware change waiting to be accepted');
     }
-    return getDevice(deviceId);
+    return withReadiness(await getDevice(deviceId));
 }
 
 /**

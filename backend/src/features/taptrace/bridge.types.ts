@@ -1,5 +1,6 @@
 import { DEVICE_CODE_PATTERN, type ConfigSource, type HardwareReport } from './devices.types';
 import type { DeviceStatus } from '../../types';
+import { readinessOf } from './readiness';
 
 // What arrives from a reader is untrusted input: everything is checked here before it
 // gets near the database. No database or network code, so it is easy to test.
@@ -85,8 +86,8 @@ export function parseRecord(text: string): ReaderRecord | null {
  * What a unit is told on  movio/taptrace/<code>/config  (retained, so it arrives on every
  * connect). Under 200 bytes: the plate is at most 20 characters.
  *   status  waiting | registered | removed ("waiting" is what the dashboard calls pending)
- *   ready   registered AND on an active vehicle AND that vehicle has a driver.
- *           Computed here every time, never stored.
+ *   ready   registered AND on an active vehicle AND that vehicle has a driver
+ *           (readiness.ts, the rule the dashboard and the trip gate use too).
  *   vehicle the plate, or null
  *   loc_s   seconds between location records
  */
@@ -110,8 +111,12 @@ export function buildConfig(source: ConfigSource): UnitConfig {
     return {
         v: 1,
         status: CONFIG_STATUS[source.status],
-        ready:
-            source.status === 'registered' && source.vehicle_active === true && source.has_driver,
+        ready: readinessOf({
+            status: source.status,
+            hasVehicle: source.plate_number !== null,
+            vehicleActive: source.vehicle_active === true,
+            hasDriver: source.has_driver,
+        }).ready,
         vehicle: source.plate_number,
         loc_s: LOCATION_INTERVAL_S,
     };

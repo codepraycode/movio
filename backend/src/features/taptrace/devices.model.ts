@@ -1,8 +1,9 @@
 import { query } from '../../config/db';
-import type { ConfigSource, DeviceWithVehicle, HardwareIds } from './devices.types';
+import type { ConfigSource, DeviceWithVehicle, FleetUnit, HardwareIds } from './devices.types';
 
 const SELECT_DEVICE = `
-    SELECT d.*, v.plate_number
+    SELECT d.*, v.plate_number, v.is_active AS vehicle_active,
+           (v.assigned_driver_id IS NOT NULL) AS has_driver
     FROM taptrace_devices d
     LEFT JOIN vehicles v ON v.vehicle_id = d.vehicle_id
 `;
@@ -164,4 +165,44 @@ export async function findRegisteredDeviceCodeByVehicle(
         [vehicleId]
     );
     return result.rows[0]?.device_code;
+}
+
+/**
+ * Units the Control Room lists: registered, on an ACTIVE vehicle with a driver
+ * (= ready), plus the same units while their vehicle is on a trip. A unit that
+ * still needs a vehicle or a driver is not here: Fleet shows what it lacks.
+ * The trip is the vehicle's active trip, whoever started it (reader or `yarn trips`).
+ */
+export async function listFleetUnits(): Promise<FleetUnit[]> {
+    const result = await query<FleetUnit>(
+        `SELECT
+             d.device_id, d.device_code, d.last_seen,
+             CASE WHEN t.trip_id IS NULL THEN 'ready' ELSE 'on_trip' END AS state,
+             json_build_object(
+                 'vehicle_id', v.vehicle_id, 'plate_number', v.plate_number,
+                 'vehicle_type', v.vehicle_type
+             ) AS vehicle,
+             json_build_object(
+                 'user_id', u.user_id, 'name', COALESCE(u.full_name, u.username)
+             ) AS driver,
+             t.trip_id,
+             CASE WHEN lu.recorded_at IS NULL THEN NULL ELSE json_build_object(
+                 'latitude', lu.latitude, 'longitude', lu.longitude,
+                 'recorded_at', lu.recorded_at
+             ) END AS last_position
+         FROM taptrace_devices d
+         JOIN vehicles v ON v.vehicle_id = d.vehicle_id AND v.is_active
+         JOIN users u ON u.user_id = v.assigned_driver_id
+         LEFT JOIN trips t ON t.vehicle_id = v.vehicle_id AND t.status = 'active'
+         LEFT JOIN LATERAL (
+             SELECT latitude, longitude, recorded_at
+             FROM location_updates
+             WHERE trip_id = t.trip_id
+             ORDER BY recorded_at DESC
+             LIMIT 1
+         ) lu ON true
+         WHERE d.status = 'registered'
+         ORDER BY d.device_code`
+    );
+    return result.rows;
 }

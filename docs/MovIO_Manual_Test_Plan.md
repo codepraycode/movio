@@ -565,3 +565,26 @@ Local means: the built backend on a throwaway Postgres, an in-process `aedes` MQ
 | TIME-08 | Bad reader clock | `TRIP_START` with `ts` 3 days old; `TRIP_END` with `ts` 1 h ahead | Both use server time (a warning is logged) | Local, 2 Dec | Pass (local) |
 | TIME-09 | Trip started at T-100 | `TRIP_END` with `ts` T-200 | `end_time` is raised to the start time, never earlier | Local, 2 Dec | Pass (local) |
 | TIME-10 | Real reader, firmware 12, coverage lost for 5 minutes mid-trip | Tap three cards, reconnect | All three taps arrive with their real times, on the right trip (plan T6) | | |
+
+## 31. TapTrace-first fleet and ready units (2 Dec 2026, plan step B8)
+
+Local means: the built backend on a throwaway Postgres, an in-process `aedes` MQTT broker, a throwaway script playing the reader and the admin over REST, and (FLEET-12 to FLEET-14) the dashboard dev server in headless Chromium against that backend. "Ready" = unit registered + on an **active** vehicle + that vehicle has a driver (`backend/src/features/taptrace/readiness.ts`).
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| FLEET-01 | Rule | Unit waiting / removed / registered with no vehicle / inactive vehicle / vehicle with no driver / all present | Not ready, `missing` empty / same / `["vehicle"]` / `["vehicle"]` / `["driver"]` / ready, `missing` empty | Local, 2 Dec | Pass (local) |
+| FLEET-02 | Unit waiting | `GET /admin/devices`; `GET /admin/fleet` without a token and with the admin's | `ready:false`, `missing:[]`; fleet is 401 without a token; the waiting unit is not in the fleet | Local, 2 Dec | Pass (local) |
+| FLEET-03 | Registered, no vehicle | Admin registers it; it sends `TRIP_START` | `missing:["vehicle"]`; `config` has `ready:false`; no trip; log "needs a vehicle"; not in fleet | Local, 2 Dec | Pass (local) |
+| FLEET-04 | FLEET-03, then put on a vehicle without a driver | `TRIP_START` | `missing:["driver"]`; `config` has the plate and `ready:false`; no trip; log "needs a driver"; not in fleet | Local, 2 Dec | Pass (local) |
+| FLEET-05 | FLEET-04, assign the driver | Read the unit, the fleet and `config` | `ready:true`, `missing:[]`; `config` republished with `ready:true` (no unit message needed); fleet lists it as `ready` with unit code, plate, driver name, no trip, no position | Local, 2 Dec | Pass (local) |
+| FLEET-06 | Ready unit | `TRIP_START`, then a `LOCATION` | Trip active; fleet shows `on_trip` with the trip id and the position | Local, 2 Dec | Pass (local) |
+| FLEET-07 | FLEET-06 | `TRIP_END` | Back to `ready`, no trip id | Local, 2 Dec | Pass (local) |
+| FLEET-08 | Ready unit | A trip started outside the reader (`yarn trips start` equivalent, a row in `trips`) | Fleet shows `on_trip` with that trip's id | Local, 2 Dec | Pass (local) |
+| FLEET-09 | Ready unit | Admin deactivates its vehicle | `missing:["vehicle"]`; `config` `ready:false`; not in fleet; `TRIP_START` ignored. Reactivating makes it ready again | Local, 2 Dec | Pass (local) |
+| FLEET-10 | Ready unit | Admin removes it | `removed`, not ready, `missing:[]`, not in fleet | Local, 2 Dec | Pass (local) |
+| FLEET-11 | B1, B2, B3 | Re-run their scripts against the new build | All pass | Local, 2 Dec: B1 (no-key dev mode only), B2, B3 | Pass (local) |
+| FLEET-12 | Fleet page, 4 units (ready, ready on a trip, vehicle without driver, no vehicle) + 1 waiting | Open Fleet | Ready units show "Ready for trips"; the third "Needs a driver"; the fourth "Needs a vehicle"; the waiting one is in the waiting list | Local, 2 Dec (text read in headless Chromium) | Pass (local) |
+| FLEET-13 | Same data | Control Room → Vehicles tab | Two entries: the ready unit and the one on a trip (code, plate · type, driver, On trip / Ready, position age); filters All / On trip / Ready; the other units are absent; all four tabs fit in the panel | Local, 2 Dec (screenshot) | Pass (local) |
+| FLEET-14 | FLEET-13 | Click the "On trip" entry | Opens that trip in the Trips tab | | |
+| FLEET-15 | Dashboard open on Vehicles, real reader | Start a trip with the reader's button, then end it | The unit moves Ready → On trip → Ready within one refresh (10 s), faster when the socket event arrives | | |
+| FLEET-16 | Deployed | Open Control Room on a phone-width screen | Tabs and the list are usable | | |

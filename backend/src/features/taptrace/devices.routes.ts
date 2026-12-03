@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
     listDevices,
+    listFleet,
     registerDevice,
     updateDevice,
     removeDevice,
@@ -30,3 +31,7 @@ adminDevicesRouter.patch(
 );
 adminDevicesRouter.delete('/:id', requireAuth, requireAdmin, removeDevice);
 adminDevicesRouter.post('/:id/accept-hardware', requireAuth, requireAdmin, acceptHardware);
+
+// Mounted at /api/v1/admin/fleet: units that are on a trip or ready (B8).
+export const adminFleetRouter = Router();
+adminFleetRouter.get('/', requireAuth, requireAdmin, listFleet);

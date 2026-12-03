@@ -22,7 +22,8 @@ import {
     findRegisteredDeviceCodeByVehicle,
     touchLastSeen,
 } from './devices.model';
-import { recordStatus } from './devices.service';
+import { recordStatus, withReadiness } from './devices.service';
+import { describeMissing } from './readiness';
 import { noteBridgeMessage, setBridgeState } from './bridge-status';
 import { getRepeatTapMs } from '../settings/settings.service';
 import {
@@ -225,10 +226,12 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
     switch (record.event) {
         case 'TRIP_START': {
             if (await findActiveTripByVehicle(device.vehicle_id)) return; // already running (e.g. a repeated record)
+            // Trips need a READY unit: registered, on an active vehicle with a driver.
+            const { ready, missing } = withReadiness(device);
             const vehicle = await findVehicleWithDriverById(device.vehicle_id);
-            if (!vehicle?.assigned_driver_id) {
+            if (!ready || !vehicle?.assigned_driver_id) {
                 logger.warn(
-                    `TapTrace ${deviceCode}: vehicle has no assigned driver (Dashboard > Fleet) - trip not started`
+                    `TapTrace ${deviceCode}: needs ${describeMissing(missing)} (Dashboard > Fleet) - trip not started`
                 );
                 return;
             }

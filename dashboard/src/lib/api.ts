@@ -210,6 +210,26 @@ export interface TapTraceDevice {
     // 'pending' = reached the system, waiting for an admin
     status: 'pending' | 'registered' | 'removed'
     first_seen_at: string
+    // Worked out by the backend (readiness.ts): a registered unit on an active
+    // vehicle that has a driver is ready for trips; `missing` says what it lacks.
+    ready: boolean
+    missing: ('vehicle' | 'driver')[]
+}
+
+// One unit in the Control Room's "Vehicles" list: on a trip, or ready for one.
+export interface FleetUnit {
+    device_id: string
+    device_code: string
+    state: 'on_trip' | 'ready'
+    last_seen: string | null
+    vehicle: { vehicle_id: string; plate_number: string; vehicle_type: VehicleType }
+    driver: { user_id: string; name: string }
+    trip_id: string | null
+    last_position: { latitude: number; longitude: number; recorded_at: string } | null
+}
+
+export function getFleet(): Promise<FleetUnit[]> {
+    return apiGet<FleetUnit[]>('/admin/fleet')
 }
 
 export function getDevices(): Promise<TapTraceDevice[]> {

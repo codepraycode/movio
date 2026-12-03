@@ -17,6 +17,19 @@ export async function listDevices(_req: Request, res: Response, next: NextFuncti
     }
 }
 
+/**
+ * GET /api/v1/admin/fleet
+ * Admin JWT required. The Control Room's "Vehicles" list: TapTrace units that are
+ * on a trip or ready for one.
+ */
+export async function listFleet(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+        sendSuccess(res, await devicesService.listFleet(), 'Fleet retrieved');
+    } catch (err) {
+        next(err);
+    }
+}
+
 /** The form's fields, tidied: "" from an emptied box means "no number". */
 function toPatch({ vehicle_id, sim_number }: DeviceDetailsDto) {
     return {

@@ -5,6 +5,7 @@ import { Maximize, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import type { LatLngTuple } from 'leaflet'
 import {
     getComplaints,
+    getFleet,
     getRoutes,
     getTripDetail,
     getTrips,
@@ -12,6 +13,7 @@ import {
     type TripDetail as Trip,
 } from '../lib/api'
 import { ControlMap } from '../components/map/ControlMap'
+import { FleetList } from '../components/control/FleetList'
 import { ComplaintList } from '../components/control/ComplaintList'
 import { RouteDetail } from '../components/control/RouteDetail'
 import { RouteEditor } from '../components/control/RouteEditor'
@@ -29,7 +31,7 @@ import { useResource } from '../hooks/useResource'
 import { positionOf, useRouteDraft } from '../hooks/useRouteDraft'
 import { useSnackbar } from '../hooks/useSnackbar'
 
-type View = 'trips' | 'routes' | 'complaints'
+type View = 'vehicles' | 'trips' | 'routes' | 'complaints'
 
 const LIST_REFRESH_MS = 10_000
 const COMPLAINTS_REFRESH_MS = 30_000
@@ -53,7 +55,8 @@ export default function ControlRoom() {
     // What is open in the panel lives in the address, so it can be linked to.
     const [params, setParams] = useSearchParams()
     const raw = params.get('view')
-    const view: View = raw === 'routes' || raw === 'complaints' ? raw : 'trips'
+    const view: View =
+        raw === 'vehicles' || raw === 'routes' || raw === 'complaints' ? raw : 'trips'
     const tripId = view === 'trips' ? params.get('trip') : null
     const routeId = view === 'routes' ? params.get('route') : null
 
@@ -69,6 +72,7 @@ export default function ControlRoom() {
     }
     const openTrip = (id: string) => open('trips', { trip: id })
 
+    const units = useResource(getFleet, 'Could not load vehicles.')
     const trips = useResource(getTrips, 'Could not load trips.')
     const routes = useResource(getRoutes, 'Could not load routes.')
     const complaints = useResource(loadComplaints, 'Could not load complaints.')
@@ -76,12 +80,14 @@ export default function ControlRoom() {
         useCallback(() => (tripId ? getTripDetail(tripId) : Promise.resolve(null)), [tripId]),
         'Could not load that trip.'
     )
+    useAutoRefresh(units.refresh, LIST_REFRESH_MS)
     useAutoRefresh(trips.refresh, LIST_REFRESH_MS)
     useAutoRefresh(complaints.refresh, COMPLAINTS_REFRESH_MS)
     useAutoRefresh(detail.refresh, detail.data?.status === 'active' ? LIST_REFRESH_MS : null)
 
     // The live feed knows about a new or ended trip before the next poll does.
     const refreshTrips = trips.refresh
+    const refreshUnits = units.refresh
     const ongoingIds = live
         .map((t) => t.trip_id)
         .sort()
@@ -91,7 +97,8 @@ export default function ControlRoom() {
         if (seen.current === ongoingIds) return
         seen.current = ongoingIds
         refreshTrips()
-    }, [ongoingIds, refreshTrips])
+        refreshUnits() // a unit goes On trip / Ready with its trip
+    }, [ongoingIds, refreshTrips, refreshUnits])
 
     const trip = tripId ? detail.data : null
     const route = routes.data?.find((r) => r.route_id === routeId)
@@ -125,7 +132,7 @@ export default function ControlRoom() {
     }, [draft, trip, route])
 
     const openComplaints = complaints.data?.filter((c) => c.status === 'open').length
-    const error = fleet.error ?? trips.error ?? routes.error ?? complaints.error
+    const error = fleet.error ?? units.error ?? trips.error ?? routes.error ?? complaints.error
 
     return (
         <div className="flex min-h-full flex-col lg:h-full lg:flex-row">
@@ -191,18 +198,20 @@ export default function ControlRoom() {
 
             <section
                 id="control-panel"
-                aria-label="Trips, routes and complaints"
-                className={`bg-surface-lowest border-outline-variant min-h-0 flex-col border-t lg:w-[26rem] lg:shrink-0 lg:border-t-0 lg:border-l ${
+                aria-label="Vehicles, trips, routes and complaints"
+                className={`bg-surface-lowest border-outline-variant min-h-0 flex-col border-t lg:w-[28rem] lg:shrink-0 lg:border-t-0 lg:border-l ${
                     panelOpen ? 'flex' : 'flex lg:hidden'
                 }`}
             >
                 <div className="border-outline-variant flex shrink-0 items-center border-b pr-2">
                     <Tabs
                         label="Control Room lists"
-                        className="min-w-0 flex-1 border-b-0 px-2"
+                        compact
+                        className="min-w-0 flex-1 border-b-0 px-1"
                         value={view}
                         onChange={(next) => open(next)}
                         tabs={[
+                            { value: 'vehicles', label: 'Vehicles', count: units.data?.length },
                             { value: 'trips', label: 'Trips', count: fleet.trips?.length },
                             { value: 'routes', label: 'Routes' },
                             { value: 'complaints', label: 'Complaints', count: openComplaints },
@@ -253,6 +262,13 @@ export default function ControlRoom() {
                                 ])
                             }}
                             onShowRoute={(id) => open('routes', { route: id })}
+                        />
+                    ) : view === 'vehicles' ? (
+                        <FleetList
+                            units={units.data}
+                            live={live}
+                            now={now}
+                            onSelectTrip={openTrip}
                         />
                     ) : view === 'trips' ? (
                         <TripList trips={trips.data} live={live} now={now} onSelect={openTrip} />
