@@ -13,7 +13,7 @@ NFC tap-to-board, live GPS shuttle tracking and a prepaid transit wallet, built 
 ![Status: proof of concept](https://img.shields.io/badge/status-proof%20of%20concept-0F7A52)
 ![License: all rights reserved](https://img.shields.io/badge/license-all%20rights%20reserved-lightgrey)
 
-[Website](https://movioapp.vercel.app) · [Live map](https://movioapp.vercel.app/live) · [Get the Android app](https://movioapp.vercel.app/download) · [Architecture](docs/ARCHITECTURE.md) · [TapTrace hardware](docs/HARDWARE.md) · [API](docs/API.md) · [Docs](docs/README.md)
+[Website](https://movioapp.vercel.app) · [About the project](https://movioapp.vercel.app/about) · [Live map](https://movioapp.vercel.app/live) · [Get the Android app](https://movioapp.vercel.app/download) · [Architecture](docs/ARCHITECTURE.md) · [TapTrace hardware](docs/HARDWARE.md) · [API](docs/API.md) · [Docs](docs/README.md)
 
 </div>
 
@@ -174,15 +174,20 @@ The project follows one rule throughout: **only claim what has been run and obse
 
 ## Partnering and contributions
 
-MovIO is looking for a **pilot partner** (FUTA transport stakeholders, shuttle operators) and **sponsors** to move from proof of concept to pilot. If that's you, email **preciousbusiness10@gmail.com** or open a [GitHub issue](https://github.com/codepraycode/movio/issues). Built by [codepraycode](https://codepraycode.vercel.app/).
+MovIO is looking for a **pilot partner** (FUTA transport stakeholders, shuttle operators) and **sponsors** to move from proof of concept to pilot. If that's you, email **preciousbusiness10@gmail.com** or open a [GitHub issue](https://github.com/codepraycode/movio/issues). Built by Precious Olamilekan Olusola ([codepraycode](https://codepraycode.vercel.app/)).
 
 Bug reports and suggestions are welcome as issues. Code contributions aren't being accepted right now; see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, follow [SECURITY.md](SECURITY.md).
 
 ## License
 
-Copyright © 2026 codepraycode. **All rights reserved.** The source is published so it can be read and evaluated. It is not open source: copying, modifying, deploying or distributing it needs written permission. See [LICENSE](LICENSE).
+Copyright © 2026 Precious Olamilekan Olusola ([codepraycode](https://codepraycode.vercel.app/)). **All rights reserved.** The source is published so it can be read and evaluated. It is not open source: copying, modifying, deploying or distributing it needs written permission. See [LICENSE](LICENSE).
+
+## Citing MovIO
+
+Use GitHub's **Cite this repository** button (from [`CITATION.cff`](CITATION.cff)), or the citation on the [About page](https://movioapp.vercel.app/about).
 
 ## Acknowledgements
 
+- **Dr. I. T. Jimoh**, who supervised MovIO as a final-year project at FUTA.
 - The FUTA students who answered the survey, the shuttle driver who gave an interview, and the FUTA Student Union Government.
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.

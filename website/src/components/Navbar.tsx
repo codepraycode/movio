@@ -11,6 +11,7 @@ const links = [
     { to: '/live', label: 'Live map' },
     { to: '/topup', label: 'Top up' },
     { to: '/complaint', label: 'Report a problem' },
+    { to: '/about', label: 'About' },
 ]
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>

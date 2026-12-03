@@ -7,3 +7,16 @@ export const PARTNER_CONTACT = `mailto:${PARTNER_EMAIL}?subject=${encodeURICompo
 export const REPO_URL = 'https://github.com/codepraycode/movio'
 /** The engineer's personal site ("Designed and built by"). */
 export const AUTHOR_SITE = 'https://codepraycode.vercel.app/'
+
+/**
+ * How the project credits its author and supervisor (About page, footer,
+ * citation). Keep in step with CITATION.cff at the repository root.
+ */
+export const AUTHOR_NAME = 'Precious Olamilekan Olusola'
+/** As in a reference list ("Surname, Initials"). */
+export const AUTHOR_CITE = 'Olusola, P. O.'
+/** As in BibTeX ("Surname, Given names"). */
+export const AUTHOR_BIBTEX = 'Olusola, Precious Olamilekan'
+export const AUTHOR_HANDLE = 'codepraycode'
+export const SUPERVISOR = 'Dr. I. T. Jimoh'
+export const INSTITUTION = 'Federal University of Technology, Akure'

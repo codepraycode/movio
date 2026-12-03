@@ -5,6 +5,7 @@ import { Admin } from '@/pages/Admin'
 import { LiveMap } from '@/pages/LiveMap'
 import { TopUp } from '@/pages/TopUp'
 import { Download } from '@/pages/Download'
+import { About } from '@/pages/About'
 import { Complaint } from '@/pages/Complaint'
 import { DeleteAccount } from '@/pages/DeleteAccount'
 import { Privacy } from '@/pages/Privacy'
@@ -24,6 +25,7 @@ export default function App() {
                         <Route path="/survey" element={<Survey />} />
                         <Route path="/topup" element={<TopUp />} />
                         <Route path="/download" element={<Download />} />
+                        <Route path="/about" element={<About />} />
                         <Route path="/complaint" element={<Complaint />} />
                         <Route path="/delete-account" element={<DeleteAccount />} />
                         <Route path="/privacy" element={<Privacy />} />

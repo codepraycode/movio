@@ -1,0 +1,34 @@
+# Lets GitHub show "Cite this repository" on the repo page (https://citation-file-format.github.io).
+# Keep the author in step with website/src/lib/contact.ts (AUTHOR_*).
+cff-version: 1.2.0
+message: "If you refer to MovIO in your work, please cite it as below."
+type: software
+title: "MovIO: Mobility Optimization Via Intelligent Operations"
+abstract: >-
+  Smart campus transport for the Federal University of Technology, Akure
+  (FUTA), Nigeria: NFC tap-to-board on a purpose-built ESP32 vehicle reader
+  (TapTrace), live GPS shuttle tracking over MQTT on 2G, a prepaid transit
+  wallet, an operations dashboard and a student app. A final-year Software
+  Engineering project supervised by Dr. I. T. Jimoh.
+authors:
+  - family-names: Olusola
+    given-names: Precious Olamilekan
+    alias: codepraycode
+    affiliation: "Federal University of Technology, Akure"
+    website: "https://codepraycode.vercel.app/"
+contact:
+  - family-names: Olusola
+    given-names: Precious Olamilekan
+    email: preciousbusiness10@gmail.com
+repository-code: "https://github.com/codepraycode/movio"
+url: "https://movioapp.vercel.app/about"
+keywords:
+  - smart mobility
+  - campus transport
+  - NFC
+  - GPS tracking
+  - IoT
+  - ESP32
+  - MQTT
+  - Nigeria
+  - SDG 11

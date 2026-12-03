@@ -6,6 +6,7 @@ The public face of **MovIO**, smart campus transport for the Federal University 
 | --- | --- |
 | `/` | Landing page: the problem, what MovIO does, honest *Live* / *Coming* badges, SDG alignment |
 | `/live` | Public live map of shuttles on a trip (no driver names) |
+| `/about` | About the project: origin, supervisor (Dr. I. T. Jimoh), research method, what was built, measured results, SDGs, how to cite |
 | `/download` | Android app download (the latest GitHub Release) with install steps; shows "coming soon" until a release exists |
 | `/topup` | Transit Credit top-up with Paystack, by username, matric number or email; no login needed |
 | `/complaint`, `/delete-account` | Guest complaints and account-deletion requests |
