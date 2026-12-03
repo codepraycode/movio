@@ -18,5 +18,5 @@ export const AUTHOR_CITE = 'Olusola, P. O.'
 /** As in BibTeX ("Surname, Given names"). */
 export const AUTHOR_BIBTEX = 'Olusola, Precious Olamilekan'
 export const AUTHOR_HANDLE = 'codepraycode'
-export const SUPERVISOR = 'Dr. I. T. Jimoh'
+export const SUPERVISOR = 'Dr. Ibraheem T. Jimoh'
 export const INSTITUTION = 'Federal University of Technology, Akure'

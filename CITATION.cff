@@ -9,7 +9,7 @@ abstract: >-
   (FUTA), Nigeria: NFC tap-to-board on a purpose-built ESP32 vehicle reader
   (TapTrace), live GPS shuttle tracking over MQTT on 2G, a prepaid transit
   wallet, an operations dashboard and a student app. A final-year Software
-  Engineering project supervised by Dr. I. T. Jimoh.
+  Engineering project supervised by Dr. Ibraheem T. Jimoh.
 authors:
   - family-names: Olusola
     given-names: Precious Olamilekan

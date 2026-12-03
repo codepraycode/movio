@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { BookOpen, Check, Copy, ExternalLink, GraduationCap } from 'lucide-react'
 import { PageShell } from '@/components/PageShell'
 import { GithubIcon } from '@/components/GithubIcon'
+import { AcademicCredit } from '@/components/AcademicCredit'
 import { useToast } from '@/components/ui/toast'
 import {
     AUTHOR_BIBTEX,
@@ -134,6 +135,8 @@ export function About() {
             contentClassName="max-w-3xl"
         >
             <div className="space-y-12">
+                <AcademicCredit showLink={false} />
+
                 <section>
                     <h2 className={h2}>The problem</h2>
                     <p className="mt-3 leading-relaxed text-neutral-700">

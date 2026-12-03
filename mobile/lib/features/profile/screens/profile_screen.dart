@@ -268,6 +268,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               label: 'Project',
                               value: 'MovIO · FUTA campus transport',
                             ),
+                            // Credit kept with every installed copy of the app.
+                            const _InfoRow(
+                              icon: Icons.workspace_premium_outlined,
+                              label: 'Supervisor',
+                              value: 'Dr. Ibraheem T. Jimoh',
+                            ),
                           ],
                         ),
                       ),

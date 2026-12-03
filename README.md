@@ -9,6 +9,9 @@
 Smart campus transport for the Federal University of Technology, Akure (FUTA), Nigeria:
 NFC tap-to-board, live GPS shuttle tracking and a prepaid transit wallet, built around a purpose-made vehicle reader called **TapTrace**.
 
+A research project of the Federal University of Technology, Akure<br />
+**Supervised by Dr. Ibraheem T. Jimoh** · Designed and built by Precious Olamilekan Olusola
+
 [![backend-ci](https://github.com/codepraycode/movio/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/codepraycode/movio/actions/workflows/backend-ci.yml)
 ![Status: proof of concept](https://img.shields.io/badge/status-proof%20of%20concept-0F7A52)
 ![License: all rights reserved](https://img.shields.io/badge/license-all%20rights%20reserved-lightgrey)
@@ -188,6 +191,6 @@ Use GitHub's **Cite this repository** button (from [`CITATION.cff`](CITATION.cff
 
 ## Acknowledgements
 
-- **Dr. I. T. Jimoh**, who supervised MovIO as a final-year project at FUTA.
+- **Dr. Ibraheem T. Jimoh**, who supervised MovIO as a final-year project at FUTA.
 - The FUTA students who answered the survey, the shuttle driver who gave an interview, and the FUTA Student Union Government.
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
