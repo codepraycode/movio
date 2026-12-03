@@ -1,4 +1,5 @@
 import { query } from '../../config/db';
+import { env } from '../../config/env.config';
 import type { LocationUpdateRow, ActiveTripRow, PublicActiveTripRow } from './tracking.types';
 
 export async function insertLocationUpdate(
@@ -75,13 +76,17 @@ const PUBLIC_ACTIVE_TRIP_SELECT = `
         ORDER BY recorded_at DESC
         LIMIT 1
     ) lu ON true
-    -- Simulated trips (dashboard simulator) never reach the public website.
-    WHERE t.status = 'active' AND NOT t.is_simulated
+    WHERE t.status = 'active'
 `;
+
+// Simulated trips (dashboard simulator) are shown on the website only while the backend
+// runs with SIMULATOR_ENABLED (local testing). Render never sets it, so the deployed
+// site never shows a simulation as real tracking.
+const PUBLIC_SIMULATED_FILTER = env.SIMULATOR_ENABLED ? '' : 'AND NOT t.is_simulated';
 
 export async function findPublicActiveTrips(): Promise<PublicActiveTripRow[]> {
     const result = await query<PublicActiveTripRow>(
-        `${PUBLIC_ACTIVE_TRIP_SELECT} ORDER BY t.start_time DESC`
+        `${PUBLIC_ACTIVE_TRIP_SELECT} ${PUBLIC_SIMULATED_FILTER} ORDER BY t.start_time DESC`
     );
     return result.rows;
 }

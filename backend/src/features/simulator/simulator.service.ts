@@ -24,8 +24,8 @@ import type { SimulationView, SimulatorState } from './simulator.types';
  * straight between its stops if no line is drawn). It moves a vehicle on the maps
  * only: there are no simulated taps (card taps are tested on the real reader).
  *
- * The trip rows are flagged is_simulated: reports leave them out and the public
- * website map doesn't show them. The timers live in this process, so a restart
+ * The trip rows are flagged is_simulated: reports leave them out; the public
+ * website map shows them only while SIMULATOR_ENABLED is on (see findPublicActiveTrips). The timers live in this process, so a restart
  * stops them; endOrphanedSimulations() closes what they left behind.
  */
 
