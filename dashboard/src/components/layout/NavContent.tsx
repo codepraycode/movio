@@ -29,7 +29,8 @@ export function NavContent() {
                         <NavLink
                             key={to}
                             to={to}
-                            end
+                            // The sub-pages of a module (a unit under Fleet) keep their module lit.
+                            end={to === '/'}
                             className={({ isActive }) =>
                                 cn(
                                     'flex h-11 items-center gap-3 rounded-full px-4 font-medium transition-colors',

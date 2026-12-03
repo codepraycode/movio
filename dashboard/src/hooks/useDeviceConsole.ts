@@ -10,8 +10,12 @@ const POLL_MS = 5000
 // Socket events only mean "look again" (like the card screen): the lines are fetched from
 // the REST API, newer than the last one we hold, so a missed event costs nothing, and a
 // 5 s poll covers a socket that is down.
-export function useDeviceConsole(deviceId: string) {
-    const loadCommands = useCallback(() => getDeviceCommands(deviceId), [deviceId])
+export function useDeviceConsole(deviceId: string, enabled = true) {
+    // A unit that is not registered has no checks to load.
+    const loadCommands = useCallback(
+        () => (enabled ? getDeviceCommands(deviceId) : Promise.resolve([])),
+        [deviceId, enabled]
+    )
     const commands = useResource(loadCommands, 'Could not load the unit’s checks.')
     const [lines, setLines] = useState<DiagLine[]>([])
     const lastId = useRef<number | null>(null)
@@ -35,6 +39,7 @@ export function useDeviceConsole(deviceId: string) {
     }, [refreshCommands, refreshLines])
 
     useEffect(() => {
+        if (!enabled) return
         const first = setTimeout(refresh, 0)
         const timer = setInterval(refresh, POLL_MS)
         const socket = getSocket()
@@ -46,7 +51,7 @@ export function useDeviceConsole(deviceId: string) {
             socket.off('device:diag', refresh)
             socket.off('device:command', refresh)
         }
-    }, [refresh])
+    }, [refresh, enabled])
 
     return { commands: commands.data, error: commands.error, lines, refresh }
 }

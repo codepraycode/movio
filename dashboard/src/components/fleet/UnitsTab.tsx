@@ -1,6 +1,6 @@
-import { Fragment, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { ChevronDown, Cpu } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ChevronRight, Cpu, MapPinOff } from 'lucide-react'
 import type { FleetUnit, TapTraceDevice, Vehicle } from '../../lib/api'
 import { useIsSmUp } from '../../hooks/useMediaQuery'
 import { cn } from '../../lib/cn'
@@ -9,10 +9,12 @@ import { Segmented } from '../ui/Segmented'
 import { EmptyState } from '../ui/States'
 import { StatTile } from '../ui/StatTile'
 import { StatusChip } from '../ui/StatusChip'
+import { SignalBars } from '../unit/SignalBars'
+import { offCampusBy } from '../unit/unit-position'
 import { LastSeen } from './LastSeen'
-import { UnitDetails, type UnitActions } from './UnitDetails'
-import { OnlineChip } from './UnitHealth'
-import { RegistrationChip, TripReadinessChip } from './unit-state'
+import { unitPath } from './unit-path'
+import { formatDbm } from './health-format'
+import { OnlineChip, RegistrationChip, TripReadinessChip } from './unit-state'
 
 type Filter = 'all' | TapTraceDevice['status']
 
@@ -20,28 +22,19 @@ type Filter = 'all' | TapTraceDevice['status']
 const ORDER: Record<TapTraceDevice['status'], number> = { pending: 0, registered: 1, removed: 2 }
 
 // Fleet > TapTrace units: every unit that has ever reached MovIO, whatever its state.
-// A row opens to show everything known about the unit.
+// A row opens the unit's own screen (its live state, cards, checks and details).
 export function UnitsTab({
     devices,
     vehicles,
     fleet,
-    actions,
 }: {
     devices: TapTraceDevice[]
     vehicles: Vehicle[]
     fleet: FleetUnit[]
-    actions: UnitActions
 }) {
-    const [params] = useSearchParams()
     const wide = useIsSmUp()
+    const navigate = useNavigate()
     const [filter, setFilter] = useState<Filter>('all')
-    // Waiting units start open: their details are what the admin checks before setting them up.
-    // So does a unit whose card reading is in the address (a reload resumes it).
-    const [open, setOpen] = useState<Set<string>>(() => {
-        const ids = devices.filter((d) => d.status === 'pending').map((d) => d.device_id)
-        const reading = params.get('unit')
-        return new Set(reading ? [...ids, reading] : ids)
-    })
 
     const count = (status: TapTraceDevice['status']) =>
         devices.filter((d) => d.status === status).length
@@ -52,14 +45,6 @@ export function UnitsTab({
                 ORDER[a.status] - ORDER[b.status] || a.device_code.localeCompare(b.device_code)
         )
     const registered = devices.filter((d) => d.status === 'registered')
-
-    const toggle = (id: string) =>
-        setOpen((prev) => {
-            const next = new Set(prev)
-            if (next.has(id)) next.delete(id)
-            else next.add(id)
-            return next
-        })
 
     return (
         <>
@@ -84,7 +69,7 @@ export function UnitsTab({
                         <h2 className="text-base font-semibold">TapTrace units</h2>
                         <p className="text-on-surface-variant mt-0.5 text-xs leading-relaxed">
                             A unit appears here the first time it reaches MovIO. It works once it is
-                            registered. Open a row for its details.
+                            registered. Open a unit for its live state, cards and checks.
                         </p>
                     </div>
                     <Segmented
@@ -115,15 +100,12 @@ export function UnitsTab({
                         {shown.map((d) => {
                             const vehicle = vehicles.find((v) => v.vehicle_id === d.vehicle_id)
                             const unitFleet = fleet.find((f) => f.device_id === d.device_id)
-                            const isOpen = open.has(d.device_id)
                             return (
                                 <li key={d.device_id}>
-                                    <button
-                                        type="button"
-                                        aria-expanded={isOpen}
-                                        onClick={() => toggle(d.device_id)}
+                                    <Link
+                                        to={unitPath(d)}
                                         className={cn(
-                                            'active:bg-surface-low flex w-full items-start gap-3 px-4 py-3.5 text-left focus-visible:-outline-offset-2',
+                                            'active:bg-surface-low flex w-full items-start gap-3 px-4 py-3.5 focus-visible:-outline-offset-2',
                                             d.status === 'removed' && 'text-on-surface-variant'
                                         )}
                                     >
@@ -137,7 +119,8 @@ export function UnitsTab({
                                             <span className="mt-2 block">
                                                 <StateChips device={d} fleet={unitFleet} />
                                             </span>
-                                            <span className="text-on-surface-variant mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs">
+                                            <span className="text-on-surface-variant mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                                                <SignalCell device={d} />
                                                 <span>
                                                     <VehicleCell vehicle={vehicle} inline />
                                                 </span>
@@ -149,24 +132,11 @@ export function UnitsTab({
                                                 )}
                                             </span>
                                         </span>
-                                        <ChevronDown
-                                            className={cn(
-                                                'text-on-surface-variant mt-1 h-5 w-5 shrink-0 transition-transform',
-                                                isOpen && 'rotate-180'
-                                            )}
+                                        <ChevronRight
+                                            className="text-on-surface-variant mt-1 h-5 w-5 shrink-0"
                                             aria-hidden="true"
                                         />
-                                    </button>
-                                    {isOpen && (
-                                        <div className="px-2 pb-3">
-                                            <UnitDetails
-                                                device={d}
-                                                vehicle={vehicle}
-                                                fleet={unitFleet}
-                                                actions={actions}
-                                            />
-                                        </div>
-                                    )}
+                                    </Link>
                                 </li>
                             )
                         })}
@@ -178,11 +148,12 @@ export function UnitsTab({
                                 <tr>
                                     <th>Unit</th>
                                     <th>State</th>
+                                    <th>Signal</th>
                                     <th>Vehicle</th>
                                     <th>Last active</th>
                                     <th>Firmware</th>
                                     <th>
-                                        <span className="sr-only">Details</span>
+                                        <span className="sr-only">Open</span>
                                     </th>
                                 </tr>
                             </thead>
@@ -192,76 +163,54 @@ export function UnitsTab({
                                         (v) => v.vehicle_id === d.vehicle_id
                                     )
                                     const unitFleet = fleet.find((f) => f.device_id === d.device_id)
-                                    const isOpen = open.has(d.device_id)
                                     return (
-                                        <Fragment key={d.device_id}>
-                                            <tr
-                                                className={cn(
-                                                    'hover:bg-surface-low cursor-pointer',
-                                                    d.status === 'removed' &&
-                                                        'text-on-surface-variant'
-                                                )}
-                                                onClick={() => toggle(d.device_id)}
-                                            >
-                                                <td className="whitespace-nowrap">
-                                                    <span className="font-mono font-medium">
-                                                        {d.device_code}
-                                                    </span>
-                                                    <span className="mt-1 block">
-                                                        <RegistrationChip status={d.status} />
-                                                    </span>
-                                                </td>
-                                                <td>
-                                                    <StateChips device={d} fleet={unitFleet} />
-                                                </td>
-                                                <td className="whitespace-nowrap">
-                                                    <VehicleCell vehicle={vehicle} />
-                                                </td>
-                                                <td className="whitespace-nowrap">
-                                                    <LastSeen at={d.last_seen} />
-                                                </td>
-                                                <td className="whitespace-nowrap">
-                                                    {d.firmware_version ?? (
-                                                        <span className="text-on-surface-variant">
-                                                            —
-                                                        </span>
-                                                    )}
-                                                </td>
-                                                <td className="text-right">
-                                                    <button
-                                                        type="button"
-                                                        aria-expanded={isOpen}
-                                                        aria-label={`${isOpen ? 'Hide' : 'Show'} details of ${d.device_code}`}
-                                                        onClick={(e) => {
-                                                            // The row toggles too; don't do it twice.
-                                                            e.stopPropagation()
-                                                            toggle(d.device_id)
-                                                        }}
-                                                        className="text-on-surface-variant hover:bg-on-surface/8 inline-flex h-8 w-8 items-center justify-center rounded-full"
-                                                    >
-                                                        <ChevronDown
-                                                            className={cn(
-                                                                'h-4 w-4 transition-transform',
-                                                                isOpen && 'rotate-180'
-                                                            )}
-                                                            aria-hidden="true"
-                                                        />
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                            {isOpen && (
-                                                <tr>
-                                                    <td colSpan={6} className="!pt-0">
-                                                        <UnitDetails
-                                                            device={d}
-                                                            vehicle={vehicle}
-                                                            fleet={unitFleet}
-                                                            actions={actions}
-                                                        />
-                                                    </td>
-                                                </tr>
+                                        <tr
+                                            key={d.device_id}
+                                            className={cn(
+                                                'hover:bg-surface-low cursor-pointer',
+                                                d.status === 'removed' && 'text-on-surface-variant'
                                             )}
-                                        </Fragment>
+                                            onClick={() => navigate(unitPath(d))}
+                                        >
+                                            <td className="whitespace-nowrap">
+                                                {/* The link is the keyboard way in; the row click is for the mouse. */}
+                                                <Link
+                                                    to={unitPath(d)}
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    className="font-mono font-medium hover:underline"
+                                                >
+                                                    {d.device_code}
+                                                </Link>
+                                                <span className="mt-1 block">
+                                                    <RegistrationChip status={d.status} />
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <StateChips device={d} fleet={unitFleet} />
+                                            </td>
+                                            <td className="whitespace-nowrap">
+                                                <SignalCell device={d} />
+                                            </td>
+                                            <td className="whitespace-nowrap">
+                                                <VehicleCell vehicle={vehicle} />
+                                            </td>
+                                            <td className="whitespace-nowrap">
+                                                <LastSeen at={d.last_seen} />
+                                            </td>
+                                            <td className="whitespace-nowrap">
+                                                {d.firmware_version ?? (
+                                                    <span className="text-on-surface-variant">
+                                                        —
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="text-right">
+                                                <ChevronRight
+                                                    className="text-on-surface-variant inline h-4 w-4"
+                                                    aria-hidden="true"
+                                                />
+                                            </td>
+                                        </tr>
                                     )
                                 })}
                             </tbody>
@@ -281,9 +230,28 @@ function StateChips({ device, fleet }: { device: TapTraceDevice; fleet: FleetUni
                 <OnlineChip online={device.online} reportsHealth={!!device.health_at} />
             )}
             <TripReadinessChip device={device} fleet={fleet} />
+            {offCampusBy(fleet) !== null && (
+                <StatusChip tone="warning" icon={MapPinOff}>
+                    Off campus
+                </StatusChip>
+            )}
             {device.pending_hardware && device.status === 'registered' && (
                 <StatusChip tone="warning">Hardware changed</StatusChip>
             )}
+        </span>
+    )
+}
+
+// The signal of a registered unit from its latest health report: bars and dBm. A unit that is
+// offline shows nothing (its last report is old), and one without health shows a dash.
+function SignalCell({ device }: { device: TapTraceDevice }) {
+    const csq = device.health?.csq
+    if (device.status !== 'registered' || csq === undefined || !device.online)
+        return <span className="text-on-surface-variant">—</span>
+    return (
+        <span className="text-on-surface inline-flex items-center gap-2">
+            <SignalBars csq={csq} />
+            <span className="text-xs">{formatDbm(csq)}</span>
         </span>
     )
 }

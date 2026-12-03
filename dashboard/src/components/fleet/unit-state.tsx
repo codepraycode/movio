@@ -1,4 +1,4 @@
-import { AlertTriangle, Bus, CheckCircle2, CircleSlash, Clock } from 'lucide-react'
+import { AlertTriangle, Bus, CheckCircle2, CircleSlash, Clock, WifiOff } from 'lucide-react'
 import type { FleetUnit, TapTraceDevice } from '../../lib/api'
 import { StatusChip } from '../ui/StatusChip'
 
@@ -43,6 +43,19 @@ export function TripReadinessChip({
     return (
         <StatusChip tone="warning" icon={AlertTriangle}>
             {device.missing.includes('vehicle') ? 'Needs a vehicle' : 'Needs a driver'}
+        </StatusChip>
+    )
+}
+
+// What a unit's state is, in words. "Online" = heard from in the last 3 minutes.
+// A unit that has never sent a health report (firmware 11) is not called offline just
+// because it is quiet: it only speaks when something happens.
+export function OnlineChip({ online, reportsHealth }: { online: boolean; reportsHealth: boolean }) {
+    if (online) return <StatusChip tone="positive">Online</StatusChip>
+    if (!reportsHealth) return <StatusChip tone="neutral">No health reports</StatusChip>
+    return (
+        <StatusChip tone="warning" icon={WifiOff}>
+            Offline
         </StatusChip>
     )
 }

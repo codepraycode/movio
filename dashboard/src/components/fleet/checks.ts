@@ -1,4 +1,4 @@
-import type { CheckName, CheckStatus, DeviceCommand } from '../../lib/api'
+import type { CheckName, CheckStatus, DeviceCommand, TapTraceDevice } from '../../lib/api'
 
 export const CHECK_LABEL: Record<CheckName, string> = {
     status: 'Status check',
@@ -27,4 +27,49 @@ export const isActive = (c: DeviceCommand) =>
 
 export function describe(c: DeviceCommand): string {
     return `${CHECK_LABEL[c.command]}${c.args ? ` (${c.args} min)` : ''}`
+}
+
+// A check the screen recommends for a problem it has noticed.
+export interface CheckSuggestion {
+    command: CheckName
+    minutes?: number // gps / nfc only
+}
+
+export function suggestionLabel({ command, minutes }: CheckSuggestion): string {
+    switch (command) {
+        case 'status':
+            return 'Check status'
+        case 'gps':
+            return `GPS check · ${minutes ?? 5} min`
+        case 'nfc':
+            return `NFC check · ${minutes ?? 5} min`
+        case 'retune':
+            return 'Retune NFC'
+        case 'test':
+            return 'Test lights and sound'
+        case 'stop':
+            return 'Stop the check'
+        case 'restart':
+            return 'Restart'
+    }
+}
+
+// Why a check cannot be sent to this unit right now, or null if it can. This is what the
+// screen can know from the unit's last report; the server still has the final say (for
+// example, it refuses a second diagnostic while one is active).
+export function checkBlockedReason(
+    device: TapTraceDevice,
+    command: CheckName,
+    commands?: DeviceCommand[] | null // the unit's recent commands, if known
+): string | null {
+    if (!device.online) return 'The unit is not reachable'
+    if (!device.health_at) return 'This unit runs firmware 11, which does not listen for commands'
+    if (DIAGNOSTICS.includes(command)) {
+        if (device.health?.trip === 1) return 'Checks can only run between trips'
+        if (device.health?.mode && device.health.mode !== 'normal')
+            return 'A check is already running: stop it first'
+        const active = commands?.find((c) => isActive(c) && DIAGNOSTICS.includes(c.command))
+        if (active) return `${describe(active)} is running: stop it first`
+    }
+    return null
 }

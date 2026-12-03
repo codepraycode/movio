@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Activity, Lightbulb, Nfc, Power, RotateCw, Satellite, Square } from 'lucide-react'
 import { sendDeviceCommand, type CheckName, type TapTraceDevice } from '../../lib/api'
-import { useDeviceConsole } from '../../hooks/useDeviceConsole'
+import type { useDeviceConsole } from '../../hooks/useDeviceConsole'
 import { useSnackbar } from '../../hooks/useSnackbar'
 import { formatDateTime } from '../../lib/format'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { StatusChip, type Tone } from '../ui/StatusChip'
-import { DIAGNOSTICS, STATUS_LABEL, describe, isActive } from './checks'
+import { STATUS_LABEL, checkBlockedReason, describe, type CheckSuggestion } from './checks'
 
 const TONE: Record<string, Tone> = {
     running: 'positive',
@@ -24,8 +24,18 @@ const clock = (iso: string) =>
 // Remote checks for one registered unit: buttons that ask it to do something, the state of
 // the last few asks, and a live console of what it says back. Nothing is queued: a command
 // goes only to a unit that is online, and the backend refuses it otherwise.
-export function UnitChecks({ device }: { device: TapTraceDevice }) {
-    const { commands, error, lines, refresh } = useDeviceConsole(device.device_id)
+export function UnitChecks({
+    device,
+    console: unitConsole,
+    suggested = [],
+}: {
+    device: TapTraceDevice
+    // The unit's commands and console lines, loaded by the page so that it and this tab agree.
+    console: ReturnType<typeof useDeviceConsole>
+    // Checks the screen recommends right now; their buttons are marked.
+    suggested?: CheckSuggestion[]
+}) {
+    const { commands, error, lines, refresh } = unitConsole
     const showSnackbar = useSnackbar()
     const [busy, setBusy] = useState<string | null>(null)
     const [confirmRestart, setConfirmRestart] = useState(false)
@@ -38,9 +48,7 @@ export function UnitChecks({ device }: { device: TapTraceDevice }) {
     // Firmware 11 never sends health and never listens for commands: say so instead of
     // letting every button run into "no answer".
     const understandsCommands = !!device.health_at
-    const tripRunning = device.health?.trip === 1
     const unavailable = !device.online ? 'offline' : !understandsCommands ? 'old' : null
-    const activeDiagnostic = commands?.find((c) => isActive(c) && DIAGNOSTICS.includes(c.command))
 
     async function run(command: CheckName, minutes?: number) {
         const key = `${command}${minutes ?? ''}`
@@ -57,16 +65,14 @@ export function UnitChecks({ device }: { device: TapTraceDevice }) {
 
     // Why a button is off, shown as its tooltip.
     function whyOff(command: CheckName): string | undefined {
-        if (unavailable) return 'The unit is not reachable'
-        if (DIAGNOSTICS.includes(command)) {
-            if (tripRunning) return 'Checks can only run between trips'
-            if (activeDiagnostic) return `${describe(activeDiagnostic)} is running: stop it first`
-        }
-        return undefined
+        return checkBlockedReason(device, command, commands) ?? undefined
     }
 
     const button = (command: CheckName, label: string, icon: typeof Activity, minutes?: number) => {
         const key = `${command}${minutes ?? ''}`
+        const recommended = suggested.some(
+            (x) => x.command === command && (x.minutes ?? undefined) === (minutes ?? undefined)
+        )
         return (
             <Button
                 key={key}
@@ -75,7 +81,11 @@ export function UnitChecks({ device }: { device: TapTraceDevice }) {
                 icon={icon}
                 loading={busy === key}
                 disabled={!!whyOff(command) || busy !== null}
-                title={whyOff(command)}
+                title={
+                    whyOff(command) ??
+                    (recommended ? 'Suggested for what this unit shows' : undefined)
+                }
+                className={recommended ? 'ring-primary ring-2' : undefined}
                 onClick={() => run(command, minutes)}
             >
                 {label}

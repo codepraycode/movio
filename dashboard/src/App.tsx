@@ -4,6 +4,7 @@ import { DashboardLayout } from './components/layout/DashboardLayout'
 import Login from './pages/Login'
 import ControlRoom from './pages/ControlRoom'
 import Fleet from './pages/Fleet'
+import Unit from './pages/Unit'
 import Analytics from './pages/Analytics'
 import Sustainability from './pages/Sustainability'
 import Settings from './pages/Settings'
@@ -29,6 +30,7 @@ function App() {
                 <Route element={<DashboardLayout />}>
                     <Route path="/" element={<ControlRoom />} />
                     <Route path="/fleet" element={<Fleet />} />
+                    <Route path="/fleet/units/:deviceId" element={<Unit />} />
                     <Route path="/analytics" element={<Analytics />} />
                     <Route path="/sustainability" element={<Sustainability />} />
                     <Route path="/settings" element={<Settings />} />

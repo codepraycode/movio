@@ -22,7 +22,8 @@ export function BottomNav() {
                     <NavLink
                         key={to}
                         to={to}
-                        end
+                        // The sub-pages of a module (a unit under Fleet) keep their module lit.
+                        end={to === '/'}
                         className={({ isActive }) =>
                             cn(
                                 'flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 pt-2.5 pb-2 text-[11px] font-medium tracking-tight transition-colors',
