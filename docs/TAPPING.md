@@ -7,9 +7,11 @@ Related: [ARCHITECTURE.md](ARCHITECTURE.md) (the whole system), [HARDWARE.md](HA
 > **Status (3 Dec 2026).**
 > - **Card tapping:** built end to end: reader firmware (`fw11_reader`, `fw12_reader`), MQTT bridge, boarding rules.
 > - **Phone linking:** backend and app built, tested locally, not yet tried on a real phone.
-> - **Phone tapping at the reader:** **not built in the firmware yet** (requirements: [internal/plans/hce-phone-tap.md](internal/plans/hce-phone-tap.md)). Until then, a linked phone is treated by the reader like any unknown card. The app says so.
+> - **Phone tapping at the reader:** written in **firmware 12.2** (`fw12_reader`, 3 Dec 2026), **compiled, not yet run on the board**. Firmware 11 and 12.1 treat a phone like any unknown card. Requirements and bench tests: [internal/plans/hce-phone-tap.md](internal/plans/hce-phone-tap.md).
 >
-> Sections marked **(planned)** describe the phone path once the firmware supports it.
+> - **One boarding per account per trip, no tap-out, and push notifications of each tap's result** (3 Dec 2026, engineer's rules): backend built and tested locally; app side written, not yet run (needs Firebase set up). Not yet committed or deployed.
+>
+> Sections marked **(fw 12.2)** describe the phone path as written in firmware 12.2; they become "verified" only after the bench tests.
 
 ## Contents
 
@@ -18,25 +20,27 @@ Related: [ARCHITECTURE.md](ARCHITECTURE.md) (the whole system), [HARDWARE.md](HA
 3. [What the backend does with a tap](#what-the-backend-does-with-a-tap)
 4. [Every kind of item, side by side](#every-kind-of-item-side-by-side)
 5. [A card tap, step by step](#a-card-tap-step-by-step)
-6. [Tap-in, tap-out and the repeat-tap window](#tap-in-tap-out-and-the-repeat-tap-window)
-7. [Why a phone needs a token](#why-a-phone-needs-a-token)
-8. [Linking a phone](#linking-a-phone)
-9. [A phone tap, step by step (planned)](#a-phone-tap-step-by-step-planned)
-10. [Keeping the phone link correct](#keeping-the-phone-link-correct)
-11. [The reader–phone exchange in bytes](#the-readerphone-exchange-in-bytes)
-12. [Card-reading sessions (linking cards from the dashboard)](#card-reading-sessions-linking-cards-from-the-dashboard)
-13. [The parts, file by file](#the-parts-file-by-file)
-14. [Data model](#data-model)
-15. [Security and limits](#security-and-limits)
-16. [Testing](#testing)
-17. [Troubleshooting](#troubleshooting)
-18. [Terms](#terms)
+6. [One boarding per trip, and the repeat-tap window](#one-boarding-per-trip-and-the-repeat-tap-window)
+7. [Push notifications](#push-notifications)
+8. [Why a phone needs a token](#why-a-phone-needs-a-token)
+9. [Linking a phone](#linking-a-phone)
+10. [A phone tap, step by step (fw 12.2)](#a-phone-tap-step-by-step-fw-122)
+11. [Keeping the phone link correct](#keeping-the-phone-link-correct)
+12. [The reader–phone exchange in bytes](#the-readerphone-exchange-in-bytes)
+13. [Card-reading sessions (linking cards from the dashboard)](#card-reading-sessions-linking-cards-from-the-dashboard)
+14. [The parts, file by file](#the-parts-file-by-file)
+15. [Data model](#data-model)
+16. [Security and limits](#security-and-limits)
+17. [Testing](#testing)
+18. [Troubleshooting](#troubleshooting)
+19. [Terms](#terms)
 
 ## The big picture
 
-Two rules shape everything below:
+Three rules shape everything below:
 
 - **The reader reports, the backend decides.** TapTrace never says "you may board" or "you may not". It reads an identifier, queues it, and sends it. Its light and beep only mean "I've got this tap" (or "I couldn't take it"). The backend applies every rule.
+- **A trip is a bucket of riders.** During an active trip, real or simulated, every tap by a known account is a boarding. Each **account** is in a trip's bucket at most once: the first tap charges one credit; any later tap on that trip, with the same card or the account's linked phone, charges nothing and adds nothing. There is no tap-out.
 - **Every identifier is looked up the same way.** A card's serial number and a phone's token both end up as one string in `nfc_credentials.nfc_uid`. Boarding doesn't care which kind it was.
 
 ```mermaid
@@ -45,9 +49,10 @@ flowchart LR
     R -->|"TAP record over MQTT"| B["Backend bridge<br/>unit and trip checks"]
     B --> A["Boarding rules<br/>who is it? aboard? credit?"]
     A --> O1["Tap-in: 1 credit"]
-    A --> O2["Tap-out"]
+    A --> O2["Already on this trip:<br/>no charge"]
     A --> O3["Refused: unknown or no credit"]
     B --> O4["Ignored: no trip, repeat,<br/>unit not ready"]
+    A --> P["Push to the student's phone"]
 ```
 
 ## What the reader does with anything on its lid
@@ -60,9 +65,9 @@ flowchart TD
     D -->|"no"| S
     D -->|"yes"| N{"Already on the lid?<br/>same identifier, not yet lifted"}
     N -->|"yes, still resting"| S
-    N -->|"no, a new arrival"| P{"Talking card?<br/>SAK bit 0x20<br/>(planned)"}
+    N -->|"no, a new arrival"| P{"Talking card?<br/>SAK bit 0x20<br/>(fw 12.2)"}
     P -->|"no: MIFARE card, sticker"| U["Identifier = its UID<br/>e.g. C137606A"]
-    P -->|"yes: phone, bank card"| SEL["Send SELECT MovIO<br/>(planned)"]
+    P -->|"yes: phone, bank card"| SEL["Send SELECT MovIO<br/>waits at most 400 ms<br/>(fw 12.2)"]
     SEL --> AN{"Answer"}
     AN -->|"token + 90 00"| T["Identifier = token<br/>P3F9A...2A8C"]
     AN -->|"69 85: MovIO app,<br/>phone not linked"| RL["Red + long beep<br/>nothing sent"]
@@ -74,7 +79,9 @@ flowchart TD
     G --> M["Modem task sends it<br/>(core 0, never blocks reading)"]
 ```
 
-**Today's firmware** has no "talking card" branch: every item goes straight to "Identifier = its UID". That includes phones, which show a new random UID each time.
+**Firmware 11 and 12.1** have no "talking card" branch: every item goes straight to "Identifier = its UID". That includes phones, which show a new random UID each time.
+
+**Firmware 12.2** asks only items that accept commands (SAK bit `0x20`), and only when they **arrive**. It remembers the UID each item showed on its last check, so a phone resting on the lid is not asked again on every check. If a resting phone shows a new random UID, it is asked again; the same token means the same phone, so it is still one tap. The phone's answer time is measured separately from the card check, so a slow phone never trips the reader's "checks stalled" self-healing.
 
 Details that matter:
 
@@ -105,11 +112,11 @@ flowchart TD
     K -->|"yes"| REG{"Unit registered?"}
     REG -->|"no: pending or removed"| X3["Logged, dropped"]
     REG -->|"yes"| ENR{"Card-reading session<br/>open on this unit?"}
-    ENR -->|"yes, and no trip running,<br/>and tapped after it began"| X4["Counted for the session<br/>never charged"]
-    ENR -->|"no"| VEH{"Unit on a vehicle?"}
+    ENR -->|"yes, no trip running,<br/>and tapped after it began"| X4["Counted for the session<br/>never charged"]
+    ENR -->|"no, or a trip is running<br/>(a trip wins)"| VEH{"Unit on a vehicle?"}
     VEH -->|"no"| X5["Logged, dropped"]
     VEH -->|"yes"| TR{"Trip running on that vehicle<br/>at the tap's own time?"}
-    TR -->|"no"| X6["Logged: not charged"]
+    TR -->|"no"| X6["Logged: not charged<br/>(a CARD record: ignored)"]
     TR -->|"yes"| RP{"Same identifier, same trip,<br/>within the repeat-tap window?"}
     RP -->|"yes"| X7["Ignored as a repeat"]
     RP -->|"no"| AUTH["authenticateBoarding()"]
@@ -122,31 +129,35 @@ flowchart TD
     A(["authenticateBoarding(identifier, trip)"]) --> C{"Active credential<br/>with this identifier?<br/>card or phone"}
     C -->|"no"| R1["Refused:<br/>unrecognized_or_inactive_card"]
     C -->|"yes"| L["BEGIN, lock the student's wallet"]
-    L --> O{"Student already aboard<br/>this trip?"}
-    O -->|"yes"| OUT["Tap-out: close the boarding<br/>no charge"]
+    L --> O{"This ACCOUNT already boarded<br/>this trip? (card or phone)"}
+    O -->|"yes"| OUT["already_boarded:<br/>no charge, no new row"]
     O -->|"no"| BAL{"At least 1 credit?"}
     BAL -->|"no"| R2["Refused: insufficient_credits"]
     BAL -->|"yes"| IN["Tap-in: -1 credit,<br/>credit transaction at today's fare,<br/>boarding event with position"]
-    OUT --> E["COMMIT, then trip:passengers to maps"]
-    IN --> E
+    IN --> E["COMMIT, then trip:passengers to maps"]
+    OUT --> PU["Push the result to the account's phones"]
+    R2 --> PU
+    E --> PU
 ```
 
 Why it's built this way:
 
-- **The lock** makes two simultaneous taps of one student take turns. The second sees the first's boarding and becomes a tap-out instead of a second charge.
+- **The lock** makes two simultaneous taps of one student (say card and phone at once) take turns. The second sees the first's boarding and is answered `already_boarded` instead of charging again. Tested: 10 simultaneous card and phone taps gave one charge.
+- **By account, not by card or phone.** An account may have one active card and one active phone, both drawing on one wallet. Keying the bucket by account means a student never pays twice for one ride.
 - **The tap's own time** (from the reader's network clock, when credible) is used for the trip match, the repeat window and the stored times. A tap that waited in the queue through a dead zone is still filed under the right trip.
-- **Refusals don't reach the reader.** The reader already beeped "queued". The result is in the backend log, the dashboard, and the student's history; pushing it to the student's phone (`boarding:result`) is planned.
+- **Results go to the phone, not the reader.** The reader already beeped "queued". The backend pushes the result to every phone the account is signed in on ([Push notifications](#push-notifications)), and it is in the backend log, the dashboard and the student's history.
 
 ## Every kind of item, side by side
 
-| Item | Reader today | Reader with phone support (planned) | Backend | Result |
+| Item | Firmware 11 / 12.1 | Firmware 12.2 | Backend | Result |
 | --- | --- | --- | --- | --- |
-| **MovIO card, linked**, student has credit | Green + double beep, sends UID | Same | Card found | **Tap-in, −1 credit** (or tap-out if aboard) |
+| **MovIO card, linked**, student has credit | Green + double beep, sends UID | Same | Card found | **Tap-in, −1 credit** (or "already on this trip", free, if the account boarded it) |
 | MovIO card, linked, **no credit** | Green + double beep | Same | Card found, balance 0 | Refused: `insufficient_credits` |
 | MovIO card, **unlinked or never linked** | Green + double beep | Same | No active credential | Refused: `unrecognized_or_inactive_card` |
-| Same card again within the window | Green + double beep | Same | Same identifier, same trip | Ignored as a repeat |
+| Same card again within the window | Green + double beep | Same | Same identifier, same trip | Ignored as a repeat (no push) |
+| Same card, or the account's phone, **later on the same trip** | Green + double beep | Same | Account already boarded | `already_boarded`: free, no new row, push "Already on this trip" |
 | Any card, **no trip running** | Green + double beep | Same | No trip at that time | Logged, not charged |
-| **Phone, linked** to an account, unlocked | Green + double beep, sends a random UID | Green + double beep, sends **the token** | Today: unknown. Planned: phone found | Today: refused. Planned: **tap-in / tap-out like a card** |
+| **Phone, linked** to an account, unlocked | Green + double beep, sends a random UID | Green + double beep, sends **the token** | Old firmware: unknown. 12.2: phone found | Old firmware: refused. 12.2: **a boarding like a card**, in the same bucket as the account's card |
 | Phone with MovIO, **not linked** | Random UID | **Red + long beep**, nothing sent (`69 85`) | — | Student should link the phone in the app |
 | Phone **without MovIO** (or locked) | Random UID | Random UID (Android answers `6A 82`, or nothing) | Unknown | Refused: `unrecognized_or_inactive_card` |
 | Contactless **bank card** | Its UID (often random) | SELECT fails → its UID | Unknown | Refused |
@@ -156,7 +167,9 @@ Why it's built this way:
 | Any item, **send queue full** | Red + long beep | Same | — | Nothing sent |
 | Any item, unit **not registered** (waiting or removed) | Green (fw11 doesn't know) / red + long beep (fw12, nothing sent) | Same | Dropped | Nothing charged |
 | Any item, unit registered but **no vehicle** | Green + double beep | Same | Dropped | Nothing charged |
-| Any item during a **card-reading session** (dashboard) | Green + double beep | Same | Counted for the session | Never charged |
+| A card during a **card-reading session** (dashboard), no trip | Green + double beep | Same | Counted for the session | Never charged |
+| Any card while a **trip runs** on the unit's vehicle | Green + double beep | Same (`CARD` too) | A boarding: a trip wins over card reading | Charged as usual |
+| A **linked phone** during a card-reading session | Its random UID is counted (can't be linked) | **Red + long beep**, nothing sent: phones link in the app | — | Nothing |
 
 ## A card tap, step by step
 
@@ -175,30 +188,61 @@ sequenceDiagram
     R->>B: TAP,C137606A,1,7.295,5.146,9,123456,1796070000 (QoS 1)
     B->>API: events message
     API->>API: unit registered, on a vehicle, trip at that time, not a repeat
-    API->>DB: BEGIN, lock wallet, aboard? credit? debit, record boarding, COMMIT
+    API->>DB: BEGIN, lock wallet, already boarded? credit? debit, record boarding, COMMIT
     API-->>M: trip:passengers (count only, no names)
-    Note over S,DB: Student sees it in My trips and the wallet history
+    API-->>S: push via FCM: "Boarded · FUTA-001, 1 credit used with your card. 4 credits left."
+    Note over S,DB: Also in My trips and the wallet history
 ```
 
-## Tap-in, tap-out and the repeat-tap window
+## One boarding per trip, and the repeat-tap window
 
-From one student's point of view, on one trip:
+From one account's point of view, on one trip (card and phone count as the same rider):
 
 ```mermaid
 stateDiagram-v2
-    [*] --> NotAboard
-    NotAboard --> Aboard: tap, has credit / -1 credit
-    NotAboard --> NotAboard: tap, no credit / refused
-    Aboard --> Aboard: tap within the window / ignored
-    Aboard --> Alighted: tap after the window / tap-out, free
-    Alighted --> Aboard: tap after the window / -1 credit
-    Aboard --> [*]: trip ends
-    Alighted --> [*]: trip ends
+    [*] --> NotOnTrip
+    NotOnTrip --> OnTrip: tap, has credit / -1 credit
+    NotOnTrip --> NotOnTrip: tap, no credit / refused
+    OnTrip --> OnTrip: any later tap, card or phone / already_boarded, free
+    OnTrip --> [*]: trip ends
 ```
 
-- **Flat fare at tap-in.** A tap-out costs nothing; it only records where the student got off.
-- **The repeat-tap window** (default 30 s, Dashboard › Settings) stops a double tap from boarding and immediately alighting the student. It compares the taps' own times, so two taps that sat in the reader's queue and arrive together are still judged correctly. It is kept in memory and resets when the backend restarts.
-- A card and a linked phone of the **same student** are two identifiers. Tapping the card, then the phone, is a tap-in followed by a tap-out (the window is per identifier).
+- **Flat fare, charged once per trip.** There is no tap-out (engineer's rule, 3 Dec 2026: the reader reports taps, it doesn't track who got off). A student who taps 100 times on one trip has one boarding row and one charge.
+- **The bucket is per account.** Tap the phone, then the card, on the same trip: the second is `already_boarded`. Each account has at most one active card and one active phone (database indexes), and both use the same wallet.
+- **"Aboard" now means "rode this trip".** `boarding_events.alighted_at` stays empty until the trip ends, so the dashboard's aboard count is the number of riders on the trip so far.
+- **The repeat-tap window** (default 30 s, Dashboard › Settings) still drops a repeat of the same identifier before it reaches the database, so a card resting on the lid doesn't send a push every second. It no longer decides any charge. It compares the taps' own times and is kept in memory (resets when the backend restarts).
+
+## Push notifications
+
+Each tap's result reaches the student's phone through **Firebase Cloud Messaging (FCM)**, even with the app closed.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as MovIO app
+    participant API as Backend
+    participant G as Google (FCM)
+    participant R as TapTrace
+    App->>G: after sign-in: get this phone's FCM token
+    App->>API: POST /users/me/push-token {token}
+    R->>API: TAP (card or phone of that account)
+    API->>API: authenticateBoarding(): tap_in / already_boarded / insufficient_credits
+    API->>G: signed request (service-account key), one per phone of the account
+    G-->>App: notification
+    Note over App: App closed: Android shows it.<br/>App open: Home shows a snackbar and the new balance
+    App->>API: sign-out: DELETE /users/me/push-token
+```
+
+| Result | Title | Body |
+| --- | --- | --- |
+| `tap_in` | Boarded · FUTA-001 | 1 credit used with your card. 4 credits left. |
+| `already_boarded` | Already on this trip · FUTA-001 | You were not charged again. 4 credits left. |
+| `insufficient_credits` | Not boarded: no credits | Your card was tapped · FUTA-001, but your wallet is empty. Add Transit Credit to ride. |
+| unknown card | — | Nothing: no account to tell |
+
+- **Best effort.** The push is sent after the boarding is saved and is not awaited, so a slow or failed push never delays or undoes a tap. Without the server key (`FCM_SERVICE_ACCOUNT_JSON`) or the app's `google-services.json`, taps work and nobody is told.
+- **One token per signed-in phone** (`push_tokens`). Signing in as someone else on a phone moves its token; signing out removes it; a token Google reports as gone is deleted.
+- Setup: [DEPLOYMENT.md](DEPLOYMENT.md) §4.9.
 
 ## Why a phone needs a token
 
@@ -274,7 +318,7 @@ sequenceDiagram
 - **One phone per account.** Linking a new phone switches the old one off at once. A card and a phone can both be active.
 - **Lost phone.** From the new phone, "Unlink the other phone" switches it off without linking the new one (useful if the new phone isn't to be used for tapping).
 
-## A phone tap, step by step (planned)
+## A phone tap, step by step (fw 12.2)
 
 ```mermaid
 sequenceDiagram
@@ -372,8 +416,10 @@ sequenceDiagram
     API-->>A: linked, the card works at once
 ```
 
-- A `TAP` is counted only when no trip is running on the unit's vehicle and it was made after the session began. Firmware 12's own reading mode sends `CARD` records, which always count.
-- Starting a trip ends the session.
+- **A trip wins.** While a trip runs on the unit's vehicle, no tap is counted for the session: every tap, `TAP` or `CARD`, is a boarding. A session can't be started during a trip.
+- A `TAP` is counted only when it was made after the session began. Firmware 12's own reading mode sends `CARD` records.
+- Firmware 12.2 refuses a linked phone in its reading mode (red + long beep): phones are linked by their owner in the app, never from the dashboard.
+- **Starting any trip ends the session**: the reader's trip button, the dashboard Simulator, or the driver app. A trip started outside the server (`yarn trips start`) ends it the next time the dashboard reads it.
 - **Phones are not linked here.** The dashboard accepts only hex card UIDs; phones link themselves from the app.
 
 ## The parts, file by file
@@ -382,7 +428,10 @@ sequenceDiagram
 
 | File | Role |
 | --- | --- |
-| `nfc.cpp` | Polls the PN532, tracks arrivals and lifts, self-heals a stuck reader. Phone support goes here (planned) |
+| `nfc.cpp` | Polls the PN532, tracks arrivals and lifts (by card UID or phone token), self-heals a stuck reader. Phones: `askPhone()` sends the SELECT and checks the answer (fw 12.2) |
+| `main.cpp` | What each kind of tap does: queue it, refuse a phone that isn't linked, refuse phones in card-reading mode |
+| `maintenance.cpp` | The remote `nfc` check prints each arrival's kind, SAK and the phone's answer time: the bench tool for phones |
+| `lib/PN532/` | Library, with MovIO changes: `lastSak()`, the target number kept after a read (needed to talk to a phone), UIDs capped at 10 bytes, a timeout for `inDataExchange()` |
 | `records.cpp` | The send queue, "already waiting" check, CSV records |
 | `feedback.cpp` | Lights and sounds on a timer, so reading never waits |
 | `modem.cpp` | Sends records over MQTT on core 0 |
@@ -392,10 +441,13 @@ sequenceDiagram
 | File | Role |
 | --- | --- |
 | `src/features/taptrace/bridge.types.ts` | Parses records. `TAP_ID` accepts a card UID (8–20 hex) or a phone token (`P` + 32 hex) |
-| `src/features/taptrace/bridge.ts` | Unit, session, vehicle, trip and repeat-window checks (`handleTap`) |
+| `src/features/taptrace/bridge.ts` | Unit, session, vehicle, trip and repeat-window checks (`handleTap`), then the push |
 | `src/features/boarding/boarding.service.ts` | `authenticateBoarding()`: the transaction in [the backend section](#what-the-backend-does-with-a-tap) |
-| `src/features/boarding/boarding.model.ts` | `findActiveCredentialByUid()`: one lookup for cards and phones |
-| `src/features/cards/` | Card-reading sessions, linking and unlinking cards |
+| `src/features/boarding/boarding.model.ts` | `findActiveCredentialByUid()`: one lookup for cards and phones; `findBoardingOnTrip()`: the bucket check |
+| `src/features/cards/` | Card-reading sessions, linking and unlinking cards; `endSessionsOfVehicle()` when a trip starts |
+| `src/features/push/` | Push tokens (`POST`/`DELETE /users/me/push-token`), the message wording, `notifyBoarding()` |
+| `src/shared/utils/fcm.ts` | Sends to FCM (HTTP v1): signs a JWT with the service-account key, swaps it for an access token, posts the message |
+| `db/migrations/2026-12-03_push_tokens.sql` | The `push_tokens` table |
 | `src/features/users/phone.service.ts`, `phone.model.ts` | Phone tokens: make, status, link (one transaction), unlink |
 | `src/features/users/users.routes.ts` | `GET`, `POST`, `DELETE /api/v1/users/me/phone` (login required; the account always comes from the login token) |
 | `db/migrations/2026-12-03_phone_credential.sql` | At most one active phone per account |
@@ -415,7 +467,8 @@ Phone API, in short ([API.md](API.md#accounts)):
 | `lib/features/nfc/screens/nfc_setup_screen.dart` | The tap-to-board screen: capability check, link card, buttons, unlink confirmation |
 | `lib/features/nfc/data/phone_link_repository.dart` | Backend calls plus the Android channel: `status`, `link`, `unlink`, `forgetOnSignOut`, `reconcileAfterSignIn` |
 | `lib/features/nfc/data/nfc_capability_service.dart` | NFC hardware, switch and card-emulation detection |
-| `lib/features/auth/state/auth_provider.dart` | Calls the repository on log out and after sign-in |
+| `lib/features/auth/state/auth_provider.dart` | Calls the repository on log out and after sign-in; starts and stops push |
+| `lib/features/notifications/push_service.dart` | Registers the phone's FCM token, removes it on sign-out, hands open-app pushes to Home |
 
 ### Android (`mobile/android/app/src/main/`)
 
@@ -470,7 +523,8 @@ A token is `P` + 32 uppercase hex characters (16 random bytes from Node's `crypt
 | Lost phone | Unlink it from a new phone (needs NFC on that phone) or link the new phone. No admin unlink for phones yet | Phones listed beside cards in the dashboard |
 | Lost card | An admin unlinks it (Fleet › unit › Cards) | — |
 | iPhones, phones without card emulation | Not supported; the app is Android only | The card |
-| Result feedback | The reader shows "queued", not "boarded"; refusals are visible to staff and in the student's history | Push each tap's result to the student's phone (`boarding:result`) |
+| Result feedback | The reader shows "queued", not "boarded"; the result is pushed to the student's phone (FCM, best effort) | A light on the reader from the backend's answer, for students without the app |
+| No tap-out | One charge per account per trip; nobody is recorded as getting off, so occupancy is "riders this trip" | Tap-out at the door, or GPS-based alighting estimates |
 
 These belong in the report's Chapter 5 (recommendations).
 
@@ -482,8 +536,10 @@ These belong in the report's Chapter 5 (recommendations).
 | Card path, real reader | Firmware 12 on the bench, real cards, flespi, real backend | Taps sent and received (engineer's bench log, 3 Dec 2026). A charged boarding from a real card is not yet recorded |
 | Phone, backend | Test plan §44 HCE-1 to HCE-6: auth, link, re-link, 5 simultaneous links, card + phone, a second active phone refused, boarding with old / new / unlinked token, record parser | 23 checks pass (local, 3 Dec 2026) |
 | Phone, app | Every screen state, unlinking this or the other phone, repository with a fake backend and a fake Android channel | 70 app tests pass |
+| One boarding per trip, trip wins, push (backend) | Test plan §45 BP-1 to BP-8: 27 database checks plus an MQTT run through the built server | Pass (local, 3 Dec 2026) |
+| Push on a real phone | BP-9 to BP-11 | **Not run**: needs the Firebase project and `flutter pub get` |
 | Phone, real device | HCE-9 to HCE-11 | **Not run**: the Kotlin service has not been compiled yet |
-| Phone at a reader | HCE-12, firmware tests H1–H7 | **Not possible yet** (firmware) |
+| Phone at a reader | HCE-12, firmware tests H1–H7 | **Not run.** Firmware 12.2 compiles (`pio run -e fw12_reader`; the 8 other environments using the PN532 library compile too), never run on the board |
 
 Full tables: [MovIO_Manual_Test_Plan.md](MovIO_Manual_Test_Plan.md), §44 for phones.
 
@@ -491,13 +547,15 @@ Full tables: [MovIO_Manual_Test_Plan.md](MovIO_Manual_Test_Plan.md), §44 for ph
 
 | Symptom | Likely cause | Check |
 | --- | --- | --- |
-| Green beep but no boarding in the dashboard | No trip running, unit not ready, a repeat tap, unknown card, or no credit | Backend log line for the unit: it names the reason (`not charged`, `repeat tap`, `refused (insufficient_credits)`) |
+| Green beep but no boarding in the dashboard | No trip running, unit not ready, a repeat tap, already on this trip, unknown card, or no credit | Backend log line for the unit: it names the reason (`not charged`, `repeat tap`, `already_boarded`, `refused (insufficient_credits)`) |
+| Boarded, but no notification on the phone | Notifications refused on the phone, no `google-services.json` in that build, or `FCM_SERVICE_ACCOUNT_JSON` unset/wrong on the server | Phone's app notification settings; Render log `FCM send failed`; sign out and in again to re-register the phone |
 | Red + long beep on every tap | Unit out of service (firmware 12: not registered) or send queue full (no network for a long time) | Dashboard › Fleet › the unit: status and "waiting to send" |
 | Nothing happens at all | Not a type A item, or the reader is stuck | Try a MovIO card; the unit screen's "card reader" tile shows checks per 10 s (0 = stuck) |
 | No "Link this phone" button | No card emulation, or NFC off | The screen's capability card |
 | "Couldn't check your account" | No connection, or the backend is waking up | Try again after a moment |
 | "Linked to another phone" right after reinstalling | Reinstalling deletes the token here | Link this phone instead |
-| Linked phone does nothing at a reader | Firmware doesn't read phones yet; or the phone is locked or NFC is off | Use the card for now. The phone's NFC settings should list "MovIO tap-to-board" under card emulation |
+| Linked phone does nothing at a reader | The unit runs firmware older than 12.2; or the phone is locked or NFC is off | Dashboard › the unit › Details › firmware. The phone's NFC settings should list "MovIO tap-to-board" under card emulation |
+| Linked phone is refused as unknown on the first tap, works on the next | The phone took longer than 400 ms to answer (Android was starting MovIO's service) | Remote `nfc` check: "accepts commands, no MovIO answer in N ms". If it happens often, raise `PHONE_ANSWER_TIMEOUT_MS` in `nfc.cpp` |
 | A test phone sending the SELECT gets `6985` | MovIO installed, phone not linked | Link it in the app |
 | …gets `6A82` | MovIO not installed on that phone, or the ID bytes are wrong | Compare with `00A4040006F04D4F56494F00` |
 | Backend refuses a `P…` identifier as unrecognized | The phone was unlinked or replaced since | Open the app's tap-to-board screen (drops the stale token) and link again |
