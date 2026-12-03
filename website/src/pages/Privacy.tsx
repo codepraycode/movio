@@ -1,6 +1,6 @@
 import { LegalLayout, type DocSection } from '@/components/LegalLayout'
 
-const LAST_UPDATED = '1 December 2026'
+const LAST_UPDATED = '3 December 2026'
 
 const sections: DocSection[] = [
     {
@@ -14,6 +14,16 @@ const sections: DocSection[] = [
                 'responses are stored anonymously for the project’s requirements ' +
                 'research; a name/email is only attached if you choose to opt into ' +
                 'the waitlist at the end.',
+        ],
+    },
+    {
+        heading: 'Visit statistics',
+        paragraphs: [
+            'This website uses Vercel Web Analytics to count visits: which pages ' +
+                'are viewed, the referring site, and your country, browser and ' +
+                'device type. It uses no cookies and does not store your IP address, ' +
+                'and the counts are not linked to a MovIO account. We use them only ' +
+                'to see how the site is used. The MovIO app does not use it.',
         ],
     },
     {
