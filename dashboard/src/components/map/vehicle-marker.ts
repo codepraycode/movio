@@ -27,7 +27,7 @@ export function vehicleIcon(type: VehicleType, freshness: Freshness, selected: b
     const key = `${type}-${freshness}-${selected}`
     let icon = cache.get(key)
     if (!icon) {
-        const size = selected ? 42 : 34
+        const size = selected ? 32 : 22
         const ring = freshness === 'live' ? '<span class="fleet-marker__ring"></span>' : ''
         const selectedClass = selected ? ' fleet-marker--selected' : ''
         icon = divIcon({

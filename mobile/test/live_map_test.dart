@@ -389,4 +389,12 @@ void main() {
       expect(map.options.minZoom, lessThanOrEqualTo(14));
     });
   });
+
+  // The map licence asks for a visible credit; it is one small line.
+  testWidgets('the map carries a small OpenStreetMap credit', (tester) async {
+    await _openMap(tester, () => _fleetServer(1), () async {
+      expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

@@ -11,6 +11,7 @@ import { LocateFixed, TriangleAlert, X, type LucideIcon } from 'lucide-react'
 import { CampusMap } from './CampusMap'
 import { RouteLayer } from './RouteLayer'
 import { vehicleIcon } from './vehicle-marker'
+import { GlideMarker } from './GlideMarker'
 import { pinLabel, pinRole, routePin } from './route-pins'
 import { isOnCampus } from './campus'
 import type {
@@ -201,7 +202,7 @@ export function ControlMap({
                     <EditorLayer {...editing} />
                 ) : (
                     located.map((trip) => (
-                        <Marker
+                        <GlideMarker
                             key={trip.trip_id}
                             position={[trip.latitude, trip.longitude]}
                             icon={vehicleIcon(
@@ -212,14 +213,14 @@ export function ControlMap({
                             zIndexOffset={1000} // vehicles sit above stop pins
                             eventHandlers={{ click: () => onSelectTrip(trip.trip_id) }}
                         >
-                            <Tooltip direction="top" offset={[0, -20]}>
+                            <Tooltip direction="top" offset={[0, -14]}>
                                 {trip.plate_number}
                                 <br />
                                 <span className="font-mono">
                                     {formatCoords(trip.latitude, trip.longitude)}
                                 </span>
                             </Tooltip>
-                        </Marker>
+                        </GlideMarker>
                     ))
                 )}
             </CampusMap>

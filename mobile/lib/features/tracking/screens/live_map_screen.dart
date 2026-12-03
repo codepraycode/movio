@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/env.dart';
 import '../../../core/network/api_exception.dart';
@@ -731,6 +732,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
             if (_loading) _buildLoadingPill(),
             _buildConnectivityBanner(),
             _buildLocationNotice(),
+            _buildMapCredit(),
             Align(
               alignment: Alignment.bottomCenter,
               // The two round buttons float just above whichever panel is
@@ -997,6 +999,38 @@ class _LiveMapScreenState extends State<LiveMapScreen>
       pattern: drawn == null
           ? const StrokePattern.dotted()
           : const StrokePattern.solid(),
+    );
+  }
+
+  /// The licence asks for a visible credit on the map. It is one small line in
+  /// the empty strip under the buttons and panels, and a tap opens the licence
+  /// page. The full credit is under Profile > Map credits.
+  Widget _buildMapCredit() {
+    return Positioned(
+      left: AppSpacing.lg,
+      bottom: MediaQuery.of(context).padding.bottom + 1,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => launchUrl(
+          Uri.parse('https://www.openstreetmap.org/copyright'),
+          mode: LaunchMode.externalApplication,
+        ).catchError((_) => false), // no browser: nothing to do
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            '© OpenStreetMap contributors',
+            style: AppTypography.caption.copyWith(
+              fontSize: 9.5,
+              height: 1.2,
+              color: AppColors.inkMuted,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
