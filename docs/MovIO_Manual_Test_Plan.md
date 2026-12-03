@@ -817,3 +817,13 @@ The Android app is published as a GitHub Release (`mobile/release.sh publish`). 
 | UPD-1 | App built by `release.sh` (version 1.0.0), GitHub release v1.1.0 | Open Profile | "Update available · Version 1.1.0 is out (you have 1.0.0)"; tapping opens the website `/download` in the browser | Local, 3 Dec (widget test with faked GitHub; the browser opening not run) | Partly |
 | UPD-2 | Up to date, offline, rate limited, or a `flutter run` build | Open Profile | No update card; About › Version shows the version (or "Development build") | Local, 3 Dec (unit and widget tests) | Pass (local) |
 | UPD-3 | Real phone, real release | UPD-1 on the phone | Card shows within a second or two of opening Profile; once per app session | | Not run |
+
+## 42. Analytics › Users (3 Dec 2026)
+
+`GET /admin/reports/users?days=N|all` and the dashboard's Analytics › **Users** tab: accounts, new sign-ups, riders, repeat riders, first rides, how far passenger accounts have got (card, top-up, boarding), accounts by kind. "Passenger" = role `user` and not an admin. Simulated trips are left out.
+
+| ID | Setup | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| USR-A1 | 7 accounts (4 passengers, one created 60 days ago; driver; desk staff; admin), 2 active cards + 1 unlinked, 2 passengers topped up (one without a card), boardings: passenger 1 on 3 days (one 50 days ago), passenger 2 today, passenger 3 only on a simulated trip | Call the report with `days=30` and `days=all` | 30 days: 7 accounts, 3 new, riders 2, came back 1, first rides 1, boardings 4; progress 4 / card 2 / top-up 2 / boarded 2; all: first rides 2, boardings 5; daily series 30 days (all: from the first day with data) | Local, 3 Dec (throwaway Postgres, service called directly) | Pass (local) |
+| USR-A2 | Dashboard signed in as admin | Analytics › Users, change the period | Four tiles, two daily charts, Daily figures, progress bars with "N of M (P%)", accounts by kind; the address shows `?tab=users` | | Not run (no browser check) |
+| USR-A3 | Non-admin token | `GET /admin/reports/users` | 403 | | Not run (same middleware as the other reports) |

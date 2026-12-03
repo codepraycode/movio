@@ -4,6 +4,7 @@ import { parsePeriod, type ReportPeriod } from './period';
 import { getOperationsReport } from './operations.service';
 import { getFinanceReport } from './finance.service';
 import { getSustainabilityReport } from './sustainability.service';
+import { getUsersReport } from './users.service';
 import { sendSuccess } from '../../shared/utils/ApiResponse';
 
 /**
@@ -21,7 +22,7 @@ export async function getRidershipReport(req: Request, res: Response, next: Next
     }
 }
 
-// The three dashboard reports differ only in what they compute.
+// The dashboard reports differ only in what they compute.
 function periodReport(build: (period: ReportPeriod) => Promise<unknown>, message: string) {
     return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
         try {
@@ -43,3 +44,6 @@ export const getSustainability = periodReport(
     getSustainabilityReport,
     'Sustainability report retrieved'
 );
+
+/** GET /api/v1/admin/reports/users?days=30|all */
+export const getUsers = periodReport(getUsersReport, 'Users report retrieved');

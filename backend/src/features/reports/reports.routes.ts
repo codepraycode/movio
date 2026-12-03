@@ -4,6 +4,7 @@ import {
     getOperations,
     getFinance,
     getSustainability,
+    getUsers,
 } from './reports.controller';
 import { requireAuth, requireAdmin } from '../../shared/middlewares/auth.middleware';
 
@@ -13,3 +14,4 @@ adminReportsRouter.get('/ridership', requireAuth, requireAdmin, getRidershipRepo
 adminReportsRouter.get('/operations', requireAuth, requireAdmin, getOperations);
 adminReportsRouter.get('/finance', requireAuth, requireAdmin, getFinance);
 adminReportsRouter.get('/sustainability', requireAuth, requireAdmin, getSustainability);
+adminReportsRouter.get('/users', requireAuth, requireAdmin, getUsers);

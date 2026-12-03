@@ -535,6 +535,21 @@ export interface FinanceReport {
     cash_by_staff: { staff_name: string; top_ups: number; credits: number; value_naira: number }[]
 }
 
+export interface UsersReport {
+    accounts: {
+        accounts: number
+        new_accounts: number
+        passengers: number
+        drivers: number
+        transport_personnel: number
+        admins: number
+        profiles_complete: number
+    }
+    progress: { signed_up: number; with_card: number; topped_up: number; rode: number }
+    riders: { riders: number; repeat_riders: number; first_time_riders: number; boardings: number }
+    daily: { day: string; new_accounts: number; riders: number }[]
+}
+
 export type FuelType = 'petrol' | 'diesel'
 
 export interface VehicleFuel {
@@ -574,6 +589,8 @@ export const getOperationsReport = (days: PeriodDays) =>
     apiGet<OperationsReport>(`/admin/reports/operations?days=${days}`)
 export const getFinanceReport = (days: PeriodDays) =>
     apiGet<FinanceReport>(`/admin/reports/finance?days=${days}`)
+export const getUsersReport = (days: PeriodDays) =>
+    apiGet<UsersReport>(`/admin/reports/users?days=${days}`)
 export const getSustainabilityReport = (days: PeriodDays) =>
     apiGet<SustainabilityReport>(`/admin/reports/sustainability?days=${days}`)
 

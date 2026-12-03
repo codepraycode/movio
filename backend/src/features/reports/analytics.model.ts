@@ -153,3 +153,119 @@ export async function walletTotals(since: Date): Promise<WalletTotals> {
     );
     return result.rows[0];
 }
+
+// ---- Users ----
+
+// "Passengers" are ordinary accounts: not drivers, desk staff or admins.
+const PASSENGER = `role = 'user' AND NOT is_admin`;
+
+export interface AccountCounts {
+    accounts: number; // every account, now
+    new_accounts: number; // signed up in the period
+    passengers: number;
+    drivers: number;
+    transport_personnel: number;
+    admins: number;
+    profiles_complete: number; // passengers who added a name and a matric number
+}
+
+export async function accountCounts(since: Date): Promise<AccountCounts> {
+    const result = await query<AccountCounts>(
+        `SELECT COUNT(*)::int AS accounts,
+                COUNT(*) FILTER (WHERE created_at >= $1)::int AS new_accounts,
+                COUNT(*) FILTER (WHERE ${PASSENGER})::int AS passengers,
+                COUNT(*) FILTER (WHERE role = 'driver')::int AS drivers,
+                COUNT(*) FILTER (WHERE role = 'transport_personnel')::int AS transport_personnel,
+                COUNT(*) FILTER (WHERE is_admin)::int AS admins,
+                COUNT(*) FILTER (WHERE ${PASSENGER}
+                                   AND full_name IS NOT NULL AND matric_no IS NOT NULL)::int
+                    AS profiles_complete
+         FROM users`,
+        [since]
+    );
+    return result.rows[0];
+}
+
+export interface PassengerProgress {
+    signed_up: number;
+    with_card: number; // an active card linked now
+    topped_up: number; // at least one top-up, ever
+    rode: number; // at least one real boarding, ever
+}
+
+/**
+ * How far passenger accounts have got, all time. Each step is counted on its own
+ * (a desk top-up can come before a card), so they are shares of sign-ups, not a
+ * strict funnel.
+ */
+export async function passengerProgress(): Promise<PassengerProgress> {
+    const result = await query<PassengerProgress>(
+        `WITH p AS (SELECT user_id FROM users WHERE ${PASSENGER})
+         SELECT
+            (SELECT COUNT(*) FROM p)::int AS signed_up,
+            (SELECT COUNT(DISTINCT n.user_id) FROM nfc_credentials n
+             JOIN p ON p.user_id = n.user_id WHERE n.is_active)::int AS with_card,
+            (SELECT COUNT(DISTINCT w.user_id) FROM transit_wallets w
+             JOIN p ON p.user_id = w.user_id
+             JOIN credit_transactions ct ON ct.wallet_id = w.wallet_id
+             WHERE ct.type IN ('topup_app', 'topup_cash'))::int AS topped_up,
+            (SELECT COUNT(DISTINCT b.student_id) FROM boarding_events b
+             JOIN p ON p.user_id = b.student_id WHERE b.${REAL_TRIP})::int AS rode`
+    );
+    return result.rows[0];
+}
+
+export interface RiderCounts {
+    riders: number; // boarded at least once in the period
+    repeat_riders: number; // boarded on two or more different days in the period
+    first_time_riders: number; // their first boarding ever was in the period
+    boardings: number;
+}
+
+export async function riderCounts(since: Date): Promise<RiderCounts> {
+    const result = await query<RiderCounts>(
+        `WITH r AS (
+            SELECT student_id,
+                   COUNT(DISTINCT (boarded_at AT TIME ZONE 'Africa/Lagos')::date) AS days,
+                   COUNT(*) AS boardings
+            FROM boarding_events
+            WHERE boarded_at >= $1 AND ${REAL_TRIP}
+            GROUP BY student_id
+         ), firsts AS (
+            SELECT student_id, MIN(boarded_at) AS first_at
+            FROM boarding_events WHERE ${REAL_TRIP}
+            GROUP BY student_id
+         )
+         SELECT COUNT(*)::int AS riders,
+                COUNT(*) FILTER (WHERE days >= 2)::int AS repeat_riders,
+                (SELECT COUNT(*) FROM firsts WHERE first_at >= $1)::int AS first_time_riders,
+                COALESCE(SUM(boardings), 0)::int AS boardings
+         FROM r`,
+        [since]
+    );
+    return result.rows[0];
+}
+
+export interface UserDay {
+    day: string;
+    new_accounts: number;
+    riders: number; // different people who boarded that day
+}
+
+export async function userDays(since: Date): Promise<UserDay[]> {
+    const result = await query<UserDay>(
+        `WITH signups AS (
+            SELECT to_char(created_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM-DD') AS day,
+                   COUNT(*)::int AS n
+            FROM users WHERE created_at >= $1 GROUP BY 1
+         ), riders AS (
+            SELECT to_char(boarded_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM-DD') AS day,
+                   COUNT(DISTINCT student_id)::int AS n
+            FROM boarding_events WHERE boarded_at >= $1 AND ${REAL_TRIP} GROUP BY 1
+         )
+         SELECT day, COALESCE(s.n, 0) AS new_accounts, COALESCE(r.n, 0) AS riders
+         FROM signups s FULL JOIN riders r USING (day)`,
+        [since]
+    );
+    return result.rows;
+}
