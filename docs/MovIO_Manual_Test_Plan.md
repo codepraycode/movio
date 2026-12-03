@@ -619,3 +619,30 @@ Local means: the built backend on a throwaway Postgres (the migration applied to
 | CARD-22 | Real reader (firmware 11), flespi, deployed | Plan T5c: start reading, tap a new card 3 times about 2 s apart, link it to a test account, ride a trip, then unlink | 1/3 → 2/3 → 3/3 live; the card boards on the next trip; after unlink it is refused | | |
 | CARD-23 | Deployed on Render | Keep the Cards page open for 5+ minutes | The live feed stays up, or the page says "Reconnecting…" and keeps counting by polling | | |
 | CARD-24 | Phone-width screen | Open Fleet > Cards | Usable | | |
+
+## 33. Unit health and "online" (3 Dec 2026, plan step B5)
+
+Local means: the built backend on a throwaway Postgres (the migration applied to the pre-B5 schema), an in-process `aedes` MQTT broker, a throwaway script playing TapTrace units that publish `health` (QoS 0), an admin, a student, an admin whose database flag was cleared after login, an anonymous client, and headless Chromium on the dashboard. "Online" = heard from in the last 3 minutes, worked out when the API is asked.
+
+| ID | Precondition | Steps | Expected Result | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| HLTH-01 | Pre-B5 schema | Run `2026-12-03_taptrace_health.sql` twice; run `schema.sql` on an empty database | No errors; `health` and `health_at` exist; the migrated and the fresh database have the same `taptrace_devices` columns | Local, 3 Dec | Pass (local) |
+| HLTH-02 | | Parse a full report; one with every field invalid; one with a mix of valid, invalid and unknown fields; `{"csq":0}`; non-JSON, an array, a string, `{}`; `rst` of 25 characters | Full report read; all-invalid gives nothing; only the valid fields kept (unknown ones dropped); partial accepted; the rest give nothing; long `rst` dropped | Local, 3 Dec | Pass (local) |
+| HLTH-03 | | `health` is a known topic; `config`, `cmd`, `diag` still ignored by the bridge | As written | Local, 3 Dec | Pass (local) |
+| HLTH-04 | Unit never seen before | It publishes `health` first | A `pending` row appears; the report is stored; `GET /admin/devices` returns `health`, `health_at`, `last_seen`, `online:true` | Local, 3 Dec | Pass (local) |
+| HLTH-05 | HLTH-04 | An admin socket, an anonymous one, a student's, and an admin-in-token-but-not-in-database socket are connected | Only the admin gets `device:health` (device id and code, report, times, `online`); the other three get nothing | Local, 3 Dec | Pass (local) |
+| HLTH-06 | | A second report with other fields | It replaces the first (fields the new one lacks are gone) | Local, 3 Dec | Pass (local) |
+| HLTH-07 | | Publish non-JSON, `{"csq":500}` and an oversize payload | Ignored: nothing stored, `health_at` unchanged, no event | Local, 3 Dec | Pass (local) |
+| HLTH-08 | | `last_seen` 2 min old; 4 min old; then a new report | Online; offline (the old report is kept); online again | Local, 3 Dec | Pass (local) |
+| HLTH-09 | Registered ready unit | `GET /admin/fleet` fresh and with `last_seen` 5 min old | Rows carry `online` and `health_at`; the offline unit is still listed | Local, 3 Dec | Pass (local) |
+| HLTH-10 | Unit with a health report that is offline | Start a card reading on it; then send a report and try again | 409 "…is offline…"; then 201 | Local, 3 Dec | Pass (local) |
+| HLTH-11 | Firmware 11 unit (never sent health) quiet for 1 hour | Start a card reading | 201 (it is not refused for being quiet) | Local, 3 Dec | Pass (local) |
+| HLTH-12 | Removed unit | It sends health | Stays `removed`; the report is stored | Local, 3 Dec | Pass (local) |
+| HLTH-13 | B1, B2, B3, B7, B8 | Re-run their scripts against the new build | All pass | Local, 3 Dec (B1 in no-key dev mode only) | Pass (local) |
+| HLTH-14 | Dashboard, Fleet, two ready units: one sends health, one is firmware 11 and quiet for 10 min | Open Fleet | Unit 1: "Online" and signal bars with CSQ, "Fix · 9 sats · HDOP 1.2", "590 checks / 10 s", restart reason, uptime. Unit 2: "No health reports" (not "Offline") and "No health report yet" | Local, 3 Dec (headless Chromium) | Pass (local) |
+| HLTH-15 | HLTH-14 | The unit publishes a worse report | The page shows it within 2.5 s (the socket, not the 5 s timer): CSQ 4, "No fix", "Stuck (0 checks)", brownouts, mode | Local, 3 Dec (headless Chromium) | Pass (local) |
+| HLTH-16 | HLTH-15 | The unit's last contact becomes 4 min old | "Offline" chip; "Offline since <time>. Commands can't reach it. If it has power and stays offline, it needs a workshop check (modem, SIM, data plan, antenna, power)."; the last figures stay | Local, 3 Dec (headless Chromium) | Pass (local) |
+| HLTH-17 | HLTH-16 | Control Room > Vehicles; then the unit reports again | The offline unit has an "Offline" chip, the firmware-11 unit has none; a new report clears it without a reload | Local, 3 Dec (headless Chromium) | Pass (local) |
+| HLTH-18 | Real reader, firmware 12 | Power it on, wait 2 min, then unplug its power | Online with real signal/GPS/NFC figures within a minute; Offline about 3 min after the unplug | | |
+| HLTH-19 | Deployed on Render | Keep Fleet open for 10 min | The live updates keep arriving (long-lived websocket through the proxy), or the 5 s polling keeps the page current | | |
+| HLTH-20 | Phone-width screen | Open Fleet | The health row is readable | | |

@@ -20,16 +20,20 @@ import {
     findConfigSource,
     findDeviceByCode,
     findRegisteredDeviceCodeByVehicle,
+    saveHealth,
     touchLastSeen,
 } from './devices.model';
-import { recordStatus, withReadiness } from './devices.service';
+import { recordStatus, toView } from './devices.service';
+import { isOnline } from './online';
 import { describeMissing } from './readiness';
 import { endSessionOfDevice, recordEnrolTap } from '../cards/cards.service';
+import { emitDeviceHealth } from './devices.socket';
 import { noteBridgeMessage, setBridgeState } from './bridge-status';
 import { getRepeatTapMs } from '../settings/settings.service';
 import {
     MAX_PAYLOAD_BYTES,
     buildConfig,
+    parseHealth,
     parseRecord,
     parseStatus,
     parseTopic,
@@ -188,6 +192,11 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
         return;
     }
 
+    if (kind === 'health') {
+        await handleHealth(io, deviceCode, text);
+        return;
+    }
+
     const record = parseRecord(text);
     if (!record) {
         logger.warn(`TapTrace ${deviceCode}: unreadable record "${text}"`);
@@ -242,7 +251,7 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
         case 'TRIP_START': {
             if (await findActiveTripByVehicle(device.vehicle_id)) return; // already running (e.g. a repeated record)
             // Trips need a READY unit: registered, on an active vehicle with a driver.
-            const { ready, missing } = withReadiness(device);
+            const { ready, missing } = toView(device);
             const vehicle = await findVehicleWithDriverById(device.vehicle_id);
             if (!ready || !vehicle?.assigned_driver_id) {
                 logger.warn(
@@ -298,6 +307,34 @@ async function handleMessage(io: Server, topic: string, payload: Buffer): Promis
             return;
         }
     }
+}
+
+/**
+ * A unit's periodic health report. Stored for any unit we know (a waiting unit's health
+ * tells an admin it is alive and working); an unknown unit is added as pending first,
+ * the same as for a record. The admins' screens are told straight away.
+ */
+async function handleHealth(io: Server, deviceCode: string, text: string): Promise<void> {
+    const health = parseHealth(text);
+    if (!health) {
+        logger.warn(`TapTrace ${deviceCode}: unreadable health "${text}"`);
+        return;
+    }
+    let device = await findDeviceByCode(deviceCode);
+    if (!device) {
+        device = await recordStatus(deviceCode, {});
+        await publishConfig(deviceCode); // tell it it is waiting
+    }
+    await saveHealth(device.device_id, health);
+    const now = new Date();
+    emitDeviceHealth(io, {
+        device_id: device.device_id,
+        device_code: deviceCode,
+        health,
+        health_at: now,
+        last_seen: now,
+        online: isOnline(now),
+    });
 }
 
 async function handleTap(

@@ -25,6 +25,7 @@ import { Banner } from '../components/ui/Banner'
 import { IconButton } from '../components/ui/Button'
 import { Tabs } from '../components/ui/Tabs'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { useDeviceHealth } from '../hooks/useDeviceHealth'
 import { useFleet } from '../hooks/useFleet'
 import { useNow } from '../hooks/useNow'
 import { useResource } from '../hooks/useResource'
@@ -81,6 +82,7 @@ export default function ControlRoom() {
         'Could not load that trip.'
     )
     useAutoRefresh(units.refresh, LIST_REFRESH_MS)
+    useDeviceHealth(units.refresh)
     useAutoRefresh(trips.refresh, LIST_REFRESH_MS)
     useAutoRefresh(complaints.refresh, COMPLAINTS_REFRESH_MS)
     useAutoRefresh(detail.refresh, detail.data?.status === 'active' ? LIST_REFRESH_MS : null)

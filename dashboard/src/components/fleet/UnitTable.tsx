@@ -5,6 +5,7 @@ import { Button } from '../ui/Button'
 import { StatusChip } from '../ui/StatusChip'
 import { VEHICLE_TYPE_LABEL } from '../../lib/vehicle'
 import { LastSeen } from './LastSeen'
+import { HealthDetails, OnlineChip } from './UnitHealth'
 import { HARDWARE_FIELDS, HARDWARE_LABELS } from './hardware'
 
 // Registered units: each row is a unit, and through it a vehicle and its driver.
@@ -52,11 +53,15 @@ export function UnitTable({
                                             {d.sim_number}
                                         </span>
                                     )}
-                                    {d.ready && (
-                                        <span className="mt-1 block">
+                                    <span className="mt-1 flex flex-wrap gap-1">
+                                        <OnlineChip
+                                            online={d.online}
+                                            reportsHealth={!!d.health_at}
+                                        />
+                                        {d.ready && (
                                             <StatusChip tone="positive">Ready for trips</StatusChip>
-                                        </span>
-                                    )}
+                                        )}
+                                    </span>
                                 </td>
                                 <td className="whitespace-nowrap">
                                     {vehicle ? (
@@ -102,6 +107,17 @@ export function UnitTable({
                                     >
                                         Remove
                                     </Button>
+                                </td>
+                            </tr>
+
+                            <tr>
+                                <td colSpan={6} className="!pt-0">
+                                    <HealthDetails
+                                        health={d.health}
+                                        healthAt={d.health_at}
+                                        online={d.online}
+                                        lastSeen={d.last_seen}
+                                    />
                                 </td>
                             </tr>
 

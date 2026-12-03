@@ -1,17 +1,17 @@
 import { DEVICE_CODE_PATTERN, type ConfigSource, type HardwareReport } from './devices.types';
-import type { DeviceStatus } from '../../types';
+import type { DeviceStatus, UnitHealth } from '../../types';
 import { readinessOf } from './readiness';
 
 // What arrives from a reader is untrusted input: everything is checked here before it
 // gets near the database. No database or network code, so it is easy to test.
 
-const TOPIC = /^movio\/taptrace\/([^/]+)\/(status|events)$/;
+const TOPIC = /^movio\/taptrace\/([^/]+)\/(status|events|health)$/;
 const PRINTABLE = /^[\x20-\x7e]+$/;
 export const MAX_PAYLOAD_BYTES = 512;
 
 export interface ReaderTopic {
     deviceCode: string;
-    kind: 'status' | 'events';
+    kind: 'status' | 'events' | 'health';
 }
 
 /** The unit and message kind from a topic a reader publishes to, otherwise null. */
@@ -159,4 +159,63 @@ export function parseStatus(payload: string): StatusMessage | null {
             firmware_version: text(fields.fw, 20),
         },
     };
+}
+
+/** A whole number in a range, otherwise undefined. */
+function whole(value: unknown, min: number, max: number): number | undefined {
+    return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+        ? value
+        : undefined;
+}
+
+/** A number (decimals allowed) in a range, otherwise undefined. */
+function amount(value: unknown, min: number, max: number): number | undefined {
+    return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+        ? value
+        : undefined;
+}
+
+const MODES: NonNullable<UnitHealth['mode']>[] = ['normal', 'gps', 'nfc'];
+
+/**
+ * Health report a reader sends on .../health every 60 s and right after it connects:
+ *   {"up":3600,"csq":18,"fix":1,"sats":9,"hdop":1.1,"nfc":590,"q":0,"trip":1,
+ *    "rst":"poweron","bo":0,"mode":"normal"}
+ * Every field is optional; an invalid one is dropped (never stored as a guess), unknown
+ * fields are ignored. Returns null if the payload isn't a JSON object or nothing in it
+ * was usable.
+ */
+export function parseHealth(payload: string): UnitHealth | null {
+    let data: unknown;
+    try {
+        data = JSON.parse(payload);
+    } catch {
+        return null;
+    }
+    if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
+
+    const f = data as Record<string, unknown>;
+    const health: UnitHealth = {};
+    const up = whole(f.up, 0, 10 * 365 * 24 * 3600);
+    const csq = whole(f.csq, 0, 99);
+    const sats = whole(f.sats, 0, 99);
+    const hdop = amount(f.hdop, 0, 99.99);
+    const nfc = whole(f.nfc, 0, 100_000);
+    const q = whole(f.q, 0, 100_000);
+    const bo = whole(f.bo, 0, 100_000);
+    const rst = text(f.rst, 24);
+    if (up !== undefined) health.up = up;
+    if (csq !== undefined) health.csq = csq;
+    if (f.fix === 0 || f.fix === 1) health.fix = f.fix;
+    if (sats !== undefined) health.sats = sats;
+    if (hdop !== undefined) health.hdop = hdop;
+    if (nfc !== undefined) health.nfc = nfc;
+    if (q !== undefined) health.q = q;
+    if (f.trip === 0 || f.trip === 1) health.trip = f.trip;
+    if (rst !== undefined) health.rst = rst;
+    if (bo !== undefined) health.bo = bo;
+    if (typeof f.mode === 'string' && (MODES as string[]).includes(f.mode)) {
+        health.mode = f.mode as NonNullable<UnitHealth['mode']>;
+    }
+    return Object.keys(health).length > 0 ? health : null;
 }

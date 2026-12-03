@@ -103,7 +103,11 @@ CREATE TABLE IF NOT EXISTS taptrace_devices (
     status           VARCHAR(10) NOT NULL DEFAULT 'pending'
         CONSTRAINT taptrace_devices_status_check CHECK (status IN ('pending', 'registered', 'removed')),
     first_seen_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    registered_at    TIMESTAMPTZ -- when an admin last registered it
+    registered_at    TIMESTAMPTZ, -- when an admin last registered it
+    -- The latest `health` message (signal, GPS, NFC, queue ...). NULL until the unit sends one
+    -- (firmware 11 never does). `last_seen` above moves with ANY message; health_at only with this one.
+    health           JSONB,
+    health_at        TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX IF NOT EXISTS taptrace_devices_code_idx ON taptrace_devices (device_code);
 -- A vehicle carries at most one registered reader (units with no vehicle are not limited).

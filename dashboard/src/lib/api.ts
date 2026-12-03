@@ -214,6 +214,28 @@ export interface TapTraceDevice {
     // vehicle that has a driver is ready for trips; `missing` says what it lacks.
     ready: boolean
     missing: ('vehicle' | 'driver')[]
+    // Heard from within the last 3 minutes (computed by the backend, online.ts).
+    online: boolean
+    // The latest health report (B5) and when it came. null until the unit sends one:
+    // firmware 11 never does, so for it "online" only means "sent something recently".
+    health: UnitHealth | null
+    health_at: string | null
+}
+
+// What a unit reports about itself every minute. Every field is optional: the
+// backend keeps only the fields it could read.
+export interface UnitHealth {
+    up?: number // seconds since the unit started
+    csq?: number // signal quality 0-31, 99 = unknown
+    fix?: 0 | 1 // GPS has a position
+    sats?: number
+    hdop?: number
+    nfc?: number // card-reader checks in the last 10 s (0 = the reader is stuck)
+    q?: number // records waiting to be sent
+    trip?: 0 | 1
+    rst?: string // why it last restarted
+    bo?: number // brownouts since the counter was cleared
+    mode?: 'normal' | 'gps' | 'nfc'
 }
 
 // One unit in the Control Room's "Vehicles" list: on a trip, or ready for one.
@@ -222,6 +244,8 @@ export interface FleetUnit {
     device_code: string
     state: 'on_trip' | 'ready'
     last_seen: string | null
+    online: boolean
+    health_at: string | null // null = never sent a health report (firmware 11)
     vehicle: { vehicle_id: string; plate_number: string; vehicle_type: VehicleType }
     driver: { user_id: string; name: string }
     trip_id: string | null

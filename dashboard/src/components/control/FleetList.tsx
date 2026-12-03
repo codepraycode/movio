@@ -1,4 +1,4 @@
-import { Cpu } from 'lucide-react'
+import { Cpu, WifiOff } from 'lucide-react'
 import type { ActiveTrip, FleetUnit } from '../../lib/api'
 import { Segmented } from '../ui/Segmented'
 import { SearchField } from '../ui/Field'
@@ -81,11 +81,19 @@ export function FleetList({
                                     <span className="truncate font-mono font-medium">
                                         {unit.device_code}
                                     </span>
-                                    {onTrip ? (
-                                        <StatusChip tone="positive">On trip</StatusChip>
-                                    ) : (
-                                        <StatusChip tone="neutral">Ready</StatusChip>
-                                    )}
+                                    <span className="flex shrink-0 items-center gap-1">
+                                        {/* Only a unit that sends health reports can be called offline. */}
+                                        {unit.health_at && !unit.online && (
+                                            <StatusChip tone="warning" icon={WifiOff}>
+                                                Offline
+                                            </StatusChip>
+                                        )}
+                                        {onTrip ? (
+                                            <StatusChip tone="positive">On trip</StatusChip>
+                                        ) : (
+                                            <StatusChip tone="neutral">Ready</StatusChip>
+                                        )}
+                                    </span>
                                 </span>
                                 <span className="mt-0.5 block truncate text-[13px]">
                                     <span className="font-mono">{unit.vehicle.plate_number}</span>

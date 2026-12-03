@@ -2,6 +2,7 @@ import type { Server } from 'socket.io';
 import { DatabaseError } from 'pg';
 import * as cardsModel from './cards.model';
 import { findDeviceById } from '../taptrace/devices.model';
+import { isOnline } from '../taptrace/online';
 import { findActiveTripByVehicle } from '../trips/trips.model';
 import { BadRequestError, ConflictError, NotFoundError } from '../../shared/errors';
 import { logger } from '../../shared/utils/logger';
@@ -76,8 +77,13 @@ export async function startSession(
     if (device.vehicle_id && (await findActiveTripByVehicle(device.vehicle_id))) {
         throw new ConflictError('A trip is running on this unit. End it before reading cards.');
     }
-    // TODO(B5): also refuse a unit that stopped sending `health` (offline). Firmware 11
-    // sends no health, so for now "registered, no trip" is all that can be checked.
+    // A unit that reports health and has gone quiet can't hear us: refuse. Firmware 11 sends
+    // no health (health_at stays empty), so for it "registered, no trip" is all there is.
+    if (device.health_at && !isOnline(device.last_seen)) {
+        throw new ConflictError(
+            'This TapTrace unit is offline, so it cannot read cards. Check its power and signal.'
+        );
+    }
 
     await closeExpired(io);
     let session = await cardsModel.findOpenSessionByDevice(deviceId);

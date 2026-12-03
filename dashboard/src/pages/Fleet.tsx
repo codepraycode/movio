@@ -29,6 +29,7 @@ import { StatusChip } from '../components/ui/StatusChip'
 import { Tabs } from '../components/ui/Tabs'
 import FleetCards from './FleetCards'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { useDeviceHealth } from '../hooks/useDeviceHealth'
 import { useQueryParam } from '../hooks/useQueryParam'
 import { useResource } from '../hooks/useResource'
 import { useSnackbar } from '../hooks/useSnackbar'
@@ -63,6 +64,7 @@ export default function Fleet() {
 function Units({ tabs }: { tabs: ReactNode }) {
     const { data, error, refresh } = useResource(loadFleet, 'Could not load the fleet.')
     useAutoRefresh(refresh, REFRESH_MS)
+    useDeviceHealth(refresh)
     const showSnackbar = useSnackbar()
     const [unit, setUnit] = useState<TapTraceDevice | null>(null)
     // 'new' opens an empty vehicle form; a vehicle opens it for editing.

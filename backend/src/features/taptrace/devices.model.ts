@@ -1,5 +1,6 @@
 import { query } from '../../config/db';
-import type { ConfigSource, DeviceWithVehicle, FleetUnit, HardwareIds } from './devices.types';
+import type { UnitHealth } from '../../types';
+import type { ConfigSource, DeviceWithVehicle, FleetRow, HardwareIds } from './devices.types';
 
 const SELECT_DEVICE = `
     SELECT d.*, v.plate_number, v.is_active AS vehicle_active,
@@ -137,6 +138,15 @@ export async function acceptPendingHardware(deviceId: string): Promise<boolean> 
     return (result.rowCount ?? 0) > 0;
 }
 
+/** Stores the unit's latest health report. Also counts as hearing from it. */
+export async function saveHealth(deviceId: string, health: UnitHealth): Promise<void> {
+    await query(
+        `UPDATE taptrace_devices SET health = $1, health_at = now(), last_seen = now()
+         WHERE device_id = $2`,
+        [JSON.stringify(health), deviceId]
+    );
+}
+
 /** Called for every message a unit sends, so the dashboard shows when it was last heard from. */
 export async function touchLastSeen(deviceId: string): Promise<void> {
     await query(`UPDATE taptrace_devices SET last_seen = now() WHERE device_id = $1`, [deviceId]);
@@ -173,10 +183,10 @@ export async function findRegisteredDeviceCodeByVehicle(
  * still needs a vehicle or a driver is not here: Fleet shows what it lacks.
  * The trip is the vehicle's active trip, whoever started it (reader or `yarn trips`).
  */
-export async function listFleetUnits(): Promise<FleetUnit[]> {
-    const result = await query<FleetUnit>(
+export async function listFleetUnits(): Promise<FleetRow[]> {
+    const result = await query<FleetRow>(
         `SELECT
-             d.device_id, d.device_code, d.last_seen,
+             d.device_id, d.device_code, d.last_seen, d.health_at,
              CASE WHEN t.trip_id IS NULL THEN 'ready' ELSE 'on_trip' END AS state,
              json_build_object(
                  'vehicle_id', v.vehicle_id, 'plate_number', v.plate_number,

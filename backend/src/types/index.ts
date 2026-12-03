@@ -67,6 +67,22 @@ export interface Route {
 export const DEVICE_STATUSES = ['pending', 'registered', 'removed'] as const;
 export type DeviceStatus = (typeof DEVICE_STATUSES)[number];
 
+// What a unit says about itself on  .../health  (bridge.types.ts: parseHealth). Every field
+// is optional: a missing or invalid one is dropped, never guessed.
+export interface UnitHealth {
+    up?: number; // seconds since it started
+    csq?: number; // signal quality, 0-31 (99 = unknown)
+    fix?: 0 | 1; // GPS has a position
+    sats?: number; // satellites used
+    hdop?: number; // GPS accuracy, lower is better
+    nfc?: number; // card-reader checks in the last 10 s (0 = the reader is stuck)
+    q?: number; // records waiting to be sent
+    trip?: 0 | 1; // a trip is running
+    rst?: string; // why it last restarted
+    bo?: number; // brownouts since the counter was cleared
+    mode?: 'normal' | 'gps' | 'nfc'; // normal, or a remote check running (B6)
+}
+
 export interface TapTraceDevice {
     device_id: string;
     device_code: string; // "taptrace-01": MQTT topic name and the label on the box
@@ -82,6 +98,8 @@ export interface TapTraceDevice {
     status: DeviceStatus;
     first_seen_at: Date;
     registered_at: Date | null;
+    health: UnitHealth | null;
+    health_at: Date | null;
 }
 
 export const TRIP_STATUSES = ['active', 'completed', 'cancelled'] as const;

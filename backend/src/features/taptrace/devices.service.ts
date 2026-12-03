@@ -11,6 +11,7 @@ import type {
     HardwareIds,
     HardwareReport,
 } from './devices.types';
+import { isOnline } from './online';
 import { readinessOf } from './readiness';
 
 /** Turns database constraint errors into messages an admin can act on. */
@@ -39,10 +40,11 @@ async function getDevice(deviceId: string): Promise<DeviceWithVehicle> {
     return device;
 }
 
-/** Adds `ready` and `missing`, worked out from the row as it is now. */
-export function withReadiness(device: DeviceWithVehicle): DeviceView {
+/** Adds `ready`, `missing` and `online`, worked out from the row as it is now. */
+export function toView(device: DeviceWithVehicle): DeviceView {
     return {
         ...device,
+        online: isOnline(device.last_seen),
         ...readinessOf({
             status: device.status,
             hasVehicle: device.vehicle_id !== null,
@@ -53,11 +55,14 @@ export function withReadiness(device: DeviceWithVehicle): DeviceView {
 }
 
 export async function listFleet(): Promise<FleetUnit[]> {
-    return devicesModel.listFleetUnits();
+    return (await devicesModel.listFleetUnits()).map((unit) => ({
+        ...unit,
+        online: isOnline(unit.last_seen),
+    }));
 }
 
 export async function listDevices(): Promise<DeviceView[]> {
-    return (await devicesModel.listDevices()).map(withReadiness);
+    return (await devicesModel.listDevices()).map(toView);
 }
 
 export async function registerDevice(
@@ -74,7 +79,7 @@ export async function registerDevice(
     if (!registered) {
         throw new ConflictError('This unit is already registered');
     }
-    return withReadiness(await getDevice(deviceId));
+    return toView(await getDevice(deviceId));
 }
 
 export async function updateDevice(
@@ -91,7 +96,7 @@ export async function updateDevice(
     if (!updated) {
         throw new ConflictError('Register this unit before editing it');
     }
-    return withReadiness(await getDevice(deviceId));
+    return toView(await getDevice(deviceId));
 }
 
 export async function removeDevice(deviceId: string): Promise<DeviceView> {
@@ -100,7 +105,7 @@ export async function removeDevice(deviceId: string): Promise<DeviceView> {
     if (!removed) {
         throw new ConflictError('This unit has already been removed');
     }
-    return withReadiness(await getDevice(deviceId));
+    return toView(await getDevice(deviceId));
 }
 
 export async function acceptHardware(deviceId: string): Promise<DeviceView> {
@@ -109,7 +114,7 @@ export async function acceptHardware(deviceId: string): Promise<DeviceView> {
     if (!accepted) {
         throw new ConflictError('This unit has no hardware change waiting to be accepted');
     }
-    return withReadiness(await getDevice(deviceId));
+    return toView(await getDevice(deviceId));
 }
 
 /**
