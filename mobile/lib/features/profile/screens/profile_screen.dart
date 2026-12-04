@@ -263,7 +263,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             const _InfoRow(
                               icon: Icons.workspace_premium_outlined,
                               label: 'Supervisor',
-                              value: 'Dr. Ibraheem T. Jimoh',
+                              value: 'Dr. Ibraheem Temitope Jimoh',
                             ),
                           ],
                         ),

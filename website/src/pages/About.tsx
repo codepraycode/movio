@@ -14,6 +14,9 @@ import {
     PARTNER_CONTACT,
     REPO_URL,
     SUPERVISOR,
+    SUPERVISOR_BIBTEX,
+    SUPERVISOR_CITE,
+    SUPERVISOR_LINKS,
 } from '@/lib/contact'
 
 // Everything on this page is a fact from the project record: the survey data,
@@ -76,14 +79,14 @@ const SDGS = [
     { tag: 'SDG 11', text: 'Sustainable Cities and Communities: data for fuller, fewer wasted trips.' },
 ]
 
-const CITATION_TEXT = `${AUTHOR_CITE} (${YEAR}). ${TITLE} [Computer software]. Supervised by ${SUPERVISOR}. ${INSTITUTION}. ${REPO_URL}`
+// APA style: the student first, then the supervisor, before the title.
+const CITATION_TEXT = `${AUTHOR_CITE}, & ${SUPERVISOR_CITE} (${YEAR}). ${TITLE} [Computer software]. ${INSTITUTION}. ${REPO_URL}`
 
 const BIBTEX = `@software{movio${YEAR},
-  author       = {${AUTHOR_BIBTEX}},
+  author       = {${AUTHOR_BIBTEX} and ${SUPERVISOR_BIBTEX}},
   title        = {${TITLE}},
   year         = {${YEAR}},
   organization = {${INSTITUTION}},
-  note         = {Final-year Software Engineering project, supervised by ${SUPERVISOR}},
   url          = {${REPO_URL}}
 }`
 
@@ -237,6 +240,20 @@ export function About() {
                             <dt className="text-sm text-neutral-500">Project supervisor</dt>
                             <dd className="mt-1 font-medium">{SUPERVISOR}</dd>
                             <dd className="text-sm text-neutral-600">{INSTITUTION}</dd>
+                            <dd className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                                {SUPERVISOR_LINKS.map((link) => (
+                                    <a
+                                        key={link.href}
+                                        href={link.href}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="text-brand-700 inline-flex items-center gap-1 underline underline-offset-2"
+                                    >
+                                        {link.label}
+                                        <ExternalLink className="h-3.5 w-3.5" />
+                                    </a>
+                                ))}
+                            </dd>
                         </div>
                     </dl>
                     <p className="mt-4 text-sm text-neutral-600">
