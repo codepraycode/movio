@@ -221,6 +221,22 @@ CREATE TABLE IF NOT EXISTS location_updates (
 CREATE INDEX IF NOT EXISTS idx_location_updates_trip ON location_updates(trip_id);
 
 -- ============================================================
+-- TRIP REPLAYS (4 Dec 2026)
+-- ============================================================
+-- A finished real trip played again on the live maps (features/replays). Nothing is
+-- written to trips or location_updates; this only remembers which replays run.
+CREATE TABLE IF NOT EXISTS trip_replays (
+    replay_id       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    source_trip_id  UUID NOT NULL REFERENCES trips(trip_id) ON DELETE CASCADE,
+    started_by      UUID REFERENCES users(user_id) ON DELETE SET NULL,
+    started_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ended_at        TIMESTAMPTZ,
+    ended_by        UUID REFERENCES users(user_id) ON DELETE SET NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_trip_replays_running
+    ON trip_replays (source_trip_id) WHERE ended_at IS NULL;
+
+-- ============================================================
 -- TRANSIT WALLETS
 -- ============================================================
 CREATE TABLE IF NOT EXISTS transit_wallets (
@@ -327,6 +343,7 @@ ALTER TABLE device_commands ENABLE ROW LEVEL SECURITY;
 ALTER TABLE device_diag ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trips ENABLE ROW LEVEL SECURITY;
 ALTER TABLE location_updates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE trip_replays ENABLE ROW LEVEL SECURITY;
 ALTER TABLE transit_wallets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE credit_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE boarding_events ENABLE ROW LEVEL SECURITY;

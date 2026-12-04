@@ -85,7 +85,14 @@ export interface ActiveTrip {
     longitude: number | null
     last_location_at: string | null
     is_simulated: boolean // started from the Simulator page (local testing only)
+    // A replay of a finished real trip (Replays page): when that trip started. null = live.
+    replay_of: string | null
 }
+
+// Each round of a replay has its own trip id, a name-based UUID (version 5), while real
+// trips get random ones (version 4). So a replay's id is recognised even after its round
+// ended and it left the live list (backend features/replays/replays.service.ts).
+export const isReplayTripId = (id: string) => id.charAt(14) === '5'
 
 export function getActiveTrips(): Promise<ActiveTrip[]> {
     return apiGet<ActiveTrip[]>('/tracking/active')
@@ -806,3 +813,45 @@ export const linkCard = (card: { uid: string; user_id: string; session_id: strin
 
 export const unlinkCard = (credentialId: string) =>
     apiMutate<Card>(`/admin/cards/${credentialId}/unlink`, 'POST', {})
+
+// ---- Replays of recorded trips (super admin only) ----
+
+export interface RecordedTrip {
+    trip_id: string
+    device_code: string | null
+    plate_number: string
+    route_name: string | null
+    start_time: string
+    end_time: string
+    points: number
+    on_campus_points: number
+    replaying: boolean
+}
+
+export interface Replay {
+    replay_id: string
+    source_trip_id: string
+    device_code: string | null
+    plate_number: string
+    route_name: string | null
+    source_start: string
+    source_end: string
+    points: number
+    started_at: string
+    started_by_name: string | null
+    current_trip_id: string
+    progress: number
+    loops_completed: number
+}
+
+export interface ReplayState {
+    public: boolean
+    running: Replay[]
+    recordable: RecordedTrip[]
+}
+
+export const getReplays = () => apiGet<ReplayState>('/admin/replays')
+export const startReplay = (tripId: string) =>
+    apiMutate<Replay>('/admin/replays', 'POST', { trip_id: tripId })
+export const stopReplay = (replayId: string) =>
+    apiMutate<null>(`/admin/replays/${replayId}/stop`, 'POST')

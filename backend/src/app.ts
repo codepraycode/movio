@@ -13,6 +13,7 @@ import { adminReportsRouter } from './features/reports/reports.routes';
 import { adminVehiclesRouter } from './features/vehicles/vehicles.routes';
 import usersRoutes, { adminUsersRouter } from './features/users/users.routes';
 import { adminPeopleRouter } from './features/people/people.routes';
+import { adminReplaysRouter } from './features/replays/replays.routes';
 import { adminRoutesRouter, routesRouter } from './features/routes/routes.routes';
 import { adminDevicesRouter, adminFleetRouter } from './features/taptrace/devices.routes';
 import { adminCardsRouter, adminEnrolRouter } from './features/cards/cards.routes';
@@ -52,6 +53,7 @@ app.use('/api/v1/admin/reports', adminReportsRouter);
 app.use('/api/v1/admin/vehicles', adminVehiclesRouter);
 app.use('/api/v1/admin/users', adminUsersRouter);
 app.use('/api/v1/admin/people', adminPeopleRouter);
+app.use('/api/v1/admin/replays', adminReplaysRouter); // super admin
 app.use('/api/v1/admin/routes', adminRoutesRouter);
 app.use('/api/v1/admin/trips', adminTripsRouter);
 app.use('/api/v1/admin/devices', adminDevicesRouter);

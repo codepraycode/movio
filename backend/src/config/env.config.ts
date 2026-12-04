@@ -57,6 +57,9 @@ export const env = {
     // The dashboard simulator (Dashboard > Simulator). LOCAL TESTING ONLY: never set it
     // on Render. Its trips are real rows, flagged is_simulated, and left out of reports.
     SIMULATOR_ENABLED: process.env.SIMULATOR_ENABLED === 'true',
+    // Replays of recorded trips (Dashboard > Replays, super admin). Shown on every map
+    // like live trips unless this is 'false', which keeps them for admins only.
+    REPLAYS_PUBLIC: process.env.REPLAYS_PUBLIC !== 'false',
     CORS_ORIGINS: (process.env.CORS_ORIGINS || '')
         .split(',')
         .map((origin) => origin.trim().replace(/\/$/, ''))

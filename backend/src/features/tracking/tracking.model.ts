@@ -21,7 +21,7 @@ export async function insertLocationUpdate(
 // boardings - the ridership report is what counts total boardings.
 const ACTIVE_TRIP_SELECT = `
     SELECT
-        t.trip_id, t.status, t.start_time, t.is_simulated,
+        t.trip_id, t.status, t.start_time, t.is_simulated, NULL::text AS replay_of,
         v.plate_number, v.vehicle_type, v.capacity,
         t.route_id, r.route_name,
         COALESCE(u.full_name, u.username) AS driver_name,
@@ -57,7 +57,7 @@ export async function findActiveTripsWithLastLocation(): Promise<ActiveTripRow[]
 // query never even reads the users name columns for this path.
 const PUBLIC_ACTIVE_TRIP_SELECT = `
     SELECT
-        t.trip_id, t.status, t.start_time,
+        t.trip_id, t.status, t.start_time, NULL::text AS replay_of,
         v.plate_number, v.vehicle_type, v.capacity,
         t.route_id, r.route_name,
         (

@@ -25,6 +25,11 @@ export interface PublicTrip {
     latitude: number | null
     longitude: number | null
     last_location_at: string | null
+    /**
+     * Set when this is a replay of a finished real trip: when that trip started (ISO).
+     * It moves like a live vehicle; the card says "Recorded trip" instead of live details.
+     */
+    replay_of: string | null
 }
 
 /** Postgres numerics arrive as strings over JSON — coerce to a real number. */
@@ -48,6 +53,7 @@ export function normalizeTrip(raw: Record<string, unknown>): PublicTrip {
         latitude: num(raw.latitude),
         longitude: num(raw.longitude),
         last_location_at: raw.last_location_at == null ? null : String(raw.last_location_at),
+        replay_of: raw.replay_of == null ? null : String(raw.replay_of),
     }
 }
 

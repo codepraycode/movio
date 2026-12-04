@@ -677,25 +677,35 @@ function VehicleCard({
                 </button>
             </div>
 
-            <div className="mt-4">
-                <div className="mb-1.5 flex items-baseline justify-between text-sm">
-                    <span className="text-neutral-600">On board</span>
-                    <span className="font-mono">
-                        {trip.passenger_count}/{trip.capacity}
-                    </span>
-                </div>
-                <div className="bg-neutral-200 h-1.5 overflow-hidden rounded-full">
-                    <div
-                        className="bg-brand-600 h-full rounded-full transition-all"
-                        style={{ width: `${occupancy * 100}%` }}
-                    />
-                </div>
-            </div>
+            {trip.replay_of ? (
+                // A replay of a recorded trip: nothing to catch or board, so no live details.
+                <p className="mt-4 rounded-xl bg-neutral-100 px-4 py-3 text-sm text-neutral-700">
+                    <span className="font-medium">Recorded trip</span> ·{' '}
+                    {formatRecorded(trip.replay_of)}
+                </p>
+            ) : (
+                <>
+                    <div className="mt-4">
+                        <div className="mb-1.5 flex items-baseline justify-between text-sm">
+                            <span className="text-neutral-600">On board</span>
+                            <span className="font-mono">
+                                {trip.passenger_count}/{trip.capacity}
+                            </span>
+                        </div>
+                        <div className="bg-neutral-200 h-1.5 overflow-hidden rounded-full">
+                            <div
+                                className="bg-brand-600 h-full rounded-full transition-all"
+                                style={{ width: `${occupancy * 100}%` }}
+                            />
+                        </div>
+                    </div>
 
-            <p className={`mt-4 text-xs font-medium ${STATE_TEXT[freshness]}`}>
-                {FRESHNESS_LABEL[freshness]} · position updated{' '}
-                {relativeSeen(trip.last_location_at, now)}
-            </p>
+                    <p className={`mt-4 text-xs font-medium ${STATE_TEXT[freshness]}`}>
+                        {FRESHNESS_LABEL[freshness]} · position updated{' '}
+                        {relativeSeen(trip.last_location_at, now)}
+                    </p>
+                </>
+            )}
             {trip.latitude != null && trip.longitude != null && (
                 <p className="mt-1 text-xs text-neutral-500">
                     <span className="font-mono">{formatCoords(trip.latitude, trip.longitude)}</span>
@@ -707,6 +717,13 @@ function VehicleCard({
             )}
         </div>
     )
+}
+
+// "4 Dec, 08:15": when the replayed trip was recorded, in the visitor's time zone.
+function formatRecorded(iso: string): string {
+    const d = new Date(iso)
+    const day = d.toLocaleDateString([], { day: 'numeric', month: 'short' })
+    return `${day}, ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
 }
 
 function relativeSeen(iso: string | null, now: number): string {

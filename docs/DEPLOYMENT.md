@@ -73,6 +73,8 @@ When a reset ships with new code (a changed schema), do steps 2–4 and push str
 
 **Existing database, simulated trips (3 Dec 2026):** run `backend/db/migrations/2026-12-03_simulated_trips.sql` **before** pushing the backend that needs it (every report query reads `trips.is_simulated`). It adds one column with a default, so the backend that is live keeps working; safe to run twice. **Never set `SIMULATOR_ENABLED` on Render**: the Simulator is for a local backend only.
 
+**Existing database, trip replays (4 Dec 2026):** run `backend/db/migrations/2026-12-04_trip_replays.sql` in the Supabase SQL Editor **before** pushing the backend that needs it: the new backend reads `trip_replays` at start-up and on every `/tracking/active` request through the replay list. One new table; the old backend keeps working; safe to run twice. Replays are public by default; set `REPLAYS_PUBLIC=false` on Render to keep them for admins only.
+
 **Existing database, remote checks (3 Dec 2026):** run `backend/db/migrations/2026-12-03_device_commands.sql` in the Supabase SQL Editor **before** pushing the code that needs it. It adds two tables (`device_commands`, `device_diag`); the old backend keeps working. Safe to run twice. The flespi tokens must also allow `cmd` (backend publishes) and `diag` (units publish), as in CLAUDE.md §9.5.
 
 **Existing database, unit health (3 Dec 2026):** run `backend/db/migrations/2026-12-03_taptrace_health.sql` in the Supabase SQL Editor **before** pushing the code that needs it. It adds two nullable columns to `taptrace_devices` (the latest `health` report and when it came) and is safe to run twice; the old backend keeps working.

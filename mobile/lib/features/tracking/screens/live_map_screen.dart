@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/env.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/format.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -1378,40 +1379,57 @@ class _VehicleInfoSheet extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
-          // Occupancy — onboarded vs capacity, with a bar.
-          Row(
-            children: [
-              Text('Onboarded', style: AppTypography.caption),
-              const Spacer(),
-              Text(
-                '${meta.passengerCount} / ${meta.capacity} seats',
-                style: AppTypography.dataMd.copyWith(fontSize: 13),
+          if (meta.replayOf != null)
+            // A replay of a recorded trip: nothing to catch or board, so no
+            // occupancy or live status, just what it is.
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.lineSoft,
+                borderRadius: AppRadius.brMd,
               ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: occupancy,
-              minHeight: 7,
-              backgroundColor: AppColors.lineSoft,
-              valueColor: const AlwaysStoppedAnimation(AppColors.brand600),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              VehicleMarker(freshness: freshness, size: 12, shadow: false),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  '${freshness.label} · position updated $_lastSeen',
-                  style: AppTypography.caption,
+              child: Text(
+                'Recorded trip · ${formatDayTime(meta.replayOf!)}',
+                style: AppTypography.caption.copyWith(color: AppColors.ink),
+              ),
+            )
+          else ...[
+            // Occupancy — onboarded vs capacity, with a bar.
+            Row(
+              children: [
+                Text('Onboarded', style: AppTypography.caption),
+                const Spacer(),
+                Text(
+                  '${meta.passengerCount} / ${meta.capacity} seats',
+                  style: AppTypography.dataMd.copyWith(fontSize: 13),
                 ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: occupancy,
+                minHeight: 7,
+                backgroundColor: AppColors.lineSoft,
+                valueColor: const AlwaysStoppedAnimation(AppColors.brand600),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Row(
+              children: [
+                VehicleMarker(freshness: freshness, size: 12, shadow: false),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    '${freshness.label} · position updated $_lastSeen',
+                    style: AppTypography.caption,
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 4),
           // Where it is, in numbers, and how far from the user when they are located.
           Text(

@@ -51,5 +51,7 @@ services:
         sync: false
       - key: PAYSTACK_PUBLIC_KEY
         sync: false
+      - key: REPLAYS_PUBLIC  # replays of recorded trips on every map; 'false' = admins only
+        value: "true"
       - key: FCM_SERVICE_ACCOUNT_JSON  # Firebase service-account key (JSON or base64 of it); unset = no tap pushes
         sync: false

@@ -80,8 +80,10 @@ export function TopBar({ navOpen, onToggleNav }: { navOpen: boolean; onToggleNav
 
 // What the fleet is doing right now, visible from every page.
 function LiveStrip() {
-    const { trips, connected, openComplaints } = useFleet()
+    const { trips: all, connected, openComplaints } = useFleet()
     const now = useNow()
+    // Replays of recorded trips are not service: the strip counts live trips only.
+    const trips = all?.filter((t) => !t.replay_of)
 
     const onBoard = trips?.reduce((sum, t) => sum + t.passenger_count, 0)
     const reporting = trips?.filter((t) => freshnessOf(t.last_location_at, now) === 'live').length

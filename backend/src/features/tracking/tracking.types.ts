@@ -26,6 +26,10 @@ export interface ActiveTripRow
     longitude: LocationUpdate['longitude'] | null;
     last_location_at: LocationUpdate['recorded_at'] | null;
     is_simulated: boolean; // a dashboard-simulator trip: clients label it
+    // A replay of a finished real trip (features/replays): when that trip started, ISO.
+    // null = a live trip. Clients show replays like live trips but say "Recorded trip"
+    // when one is selected.
+    replay_of: string | null;
 }
 
 /**

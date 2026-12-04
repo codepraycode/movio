@@ -18,6 +18,7 @@ class ActiveTrip {
     this.latitude,
     this.longitude,
     this.lastLocationAt,
+    this.replayOf,
   });
 
   final String tripId;
@@ -33,6 +34,11 @@ class ActiveTrip {
   final double? latitude;
   final double? longitude;
   final DateTime? lastLocationAt;
+
+  /// Set when this is a replay of a finished real trip: when that trip started.
+  /// It moves like a live vehicle; its info sheet says "Recorded trip" instead
+  /// of live details (nothing to catch or board).
+  final DateTime? replayOf;
 
   bool get hasLocation => latitude != null && longitude != null;
 
@@ -56,6 +62,7 @@ class ActiveTrip {
       latitude: latitude,
       longitude: longitude,
       lastLocationAt: lastLocationAt,
+      replayOf: replayOf,
     );
   }
 
@@ -81,6 +88,7 @@ class ActiveTrip {
       latitude: toDouble(json['latitude']),
       longitude: toDouble(json['longitude']),
       lastLocationAt: toDate(json['last_location_at']),
+      replayOf: toDate(json['replay_of'])?.toLocal(),
     );
   }
 }

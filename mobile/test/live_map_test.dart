@@ -391,6 +391,53 @@ void main() {
     }, followPause: const Duration(milliseconds: 200));
   });
 
+  // A replay of a recorded trip moves like a live vehicle, but its sheet says
+  // what it is instead of seats and live status (engineer's decision, 4 Dec 2026).
+  testWidgets('a replayed trip says "Recorded trip" and shows no seats', (
+    tester,
+  ) async {
+    final recorded = DateTime(2026, 12, 4, 8, 15);
+    await _openMap(
+      tester,
+      () => MockClient((request) async {
+        if (!request.url.path.endsWith('/tracking/active')) {
+          return http.Response.bytes(_tile, 200);
+        }
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': [
+              {
+                ..._trip('1', 7.3037, const Duration(seconds: 1)),
+                'replay_of': recorded.toUtc().toIso8601String(),
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+      () async {
+        await tester.tap(find.byType(VehicleMarker).first);
+        await _settle(tester);
+        expect(find.textContaining('Recorded trip · '), findsOneWidget);
+        expect(find.textContaining('8:15 AM'), findsOneWidget);
+        expect(find.text('Onboarded'), findsNothing);
+        expect(find.textContaining('position updated'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  testWidgets('a live trip still shows seats and live status', (tester) async {
+    await _openMap(tester, () => _fleetServer(1), () async {
+      await tester.tap(find.byType(VehicleMarker).first);
+      await _settle(tester);
+      expect(find.textContaining('Recorded trip'), findsNothing);
+      expect(find.text('Onboarded'), findsOneWidget);
+      expect(find.textContaining('position updated'), findsOneWidget);
+    });
+  });
+
   // Users can zoom out to see the whole campus.
   testWidgets('the map can be zoomed out to see the whole campus', (
     tester,

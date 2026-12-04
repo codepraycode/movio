@@ -881,3 +881,22 @@ Engineer's rules (CLAUDE.md §9.1): a trip is a bucket of riders; any tap during
 | BP-12 | Same phone | Sign out; tap the card | No notification; the token row is gone | | Not run |
 | BP-13 | Dashboard, a trip with riders | Open the trip detail and the top bar | Counts read as riders on this trip (nobody "left" until the trip ends) | | Not run; wording to decide |
 
+## 46. Trip replays (4 Dec 2026)
+
+Engineer's decisions (CLAUDE.md §7.5): the super admin replays finished real trips on every map, exactly as recorded and on a loop; the pins look like live ones; selecting one says "Recorded trip"; replays never count as trips, riders or fares. Tested locally on 4 Dec 2026: built backend on a throwaway Postgres (Docker) with a copy of the real trip of 4 Dec, 08:15 (565 positions, read from Supabase without changes), MQTT off; dashboard and website built against it in headless Chromium; app widget tests.
+
+| ID | Setup | Steps | Expected | Run | Result |
+| --- | --- | --- | --- | --- | --- |
+| RP-1 | Migration | `schema.sql` twice, then `2026-12-04_trip_replays.sql` twice | No errors; one table, partial unique index, RLS on | Local, 4 Dec | Pass (local) |
+| RP-2 | Super admin, plain admin, student | `GET /admin/replays`, start and stop as each | 401 without a token; 403 for plain admin and student; 200 for the super admin | Local, 4 Dec | Pass (local) |
+| RP-3 | A finished real trip, a simulated trip | `GET /admin/replays`; start with `nope`, the simulated trip, the real trip twice | Only the real trip listed (565 positions, 560 on campus); 422; 400; 201; 409 | Local, 4 Dec | Pass (local) |
+| RP-4 | Replay started, socket listening | Watch the first 15 s; `GET /tracking/public/active` and `/tracking/active` | `trip:started` with `replay_of`; no position before the first point; then each recorded point in order, 5004 ms apart for a recorded 5000 ms; public row has no driver name and 0 passengers; nothing written to `trips` or `location_updates` | Local, 4 Dec | Pass (local) |
+| RP-5 | Replay running | Restart the backend | Same trip id, resumes at the right place, no second `trip:started` | Local, 4 Dec | Pass (local) |
+| RP-6 | A 12 s real trip with 3 points | Replay for 14.5 s | Points in order then from the start; first round `trip:ended`, second round a new trip id | Local, 4 Dec | Pass (local) |
+| RP-7 | Replay running | Stop as plain admin, then super admin, then again | 403; 200 + `trip:ended` + gone from the maps; 404; row kept with `ended_at`/`ended_by` | Local, 4 Dec | Pass (local) |
+| RP-8 | `REPLAYS_PUBLIC=false` | Public endpoint, student, admin; anonymous and admin sockets | None; none; admin sees it; anonymous socket gets no replay events, admin socket does | Local, 4 Dec | Pass (local) |
+| RP-9 | Dashboard, super admin | Replays page; Control Room; click the replayed vehicle | Running replay and recorded trips (with off-campus count); top bar and Trips tab count 0 trips; panel "Replay of a recorded trip · Recorded trip · 4 Dec, 08:15", no failed trip load, camera on the vehicle; no sideways overflow at 390 px | Local, 4 Dec (headless Chromium) | Pass (local) |
+| RP-10 | Dashboard, plain admin | Open `/replays` | Notice "Only the super admin…"; no Replays in the sidebar | Local, 4 Dec | Pass (local) |
+| RP-11 | Website `/live` | Click the replayed vehicle | "Recorded trip · 4 Dec, 08:15"; no "On board" or live status | Local, 4 Dec (headless Chromium) | Pass (local) |
+| RP-12 | App | `flutter test` (2 new in `live_map_test.dart`) | Replay sheet: "Recorded trip · Thu 4 Dec · 8:15 AM", no seats or live status; a live trip still shows them | 4 Dec: `flutter analyze` clean, 84 tests pass | Pass (tests) |
+| RP-13 | Deployed backend, Supabase migration run, a real phone | Start a replay; watch the app and the website on a phone | Vehicle moves like a live one; sheet says Recorded trip; Render restart keeps it playing | | Not run |

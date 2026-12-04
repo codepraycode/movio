@@ -57,8 +57,8 @@ The backend serves a REST API under **`/api/v1`** and live events over **Socket.
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
-| GET | `/tracking/active` | user | Active trips with last position, occupancy and `route_id` |
-| GET | `/tracking/public/active` | public | Same, without driver names (public website) |
+| GET | `/tracking/active` | user | Active trips with last position, occupancy and `route_id`, then any replays of recorded trips (`replay_of` = when the recorded trip started; `null` for live trips) |
+| GET | `/tracking/public/active` | public | Same, without driver names (public website). Replays included unless `REPLAYS_PUBLIC=false` |
 | GET | `/routes` | user | Active routes with stops and optional road line |
 | GET | `/boarding/my-trips` | user | Your boarding history |
 | POST | `/trips/start` | driver | Start a trip (one active trip per vehicle) |
@@ -127,6 +127,16 @@ Cards are linked by reading them on a TapTrace unit. A card must be read **3 sep
 | PATCH | `/admin/settings` | super | Change the fare or repeat-tap window |
 | PUT | `/admin/settings/sustainability` | admin | Fuel and emission assumptions, with their source |
 | GET / POST / DELETE | `/admin/admins[/:id]` | super | List, grant (`{ email }`) or remove admin access |
+
+### Replays of recorded trips
+
+A finished real trip played again on every live map, exactly as recorded (same positions and timing, gaps included), on a loop. Nothing is written to `trips` or `location_updates`; reports leave replays out. Each round has its own trip id (a version-5 UUID; real trips get version 4) and uses the usual `trip:started`, `location:update` and `trip:ended` events. With `REPLAYS_PUBLIC=false` only admins get them.
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| GET | `/admin/replays` | super | `{public, running, recordable}`: running replays and the last 50 finished real trips with 2+ positions |
+| POST | `/admin/replays` | super | `{ trip_id }`: start a replay. 400 = not a finished real trip or fewer than 2 positions; 409 = already playing; 422 = not a UUID |
+| POST | `/admin/replays/:id/stop` | super | Stop it (the row is kept with who and when). 404 = not running |
 
 ### Simulator (local development only)
 

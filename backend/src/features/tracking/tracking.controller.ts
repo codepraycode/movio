@@ -36,12 +36,12 @@ export async function updateLocation(
  * Returns all currently active trips with their most recent location.
  */
 export async function getActiveTrips(
-    _req: Request,
+    req: Request,
     res: Response,
     next: NextFunction
 ): Promise<void> {
     try {
-        const trips = await getActiveTripsWithLocation();
+        const trips = await getActiveTripsWithLocation(req.user?.is_admin === true);
         sendSuccess(res, trips, 'Active trips retrieved');
     } catch (err) {
         next(err);

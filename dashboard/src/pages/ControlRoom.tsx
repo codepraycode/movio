@@ -7,6 +7,7 @@ import {
     getFleet,
     getRoutes,
     getTripDetail,
+    isReplayTripId,
     getTrips,
     type ActiveTrip,
     type TripDetail as Trip,
@@ -21,6 +22,7 @@ import { RouteList } from '../components/control/RouteList'
 import { PanelSheetFrame, SheetHandle } from '../components/control/PanelSheet'
 import { SNAP_HEIGHT, type Snap } from '../components/control/sheet-snap'
 import { TripDetail } from '../components/control/TripDetail'
+import { ReplayDetail } from '../components/control/ReplayDetail'
 import { TripList } from '../components/control/TripList'
 import { Banner } from '../components/ui/Banner'
 import { IconButton } from '../components/ui/Button'
@@ -91,8 +93,13 @@ export default function ControlRoom() {
     const trips = useResource(getTrips, 'Could not load trips.')
     const routes = useResource(getRoutes, 'Could not load routes.')
     const complaints = useResource(loadComplaints, 'Could not load complaints.')
+    // A replay of a recorded trip has no trip row to load: it gets its own small panel.
+    const selectedReplay = tripId ? isReplayTripId(tripId) : false
     const detail = useResource(
-        useCallback(() => (tripId ? getTripDetail(tripId) : Promise.resolve(null)), [tripId]),
+        useCallback(
+            () => (tripId && !selectedReplay ? getTripDetail(tripId) : Promise.resolve(null)),
+            [tripId, selectedReplay]
+        ),
         'Could not load that trip.'
     )
     useAutoRefresh(units.refresh, LIST_REFRESH_MS)
@@ -133,8 +140,11 @@ export default function ControlRoom() {
     const placingIndex = draft?.points.findIndex((p) => p.key === editor.placing) ?? -1
     const drawnLine = draft ? lineOf(draft) : null
 
+    const replayLat = selectedReplay ? (tripLive?.latitude ?? null) : null
+    const replayLng = selectedReplay ? (tripLive?.longitude ?? null) : null
+
     // Where the camera should go. It moves only when `key` changes.
-    const frame = useMemo(() => {
+    const routeFrame = useMemo(() => {
         const stopPoints = (stops: { lat: number; lng: number }[]): LatLngTuple[] =>
             stops.map((s) => [s.lat, s.lng])
         if (draft?.routeId) {
@@ -157,6 +167,12 @@ export default function ControlRoom() {
         }
         return null
     }, [draft, trip, route])
+    // A replay has no trip row to frame: frame its vehicle, once, when it first has a
+    // position (the key stays the same while it moves, so the camera doesn't chase it).
+    const frame =
+        replayLat !== null && replayLng !== null
+            ? { key: `replay-${tripId}`, points: [[replayLat, replayLng] as LatLngTuple] }
+            : routeFrame
 
     const openComplaints = complaints.data?.filter((c) => c.status === 'open').length
     const error = fleet.error ?? units.error ?? trips.error ?? routes.error ?? complaints.error
@@ -285,7 +301,12 @@ export default function ControlRoom() {
                         onChange={(next) => open(next)}
                         tabs={[
                             { value: 'vehicles', label: 'Vehicles', count: units.data?.length },
-                            { value: 'trips', label: 'Trips', count: fleet.trips?.length },
+                            {
+                                value: 'trips',
+                                label: 'Trips',
+                                // Replays of recorded trips are not trips.
+                                count: fleet.trips?.filter((t) => !t.replay_of).length,
+                            },
                             { value: 'routes', label: 'Routes' },
                             { value: 'complaints', label: 'Complaints', count: openComplaints },
                         ]}
@@ -322,6 +343,8 @@ export default function ControlRoom() {
                                 open('routes', { route: id })
                             }}
                         />
+                    ) : tripId && selectedReplay ? (
+                        <ReplayDetail trip={tripLive} now={now} onBack={() => open('trips')} />
                     ) : tripId ? (
                         <TripDetail
                             key={tripId}

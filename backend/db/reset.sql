@@ -24,6 +24,7 @@ DROP TABLE IF EXISTS
     boarding_events,
     credit_transactions,
     transit_wallets,
+    trip_replays,
     location_updates,
     trips,
     taptrace_devices,

@@ -12,6 +12,7 @@ import { syncSuperAdmin } from './features/admins/admins.service';
 import { startTaptraceBridge, stopTaptraceBridge } from './features/taptrace/bridge';
 import { endOrphanedSimulations, stopAllSimulations } from './features/simulator/simulator.service';
 import { startCommandExpiry } from './features/taptrace/commands.service';
+import { startReplays, stopReplays } from './features/replays/replays.service';
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -22,6 +23,7 @@ app.set('io', io);
 initSocketManager(io);
 startTaptraceBridge(io); // TapTrace readers over MQTT (off when MQTT_BROKER_URL is empty)
 startCommandExpiry(io); // remote checks nobody answered become 'expired'
+void startReplays(io); // recorded trips played again on the maps (features/replays)
 
 server.listen(env.PORT, () => {
     const localhost = `http://localhost:${env.PORT}`;
@@ -62,6 +64,7 @@ function shutdown(signal: string) {
     io.close();
     void stopTaptraceBridge();
     stopAllSimulations();
+    stopReplays();
     server.close(() => {
         pool.end().finally(() => process.exit(0));
     });

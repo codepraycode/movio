@@ -2,6 +2,7 @@ import {
     BarChart3,
     Bus,
     FlaskConical,
+    History,
     Leaf,
     Map,
     Settings,
@@ -36,10 +37,13 @@ export const SIMULATOR_NAV_ITEM: NavItem = {
 // backend refuses anyone else too).
 export const PEOPLE_NAV_ITEM: NavItem = { label: 'People', to: '/people', icon: Users }
 
-// The navigation for this admin: People after Analytics for the super admin.
+// Recorded trips played again on the maps: the super admin decides what the public sees.
+export const REPLAYS_NAV_ITEM: NavItem = { label: 'Replays', to: '/replays', icon: History }
+
+// The navigation for this admin: People and Replays after Analytics for the super admin.
 export function navItemsFor(isSuperAdmin: boolean, simulator: boolean): NavItem[] {
     const items = [...NAV_ITEMS]
-    if (isSuperAdmin) items.splice(3, 0, PEOPLE_NAV_ITEM)
+    if (isSuperAdmin) items.splice(3, 0, PEOPLE_NAV_ITEM, REPLAYS_NAV_ITEM)
     if (simulator) items.push(SIMULATOR_NAV_ITEM)
     return items
 }
