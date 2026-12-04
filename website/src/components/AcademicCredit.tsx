@@ -1,10 +1,10 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, GraduationCap } from 'lucide-react'
-import { AUTHOR_NAME, INSTITUTION, SUPERVISOR } from '@/lib/contact'
+import { AUTHOR_NAME, INSTITUTION, CO_AUTHOR } from '@/lib/contact'
 import { cn } from '@/lib/utils'
 
 /**
- * The project's academic credit: where it comes from and who supervised it.
+ * The project's academic credit: where it comes from and who wrote it.
  * MovIO is an academic artifact first, so this is shown prominently (landing
  * page, About page), not only in the footer. Names live in lib/contact.ts.
  */
@@ -23,12 +23,10 @@ export function AcademicCredit({ showLink = true, className }: { showLink?: bool
                 <p className="text-xs font-medium tracking-wide text-neutral-500 uppercase">
                     A research project of the {INSTITUTION}
                 </p>
-                <p className="mt-1 text-lg leading-snug text-neutral-900">
-                    Supervised by <strong className="font-semibold">{SUPERVISOR}</strong>
+                <p className="mt-1 text-lg leading-snug font-semibold text-neutral-900">
+                    {AUTHOR_NAME} and {CO_AUTHOR}
                 </p>
-                <p className="mt-0.5 text-sm text-neutral-600">
-                    Designed and built by {AUTHOR_NAME} · Software Engineering, FUTA
-                </p>
+                <p className="mt-0.5 text-sm text-neutral-600">Software Engineering, FUTA</p>
             </div>
             {showLink && (
                 <Link

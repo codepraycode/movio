@@ -262,8 +262,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             // Credit kept with every installed copy of the app.
                             const _InfoRow(
                               icon: Icons.workspace_premium_outlined,
-                              label: 'Supervisor',
-                              value: 'Dr. Ibraheem Temitope Jimoh',
+                              label: 'Authors',
+                              value: 'P. O. Olusola & Dr. I. T. Jimoh',
                             ),
                           ],
                         ),

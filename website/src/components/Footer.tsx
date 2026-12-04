@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Check, Link2 } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import { GithubIcon } from '@/components/GithubIcon'
-import { AUTHOR_NAME, AUTHOR_SITE, REPO_URL, SUPERVISOR } from '@/lib/contact'
+import { AUTHOR_NAME, AUTHOR_SITE, REPO_URL, CO_AUTHOR } from '@/lib/contact'
 import { useToast } from '@/components/ui/toast'
 
 const explore = [
@@ -95,12 +95,7 @@ export function Footer() {
 
                 <div className="flex flex-col gap-3 border-t border-white/15 py-6 text-xs sm:flex-row sm:items-center sm:justify-between">
                     <p>
-                        © {year} MovIO · Started as a final-year project at FUTA, supervised by{' '}
-                        <Link to="/about" className="hover:text-white">
-                            {SUPERVISOR}
-                        </Link>{' '}
-                        · Designed and
-                        built by{' '}
+                        © {year} MovIO · A research project at FUTA by{' '}
                         <a
                             href={AUTHOR_SITE}
                             target="_blank"
@@ -108,7 +103,11 @@ export function Footer() {
                             className="text-white underline underline-offset-4"
                         >
                             {AUTHOR_NAME}
-                        </a>
+                        </a>{' '}
+                        and{' '}
+                        <Link to="/about" className="text-white underline underline-offset-4">
+                            {CO_AUTHOR}
+                        </Link>
                     </p>
                     <div className="flex flex-wrap items-center gap-4">
                         <nav aria-label="Legal" className="flex flex-wrap gap-4">

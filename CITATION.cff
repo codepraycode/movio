@@ -1,6 +1,6 @@
 # Lets GitHub show "Cite this repository" on the repo page (https://citation-file-format.github.io).
-# Keep the authors in step with website/src/lib/contact.ts (AUTHOR_*, SUPERVISOR_*).
-# Author order is the supervisor's instruction (4 Dec 2026): student first, then him.
+# Keep the authors in step with website/src/lib/contact.ts (AUTHOR_*, CO_AUTHOR_*).
+# Author order is Dr. Jimoh's instruction (4 Dec 2026): student first, then him.
 cff-version: 1.2.0
 message: "If you refer to MovIO in your work, please cite it as below."
 type: software
