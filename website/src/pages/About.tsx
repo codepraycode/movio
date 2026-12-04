@@ -1,5 +1,17 @@
 import { useState } from 'react'
-import { BookOpen, Check, Copy, ExternalLink, GraduationCap } from 'lucide-react'
+import {
+    BarChart3,
+    BookOpen,
+    Check,
+    Copy,
+    Cpu,
+    ExternalLink,
+    GraduationCap,
+    Leaf,
+    MapPin,
+    Nfc,
+    Wallet,
+} from 'lucide-react'
 import { PageShell } from '@/components/PageShell'
 import { GithubIcon } from '@/components/GithubIcon'
 import { AcademicCredit } from '@/components/AcademicCredit'
@@ -13,10 +25,10 @@ import {
     INSTITUTION,
     PARTNER_CONTACT,
     REPO_URL,
-    SUPERVISOR,
-    SUPERVISOR_BIBTEX,
-    SUPERVISOR_CITE,
-    SUPERVISOR_LINKS,
+    CO_AUTHOR,
+    CO_AUTHOR_BIBTEX,
+    CO_AUTHOR_CITE,
+    CO_AUTHOR_LINKS,
 } from '@/lib/contact'
 
 // Everything on this page is a fact from the project record: the survey data,
@@ -25,6 +37,47 @@ import {
 
 const TITLE = 'MovIO: Mobility Optimization Via Intelligent Operations'
 const YEAR = 2026
+
+// The parts of MovIO a business could use, and where. Only things that are built;
+// the "fits" are possible uses, not deployments (nothing runs outside FUTA yet).
+const APPLICATIONS = [
+    {
+        icon: Nfc,
+        title: 'Tap to pay or tap to enter',
+        text: 'A card or a phone tapped on a reader: one tap pays for one prepaid ride, with no cash and no change.',
+        fits: 'Staff and school buses, estate and park-and-ride shuttles, bus parks, event or gate entry, tap-in attendance.',
+    },
+    {
+        icon: MapPin,
+        title: 'Live vehicle tracking',
+        text: 'Every vehicle on a live map, sending its position every few seconds over 2G, which reaches places 4G does not.',
+        fits: 'Delivery and logistics fleets, school runs parents can follow, staff transport, hire and rental vehicles.',
+    },
+    {
+        icon: Wallet,
+        title: 'Cashless fares',
+        text: 'A prepaid wallet topped up online or with cash at a desk. No change to find, and every fare is on record.',
+        fits: 'Any operator who loses money to cash handling, or whose owners want to see what each vehicle earns.',
+    },
+    {
+        icon: BarChart3,
+        title: 'Operations data',
+        text: 'Trips, riders and fares by route, vehicle and day, on a dashboard instead of in a driver’s memory.',
+        fits: 'Planning routes and fleet size, setting fares, showing a sponsor or regulator real numbers.',
+    },
+    {
+        icon: Cpu,
+        title: 'The TapTrace reader',
+        text: 'A vehicle unit built from widely available parts: card reader, GPS and a cellular modem. It keeps records while the network is down and sends them when it returns.',
+        fits: 'Any job that needs a tap, a position, or both, from a vehicle or a fixed point in the field.',
+    },
+    {
+        icon: Leaf,
+        title: 'Sustainability reporting',
+        text: 'Measured trips and distance, the base for fuel and emissions figures an institution can report.',
+        fits: 'Universities, companies and grant-funded programmes that report on climate or the SDGs.',
+    },
+]
 
 const METHOD = [
     {
@@ -79,11 +132,11 @@ const SDGS = [
     { tag: 'SDG 11', text: 'Sustainable Cities and Communities: data for fuller, fewer wasted trips.' },
 ]
 
-// APA style: the student first, then the supervisor, before the title.
-const CITATION_TEXT = `${AUTHOR_CITE}, & ${SUPERVISOR_CITE} (${YEAR}). ${TITLE} [Computer software]. ${INSTITUTION}. ${REPO_URL}`
+// APA style: the two authors, student first, before the title.
+const CITATION_TEXT = `${AUTHOR_CITE}, & ${CO_AUTHOR_CITE} (${YEAR}). ${TITLE} [Computer software]. ${INSTITUTION}. ${REPO_URL}`
 
 const BIBTEX = `@software{movio${YEAR},
-  author       = {${AUTHOR_BIBTEX} and ${SUPERVISOR_BIBTEX}},
+  author       = {${AUTHOR_BIBTEX} and ${CO_AUTHOR_BIBTEX}},
   title        = {${TITLE}},
   year         = {${YEAR}},
   organization = {${INSTITUTION}},
@@ -128,12 +181,12 @@ const h2 = 'text-xl font-semibold tracking-tight'
 export function About() {
     return (
         <PageShell
-            eyebrow="The project"
+            eyebrow="From project to product"
             icon={<GraduationCap />}
             title="About MovIO"
-            subtitle={`MovIO began as a final-year Software Engineering project at the ${INSTITUTION}, supervised by ${SUPERVISOR}. It has been defended, and it is now being taken from a working prototype towards a pilot on FUTA's shuttles.`}
-            seoTitle="About the project — MovIO | FUTA"
-            seoDescription={`MovIO: smart campus transport for FUTA. A final-year Software Engineering project supervised by ${SUPERVISOR}: the research behind it, what was built, measured results and how to cite it.`}
+            subtitle={`MovIO started as a final-year Software Engineering project at the ${INSTITUTION}, by ${AUTHOR_NAME} and ${CO_AUTHOR}. It works as a prototype on a real campus, and it is being built into a service that transport operators and businesses can run.`}
+            seoTitle="About MovIO — tap-to-pay and live tracking for fleets"
+            seoDescription={`MovIO: tap-to-pay boarding, live vehicle tracking and cashless fares, started as a FUTA research project by ${AUTHOR_NAME} and ${CO_AUTHOR}. Where it can be used, what was built, measured results and how to cite it.`}
             path="/about"
             contentClassName="max-w-3xl"
         >
@@ -141,7 +194,41 @@ export function About() {
                 <AcademicCredit showLink={false} />
 
                 <section>
-                    <h2 className={h2}>The problem</h2>
+                    <h2 className={h2}>Where MovIO fits</h2>
+                    <p className="mt-3 leading-relaxed text-neutral-700">
+                        MovIO was built for a campus shuttle, but its parts solve problems many
+                        businesses share: collecting fares without cash, knowing where vehicles
+                        are, and having real numbers to run on. Each part can be used on its own.
+                    </p>
+                    <ul className="mt-5 grid gap-4 sm:grid-cols-2">
+                        {APPLICATIONS.map(({ icon: Icon, title, text, fits }) => (
+                            <li key={title} className="rounded-2xl border border-neutral-200 bg-white p-5">
+                                <span className="bg-brand-50 text-brand-700 flex h-10 w-10 items-center justify-center rounded-full">
+                                    <Icon className="h-5 w-5" aria-hidden="true" />
+                                </span>
+                                <h3 className="mt-3 font-medium">{title}</h3>
+                                <p className="mt-1.5 text-sm leading-relaxed text-neutral-600">{text}</p>
+                                <p className="mt-3 text-sm leading-relaxed text-neutral-800">
+                                    <span className="font-medium">Fits: </span>
+                                    {fits}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-5 text-sm text-neutral-600">
+                        Running a fleet or a service like these?{' '}
+                        <a
+                            href={PARTNER_CONTACT}
+                            className="text-brand-700 font-medium underline underline-offset-2"
+                        >
+                            Talk to us about a pilot
+                        </a>
+                        .
+                    </p>
+                </section>
+
+                <section>
+                    <h2 className={h2}>Where it started: FUTA</h2>
                     <p className="mt-3 leading-relaxed text-neutral-700">
                         FUTA has about 31,000 students and a 65-vehicle fleet of buses, cabs and
                         keke. The service runs on cash, with a flat fare, no receipts, no tracking
@@ -220,7 +307,7 @@ export function About() {
                     <h2 className={h2}>People</h2>
                     <dl className="mt-4 grid gap-4 sm:grid-cols-2">
                         <div className="rounded-2xl border border-neutral-200 bg-white p-5">
-                            <dt className="text-sm text-neutral-500">Designed and built by</dt>
+                            <dt className="text-sm text-neutral-500">Author</dt>
                             <dd className="mt-1 font-medium">
                                 <a
                                     href={AUTHOR_SITE}
@@ -237,11 +324,11 @@ export function About() {
                             </dd>
                         </div>
                         <div className="rounded-2xl border border-neutral-200 bg-white p-5">
-                            <dt className="text-sm text-neutral-500">Project supervisor</dt>
-                            <dd className="mt-1 font-medium">{SUPERVISOR}</dd>
+                            <dt className="text-sm text-neutral-500">Author</dt>
+                            <dd className="mt-1 font-medium">{CO_AUTHOR}</dd>
                             <dd className="text-sm text-neutral-600">{INSTITUTION}</dd>
                             <dd className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
-                                {SUPERVISOR_LINKS.map((link) => (
+                                {CO_AUTHOR_LINKS.map((link) => (
                                     <a
                                         key={link.href}
                                         href={link.href}
@@ -286,7 +373,7 @@ export function About() {
                 </section>
 
                 <p className="text-sm text-neutral-600">
-                    Want to run a pilot or support the project?{' '}
+                    Want to run MovIO in your business, or support the project?{' '}
                     <a
                         href={PARTNER_CONTACT}
                         className="text-brand-700 font-medium underline underline-offset-2"
