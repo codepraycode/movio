@@ -23,9 +23,7 @@ const CHECKS: Check[] = [
         what: 'One line with everything the unit knows about itself. Safe at any time, also during a trip.',
         atTheBox: ['Nothing changes.'],
         console: [
-            'ok',
             'fw 12.1, up 5321 s, registered ready, trip no, queue 0, signal 18, sats 9 used / 14 seen, hdop 1.1, fix yes, GPS restarts 0, GPS data losses 0, connection drops 1, modem restarts 0, nfc 520 checks per 10 s, PN532 restarts 0, last restart power-on, brownouts 0, lines dropped 0, records dropped 0',
-            'done',
         ],
         meaning: [
             'signal: 0–31, higher is better; 99 = unknown. On the bench it was about 19–31 (−75 to −48 dBm).',
@@ -46,7 +44,6 @@ const CHECKS: Check[] = [
             'A tapped card gives a long beep and is not sent (it is a check, not service).',
         ],
         console: [
-            'ok',
             'GPS check for 10 min: white blinks = most satellites seen, …',
             'ESP32 last started because of: power-on (brownouts so far 0)',
             'in view 7, used 0, fix no | data 10 reports, 0 bad in 10 s',
@@ -59,7 +56,6 @@ const CHECKS: Check[] = [
             'RESULT position 7.288400,5.150500',
             'RESULT power: GPS restarts 0, GPS data lost 0 (0 and 0 = power was clean)',
             'gps check ended: time is up',
-            'done',
         ],
         meaning: [
             'When the check ends (time up, Stop, or a trip starts) the unit sends its RESULT lines, the same summary as the 05f field test: first fix, most satellites, best HDOP, position, and power events during the check.',
@@ -84,7 +80,6 @@ const CHECKS: Check[] = [
             'Cards are read but not sent: nobody is charged.',
         ],
         console: [
-            'ok',
             'NFC check for 10 min: green stays on while a card is in range, …',
             'ARRIVE C137606A read in 21 ms',
             'LEAVE C137606A present 1840 ms, seen in 88 of 90 checks (97%)',
@@ -92,7 +87,6 @@ const CHECKS: Check[] = [
             '!!! PN532 RESTARTED (#1): card checks stalled (1030 ms)',
             '!!! PN532 still not answering (attempt 10) - its I2C wires (G21/G22) or 3.3 V',
             'PN532 answering again (attempt 12)',
-            'done',
         ],
         meaning: [
             '“seen in” close to 100% = a good tap spot; low values = the card is at the edge of the reader’s range.',
@@ -106,11 +100,9 @@ const CHECKS: Check[] = [
         what: 'Re-measures the fastest card-reader settings that still work, as at start-up. Keep cards away from the lid while it runs (about a second).',
         atTheBox: ['Nothing to see; card reading pauses for about a second.'],
         console: [
-            'ok',
             'tuning check speed (keep cards away)...',
             '  r2 t100 w25 k100 -> 19 ms per check',
             'chosen r2 t100 w25 k100: 19 ms per check (about 53 checks per second)',
-            'done',
         ],
         meaning: [
             'Use it after the reader was moved or rewired, or when the NFC check shows slow checks.',
@@ -124,7 +116,6 @@ const CHECKS: Check[] = [
             'Green, red, white in turn, then: fast double beep, long beep, one beep, three beeps, and the low-pitched power alarm.',
         ],
         console: [
-            'ok',
             'green LED on',
             'red LED on',
             'white LED on',
@@ -134,7 +125,6 @@ const CHECKS: Check[] = [
             'sound: trip ended (3 beeps)',
             'sound: power alarm (one long LOW beep)',
             'test check ended: finished',
-            'done',
         ],
         meaning: [
             'A line with no matching light or sound at the box: that LED or the buzzer (or its wire) is faulty.',
@@ -145,9 +135,9 @@ const CHECKS: Check[] = [
         button: 'Stop',
         what: 'Ends the check that is running. Lights go back to normal.',
         atTheBox: ['Lights return to their everyday meaning.'],
-        console: ['ok', 'done'],
+        console: ['gps check ended: stopped'],
         meaning: [
-            'The stopped check says “… check ended: stopped” and “done” under its own number.',
+            'The line above is said by the check that was stopped, under that check’s own number. Stop itself adds nothing: its row in Recent checks goes Sent, then Done.',
             'With nothing running the unit answers “no check running”.',
         ],
     },
@@ -156,9 +146,9 @@ const CHECKS: Check[] = [
         button: 'Restart',
         what: 'The unit sends what it still has waiting, then switches itself off and on. It is unreachable for a minute or so.',
         atTheBox: ['All lights off, then the start-up beep.'],
-        console: ['ok'],
+        console: [],
         meaning: [
-            'A restart has no “done”: its ok ends it. Check status afterwards: last restart should read “software”.',
+            'A restart says nothing on the console: its row in Recent checks goes straight to Done, and the unit is then offline for a minute or so. Check status afterwards: last restart should read “software”.',
         ],
     },
 ]
@@ -197,7 +187,63 @@ const WATCH: { part: string; fault: string; cause: string; during: string }[] = 
     },
 ]
 
+// The tags the console puts on a row (components/fleet/console-log.ts decides which).
+const LEVELS: { tag: string; what: string; example: string }[] = [
+    {
+        tag: 'ALARM',
+        what: 'The unit’s fault watch: a part restarted or went silent.',
+        example: 'GPS RESTARTED (#1) - its power dipped',
+    },
+    {
+        tag: 'ERROR',
+        what: 'A check the unit refused or that failed.',
+        example: 'gps failed: trip running',
+    },
+    {
+        tag: 'WARN',
+        what: 'Worth a look, not a fault: the connection was lost and came back.',
+        example: 'back online after 38 s offline: …',
+    },
+    {
+        tag: 'RESULT',
+        what: 'The summary a check sends when it ends.',
+        example: 'position 7.288400,5.150500',
+    },
+    {
+        tag: 'OK',
+        what: 'Something was found or recovered.',
+        example: 'FIX 4 s into the check · GPS data back',
+    },
+    {
+        tag: 'INFO',
+        what: 'Anything else the unit said, for example each card in an NFC check.',
+        example: 'ARRIVE C137606A read in 21 ms',
+    },
+    {
+        tag: 'SAMPLE',
+        what: 'A reading the unit repeats every 10 s during a check.',
+        example: 'in view 7, used 0, fix no | …',
+    },
+    {
+        tag: 'STATUS',
+        what: 'The one-line status, split into parts.',
+        example: 'fw 12.3 · up 5321 s · queue 0 · …',
+    },
+    {
+        tag: 'RUN',
+        what: 'A check starting or ending: the unit’s own start and end lines, and the “sent” and “finished” rows (italic) the dashboard adds.',
+        example: 'GPS check (10 min) finished',
+    },
+]
+
 function Console({ lines }: { lines: string[] }) {
+    if (lines.length === 0) {
+        return (
+            <p className="bg-surface-container text-on-surface-variant rounded-xl px-4 py-3 text-xs">
+                Nothing: this check says nothing on the console.
+            </p>
+        )
+    }
     return (
         <div className="bg-surface-container overflow-x-auto rounded-xl px-4 py-3 font-mono text-xs leading-relaxed">
             {lines.map((l, i) => (
@@ -239,16 +285,54 @@ export default function ChecksGuide() {
                 <div className="space-y-2 text-sm leading-relaxed">
                     <p>
                         Open a registered unit from <strong>Fleet › TapTrace units</strong> and
-                        choose its <strong>Checks</strong> tab. A command reaches only a unit that is online and
-                        runs firmware 12; nothing is saved for later.
+                        choose its <strong>Checks</strong> tab. A command reaches only a unit that
+                        is online and runs firmware 12; nothing is saved for later.
                     </p>
                     <List
                         items={[
-                            'The unit answers “ok” when it starts, then its lines, then “done”. A refusal reads “err <reason>”: “trip running”, “busy gps”, “out of service”, “unknown”.',
+                            'Every check shows as a row in Recent checks that goes Sent, Running, Done. The console adds a “sent” row and a “finished” row (in italics) around what the unit said. If the unit refuses, the console shows an ERROR row such as “gps failed: trip running” (other reasons: “busy gps”, “out of service”, “unknown”).',
                             'GPS check, NFC check, Retune and the test run one at a time and only between trips. They end by themselves after their minutes.',
                             'Pressing the trip button ends a running check, so a check can never swallow real boardings.',
-                            'Each line shows the command number (#12 in the examples). Lines starting with “-” were not asked for (for example “back online after …”).',
+                            'Each line shows the number of the check it belongs to (#12 in the examples). A line with “—” instead was not asked for (for example “back online after …”).',
                             'Console lines travel after waiting taps and trips, at most one per second, so on 2G they can arrive a few seconds late.',
+                        ]}
+                    />
+                </div>
+            </Section>
+
+            <Section
+                title="Reading the console"
+                description="One row per line, oldest at the top, newest at the bottom. Times are in your time zone."
+                flush
+            >
+                <table className="w-full text-left text-sm">
+                    <thead className="text-on-surface-variant border-outline-variant border-y text-xs">
+                        <tr>
+                            <th className="px-5 py-2 font-medium">Tag</th>
+                            <th className="px-3 py-2 font-medium">What the row is</th>
+                            <th className="px-5 py-2 font-medium">Example</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-outline-variant divide-y">
+                        {LEVELS.map((l) => (
+                            <tr key={l.tag} className="align-top">
+                                <td className="px-5 py-2 font-mono text-xs font-semibold">
+                                    {l.tag}
+                                </td>
+                                <td className="px-3 py-2">{l.what}</td>
+                                <td className="px-5 py-2 font-mono text-xs">{l.example}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+                <div className="px-5 pt-3 pb-5">
+                    <List
+                        items={[
+                            'The number (#12) is the check the row belongs to. Click it to see only that check; click a row in Recent checks for the same.',
+                            'Filters: All, Key events (hides the SAMPLE rows that repeat every 10 s) and Alerts (ALARM, ERROR, WARN and checks that failed or got no answer). Search looks inside the text.',
+                            'The console follows the newest row. Scroll up to read; “N new lines” brings you back.',
+                            'Copy and Download use the rows you are looking at, one line each: date, time, check, tag, text. Clear only empties your screen; the server keeps the last 500 lines per unit and “Show cleared” brings them back.',
+                            'In a STATUS row, a part with a yellow background is not what a healthy unit shows (a restart, a loss, a brownout, dropped records, a stuck card reader).',
                         ]}
                     />
                 </div>
@@ -324,7 +408,7 @@ export default function ChecksGuide() {
                         </div>
                         <div className="min-w-0">
                             <h3 className="mb-1.5 text-xs font-semibold tracking-wide uppercase">
-                                Console (example)
+                                Console lines (example)
                             </h3>
                             <Console lines={c.console} />
                         </div>

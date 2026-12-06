@@ -1,50 +1,41 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Activity, BookOpen, Lightbulb, Nfc, Power, RotateCw, Satellite, Square } from 'lucide-react'
+import { BookOpen } from 'lucide-react'
 import { sendDeviceCommand, type CheckName, type TapTraceDevice } from '../../lib/api'
 import type { useDeviceConsole } from '../../hooks/useDeviceConsole'
 import { useSnackbar } from '../../hooks/useSnackbar'
-import { formatDateTime } from '../../lib/format'
-import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { StatusChip, type Tone } from '../ui/StatusChip'
-import { STATUS_LABEL, checkBlockedReason, describe, type CheckSuggestion } from './checks'
+import { CheckControls } from './CheckControls'
+import { CheckRuns } from './CheckRuns'
+import { CheckState } from './CheckState'
+import { LogViewer } from './LogViewer'
+import { activeCheck, describe, type CheckSuggestion } from './checks'
+import { buildTimeline } from './console-log'
 
-const TONE: Record<string, Tone> = {
-    running: 'positive',
-    done: 'positive',
-    sent: 'neutral',
-    queued: 'neutral',
-    failed: 'error',
-    expired: 'warning',
-}
-
-const clock = (iso: string) =>
-    new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-
-// Remote checks for one registered unit: buttons that ask it to do something, the state of
-// the last few asks, and a live console of what it says back. Nothing is queued: a command
-// goes only to a unit that is online, and the backend refuses it otherwise.
+// Remote checks for one registered unit, top to bottom: what it is doing now, the checks you
+// can ask for, the checks already asked, and a console of what it says back. Nothing is queued:
+// a command goes only to a unit that is online, and the backend refuses it otherwise.
 export function UnitChecks({
     device,
     console: unitConsole,
     suggested = [],
+    now,
+    live,
 }: {
     device: TapTraceDevice
     // The unit's commands and console lines, loaded by the page so that it and this tab agree.
     console: ReturnType<typeof useDeviceConsole>
-    // Checks the screen recommends right now; their buttons are marked.
+    // Checks the screen recommends right now; their rows are marked.
     suggested?: CheckSuggestion[]
+    now: number // the page's clock, so elapsed times keep moving
+    live: boolean // the socket is up
 }) {
     const { commands, error, lines, refresh } = unitConsole
     const showSnackbar = useSnackbar()
     const [busy, setBusy] = useState<string | null>(null)
     const [confirmRestart, setConfirmRestart] = useState(false)
-    const end = useRef<HTMLDivElement>(null)
-
-    useEffect(() => {
-        end.current?.scrollIntoView({ block: 'nearest' })
-    }, [lines.length])
+    const [runFilter, setRunFilter] = useState<number | null>(null)
+    const logBox = useRef<HTMLDivElement>(null)
 
     // Firmware 11 never sends health and never listens for commands: say so instead of
     // letting every button run into "no answer".
@@ -55,8 +46,14 @@ export function UnitChecks({
         const key = `${command}${minutes ?? ''}`
         setBusy(key)
         try {
-            await sendDeviceCommand(device.device_id, command, minutes)
+            const sent = await sendDeviceCommand(device.device_id, command, minutes)
+            showSnackbar(`${describe(sent)} sent to ${device.device_code}.`)
+            setRunFilter(null) // so the new check's lines are not hidden by an old filter
             refresh()
+            // On a phone the console is below the buttons: bring it into view.
+            if (!window.matchMedia('(min-width: 1024px)').matches) {
+                logBox.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
         } catch (err) {
             showSnackbar(err instanceof Error ? err.message : 'Could not send that.', 'error')
         } finally {
@@ -64,42 +61,35 @@ export function UnitChecks({
         }
     }
 
-    // Why a button is off, shown as its tooltip.
-    function whyOff(command: CheckName): string | undefined {
-        return checkBlockedReason(device, command, commands) ?? undefined
+    const runTitle = (id: number) => {
+        const c = commands?.find((x) => x.command_id === id)
+        return c ? describe(c) : 'an older check'
     }
-
-    const button = (command: CheckName, label: string, icon: typeof Activity, minutes?: number) => {
-        const key = `${command}${minutes ?? ''}`
-        const recommended = suggested.some(
-            (x) => x.command === command && (x.minutes ?? undefined) === (minutes ?? undefined)
-        )
-        return (
-            <Button
-                key={key}
-                size="sm"
-                variant="tonal"
-                icon={icon}
-                loading={busy === key}
-                disabled={!!whyOff(command) || busy !== null}
-                title={
-                    whyOff(command) ??
-                    (recommended ? 'Suggested for what this unit shows' : undefined)
-                }
-                className={recommended ? 'ring-primary ring-2' : undefined}
-                onClick={() => run(command, minutes)}
-            >
-                {label}
-            </Button>
-        )
-    }
+    const entries = buildTimeline(lines, commands)
+    const checkRunning =
+        activeCheck(commands) !== null || (!!device.health?.mode && device.health.mode !== 'normal')
 
     return (
-        <div className="space-y-3">
+        <div className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
+                <p className="text-on-surface-variant max-w-2xl text-xs leading-relaxed">
+                    Ask the unit to check itself and watch what it says. Nothing is saved for later:
+                    a check goes only to a unit that is online.
+                </p>
+                {/* New tab: the guide is read while a check runs, without losing this console. */}
+                <Link
+                    to="/fleet/checks-guide"
+                    target="_blank"
+                    className="text-primary inline-flex items-center gap-1 text-xs font-medium hover:underline"
+                >
+                    <BookOpen className="size-3.5" /> What each check does
+                </Link>
+            </div>
+
             {unavailable === 'offline' && (
                 <p className="bg-warning-container text-on-warning-container rounded-xl px-4 py-3 text-xs">
                     This unit is offline, so commands can&apos;t reach it. They are not saved for
-                    later.
+                    later. The console below still shows what it said before.
                 </p>
             )}
             {unavailable === 'old' && (
@@ -108,80 +98,47 @@ export function UnitChecks({
                     doesn&apos;t listen for commands. Firmware 12 does.
                 </p>
             )}
-
-            <div className="flex flex-wrap items-center gap-2">
-                {button('status', 'Check status', Activity)}
-                {button('gps', 'GPS check · 5 min', Satellite, 5)}
-                {button('gps', 'GPS check · 10 min', Satellite, 10)}
-                {button('nfc', 'NFC check · 5 min', Nfc, 5)}
-                {button('nfc', 'NFC check · 10 min', Nfc, 10)}
-                {button('retune', 'Retune NFC', RotateCw)}
-                {button('test', 'Test lights and sound', Lightbulb)}
-                {button('stop', 'Stop', Square)}
-                <Button
-                    size="sm"
-                    variant="dangerText"
-                    icon={Power}
-                    disabled={!!unavailable || busy !== null}
-                    title={unavailable ? 'The unit is not reachable' : undefined}
-                    onClick={() => setConfirmRestart(true)}
-                >
-                    Restart
-                </Button>
-                {/* New tab: the guide is read while a check runs, without losing this console. */}
-                <Link
-                    to="/fleet/checks-guide"
-                    target="_blank"
-                    className="text-primary ml-auto inline-flex items-center gap-1 text-xs font-medium hover:underline"
-                >
-                    <BookOpen className="size-3.5" /> What each check does
-                </Link>
-            </div>
-
             {error && <p className="text-error text-xs">{error}</p>}
-            {commands && commands.length > 0 && (
-                <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
-                    {commands.slice(0, 4).map((c) => (
-                        <li key={c.command_id} className="flex items-center gap-1.5">
-                            <span
-                                className="text-on-surface-variant"
-                                title={formatDateTime(c.created_at)}
-                            >
-                                #{c.command_id} {describe(c)}
-                            </span>
-                            <StatusChip tone={TONE[c.status]}>{STATUS_LABEL[c.status]}</StatusChip>
-                        </li>
-                    ))}
-                </ul>
-            )}
 
-            <div
-                className="bg-surface-container max-h-56 min-h-16 overflow-y-auto rounded-xl px-4 py-3 font-mono text-xs leading-relaxed"
-                role="log"
-                aria-label={`Lines from ${device.device_code}`}
-            >
-                {lines.length === 0 ? (
-                    <p className="text-on-surface-variant">
-                        Nothing yet. What the unit says to a check appears here.
-                    </p>
-                ) : (
-                    lines.map((l) => (
-                        <p key={l.diag_id}>
-                            <span className="text-on-surface-variant">{clock(l.received_at)}</span>{' '}
-                            {l.command_id !== null && (
-                                <span className="text-on-surface-variant">#{l.command_id} </span>
-                            )}
-                            {l.line}
-                        </p>
-                    ))
-                )}
-                <div ref={end} />
+            <CheckState device={device} commands={commands} now={now} />
+
+            <div className="grid gap-4 lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start">
+                <div className="space-y-4">
+                    <CheckControls
+                        device={device}
+                        commands={commands}
+                        suggested={suggested}
+                        unavailable={!!unavailable}
+                        busy={busy}
+                        checkRunning={checkRunning}
+                        onRun={run}
+                        onRestart={() => setConfirmRestart(true)}
+                    />
+                    <CheckRuns
+                        commands={commands}
+                        selected={runFilter}
+                        onSelect={setRunFilter}
+                        now={now}
+                    />
+                </div>
+                {/* Wide screens: stays in view while the buttons beside it scroll. */}
+                <div ref={logBox} className="scroll-mt-4 lg:sticky lg:top-4">
+                    <LogViewer
+                        entries={entries}
+                        deviceCode={device.device_code}
+                        runTitle={runTitle}
+                        runFilter={runFilter}
+                        onRunFilter={setRunFilter}
+                        live={live}
+                        className="h-[28rem] lg:h-[calc(100vh-2rem)] lg:max-h-[46rem] lg:min-h-[28rem]"
+                    />
+                </div>
             </div>
 
             {confirmRestart && (
                 <Dialog
                     title={`Restart ${device.device_code}?`}
-                    description="The unit switches itself off and on again and is unreachable for a minute or so. Don't do this while a trip is running: the trip may be interrupted."
+                    description={`The unit switches itself off and on again and is unreachable for a minute or so. Don't do this while a trip is running: the trip may be interrupted.`}
                     submitLabel="Restart"
                     destructive
                     onClose={() => setConfirmRestart(false)}

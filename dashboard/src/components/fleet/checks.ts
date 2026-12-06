@@ -22,8 +22,29 @@ export const STATUS_LABEL: Record<CheckStatus, string> = {
     expired: 'No answer',
 }
 
+// The same states in one or two words, for lists and chips.
+export const RUN_LABEL: Record<CheckStatus, string> = {
+    queued: 'Queued',
+    sent: 'Sent',
+    running: 'Running',
+    done: 'Done',
+    failed: 'Failed',
+    expired: 'No answer',
+}
+
 export const isActive = (c: DeviceCommand) =>
     c.status === 'queued' || c.status === 'sent' || c.status === 'running'
+
+// The check that is running or waiting for the unit's first answer, if any. The list is
+// newest first, so this is the latest one.
+export const activeCheck = (commands: DeviceCommand[] | null | undefined) =>
+    commands?.find((c) => isActive(c) && c.command !== 'stop' && c.command !== 'restart') ?? null
+
+// m:ss, for how long a check has been running.
+export const clockTime = (ms: number) => {
+    const s = Math.max(0, Math.round(ms / 1000))
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
 
 export function describe(c: DeviceCommand): string {
     return `${CHECK_LABEL[c.command]}${c.args ? ` (${c.args} min)` : ''}`
