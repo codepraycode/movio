@@ -229,14 +229,13 @@ function UnitScreen({
                 <UnitCards device={device} tripRunning={fleet?.state === 'on_trip'} />
             )}
             {tab === 'checks' && (
-                <Card className="p-4 sm:p-5">
-                    <h2 className="text-base font-semibold">Remote checks</h2>
-                    <p className="text-on-surface-variant mt-0.5 mb-4 text-xs">
-                        Ask the unit to check itself and watch what it says. Nothing is saved for
-                        later: a check goes only to a unit that is online.
-                    </p>
-                    <UnitChecks device={device} console={unitConsole} suggested={suggested} />
-                </Card>
+                <UnitChecks
+                    device={device}
+                    console={unitConsole}
+                    suggested={suggested}
+                    now={now}
+                    live={live}
+                />
             )}
             {tab === 'details' && (
                 <DetailsTab

@@ -3,7 +3,8 @@ import { getDeviceCommands, getDeviceDiag, type DiagLine } from '../lib/api'
 import { getSocket } from '../lib/socket'
 import { useResource } from './useResource'
 
-const KEEP_LINES = 300
+// The backend keeps the last 500 lines per unit (commands.model.ts); hold the same here.
+const KEEP_LINES = 500
 const POLL_MS = 5000
 
 // One unit's remote-check console: its recent commands and the lines it sent back.
@@ -22,11 +23,14 @@ export function useDeviceConsole(deviceId: string, enabled = true) {
 
     const refreshLines = useCallback(async () => {
         try {
-            const since = lastId.current
-            const got = await getDeviceDiag(deviceId, since)
-            if (got.length === 0) return
-            lastId.current = got[got.length - 1].diag_id
-            setLines((old) => (since === null ? got : [...old, ...got]).slice(-KEEP_LINES))
+            const got = await getDeviceDiag(deviceId, lastId.current)
+            // Look again AFTER the answer: a socket event and the 5 s poll can overlap, and the
+            // other request may already have added these lines. Without this they showed twice.
+            const known = lastId.current
+            const fresh = known === null ? got : got.filter((l) => l.diag_id > known)
+            if (fresh.length === 0) return
+            lastId.current = fresh[fresh.length - 1].diag_id
+            setLines((old) => [...old, ...fresh].slice(-KEEP_LINES))
         } catch {
             // The next poll tries again.
         }
