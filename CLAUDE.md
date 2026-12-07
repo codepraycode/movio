@@ -39,7 +39,7 @@
 **Context and evidence (already in the report; treat as real data):**
 - About 31,000 students and a 65-vehicle fleet (bus / cab / keke).
 - Flat ₦200 cash fare. FUTA has never had a digital transport system.
-- 104-student survey (June 2026): 78% use shuttles as their main mode; 70% rarely or never know when the next shuttle comes; 81% have been late or missed a lecture; 89% overpaid because no change was available.
+- 104-student survey (June 2026): 78% use shuttles as their main mode; 70% rarely or never know when the next shuttle comes; 81% have been late or missed a lecture; 89% overpaid because no change was available. Raw export and column guide: `docs/research/survey/`.
 - Driver interview, and a meeting with the Student Union Government (SUG), which supports a pilot.
 - Most students' phones **can't** act as an NFC card, so the **physical MIFARE card is the primary credential**.
 - **Field facts confirmed by the engineer:** shuttles **pick students up along the route**, not only at the park. Buses often leave the park only when full.
