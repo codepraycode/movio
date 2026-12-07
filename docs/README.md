@@ -36,6 +36,12 @@ Per-app setup lives next to the code: [backend](../backend/README.md) · [dashbo
 | --- | --- |
 | [writeups/topup-identifier-collision.md](writeups/topup-identifier-collision.md) | How an ambiguous account lookup could have sent a top-up to the wrong person, and the fix |
 
+## Research data
+
+| Document | What's in it |
+| --- | --- |
+| [research/survey/](research/survey/README.md) | Raw responses to the June 2026 student transport survey (104, anonymous), with a column guide and headline figures |
+
 ## Engineering notes
 
 [internal/](internal/README.md) holds working notes kept for the record: the original project brief, the dashboard design brief, the July 2026 development log, mobile release notes and implementation plans. They show how the project got here. Where they disagree with the documents above, the documents above are current.
